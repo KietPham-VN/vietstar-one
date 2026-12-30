@@ -20,6 +20,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { fingerprintOf, IdempotencyKeys } from '../../../core/forms/idempotency'
+import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { receiveTimeText } from '../../../core/operations/receive-time'
 import { baseUnitLabel, formatMilli, parseQuantity, parseUnitCost } from '../../../core/operations/values'
 import { P } from '../../../core/identity/permissions'
@@ -28,6 +29,7 @@ import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { DateTimePicker, readDateTime } from '../../../shared/ui/date-time-picker'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { combineQueries, QueryState } from '../../../shared/ui/query-state'
@@ -36,7 +38,7 @@ import { injectBranches } from '../shared/operations-data'
 import { optionalTextError, QUANTITY_ERROR } from '../shared/validation'
 import { localInputValue, receiptBaseMilli, receiptSummary, receiptUnits } from './receipt-unit'
 
-const UNANSWERED = 'Máy chủ chưa trả lời, nên chưa rõ hàng đã được ghi nhận hay chưa. Gửi lại đúng nội dung này sẽ không bị ghi trùng.'
+const UNANSWERED = 'Chưa nhận được trả lời, nên chưa rõ hàng đã được ghi nhận hay chưa. Gửi lại đúng nội dung này sẽ không bị ghi trùng.'
 
 /**
  * Records a delivery into a branch's stock (ReceiveStock), in the unit and at the price on the supplier's document: a
@@ -210,6 +212,8 @@ const UNANSWERED = 'Máy chủ chưa trả lời, nên chưa rõ hàng đã đư
                       maxlength="60"
                       [ngModel]="reference()"
                       (ngModelChange)="reference.set($event)"
+                      [attr.aria-invalid]="!!shown()['reference']"
+                      [attr.aria-describedby]="describedBy('receipt-reference', shown()['reference'])"
                     />
                   </vs-form-field>
                   <vs-form-field label="Ghi chú" for="receipt-note" [error]="shown()['note']" class="sm:col-span-2">
@@ -221,6 +225,8 @@ const UNANSWERED = 'Máy chủ chưa trả lời, nên chưa rõ hàng đã đư
                       maxlength="200"
                       [ngModel]="note()"
                       (ngModelChange)="note.set($event)"
+                      [attr.aria-invalid]="!!shown()['note']"
+                      [attr.aria-describedby]="describedBy('receipt-note', shown()['note'])"
                     />
                   </vs-form-field>
                 </div>
@@ -287,9 +293,21 @@ export class StockReceivePage {
   )
   protected readonly reference = signal('')
   protected readonly note = signal('')
+  /** Without the branch: it is where the user works, chosen in advance as a rule, and is nothing to lose. */
+  private readonly held = () => ({
+    ingredient: this.ingredientId(),
+    unit: this.unitKey(),
+    quantity: this.quantity(),
+    cost: this.cost(),
+    at: this.receivedAt(),
+    reference: this.reference(),
+    note: this.note(),
+  })
+  private readonly entry = askBeforeLeavingEntry(this.held)
   /** Where the receipt being sent leads: to the stock, or to the next line here. */
   protected readonly saving = signal<'leave' | 'stay' | undefined>(undefined)
   private readonly submitted = signal(false)
+  private readonly focusMistake = injectFocusMistake()
 
   private readonly ingredient = computed(() => this.ingredients().find((i) => i.id === this.ingredientId()))
   protected readonly units = computed(() => receiptUnits(this.ingredient()))
@@ -356,7 +374,11 @@ export class StockReceivePage {
     this.clock.set(Date.now())
     const unit = this.selectedUnit()
     const at = this.receivedInstant()
-    if (!unit || !at || Object.keys(this.errors()).length > 0 || this.saving()) return
+    if (this.saving()) return
+    if (!unit || !at || Object.keys(this.errors()).length > 0) {
+      this.focusMistake()
+      return
+    }
     const input = {
       branchId: this.branchId(),
       ingredientId: this.ingredientId(),
@@ -368,6 +390,7 @@ export class StockReceivePage {
       reference: this.reference().trim(),
       note: this.note().trim(),
     }
+    const sent = this.held()
     // The branch the receipt is for, even if the picker changes while it is sent.
     const branchCode = this.branchCode()
     const line = `${this.ingredient()?.name ?? ''}, ${formatMilli(input.quantity.milli)} ${unit.label}`
@@ -377,24 +400,30 @@ export class StockReceivePage {
       this.queryClient.invalidate(InventoryService)
       if (then === 'stay') {
         this.notify.success(`Đã ghi nhận nhập kho: ${line}.`)
-        this.startNextLine()
+        this.startNextLine(sent)
         return
       }
+      this.entry.saved(sent)
       this.notify.success('Đã ghi nhận nhập kho.')
       await this.router.navigate(['/operations/stock'], { queryParams: { branch: branchCode } })
     } catch {
       // The error alert shows the server's answer.
+      this.focusMistake()
     } finally {
       this.saving.set(undefined)
     }
   }
 
-  /** The branch, the time, the reference and the note belong to the document and stay for its next ingredient. */
-  private startNextLine(): void {
+  /**
+   * The branch, the time, the reference and the note belong to the document and stay for its next ingredient. They are
+   * recorded with the line before, so on their own they are no unsaved change.
+   */
+  private startNextLine(sent: ReturnType<typeof this.held>): void {
     this.setIngredient('')
     this.quantity.set('')
     this.costCleared.set(false)
     this.submitted.set(false)
+    this.entry.saved({ ...sent, ingredient: '', unit: '', quantity: '', cost: '' })
     this.ingredientField()?.nativeElement.focus()
   }
 }

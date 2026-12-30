@@ -64,7 +64,7 @@ function deviceLabel(session: Session): string {
                       <dd><vs-date-time [value]="session.lastSeenAt" /></dd>
                       <dt class="text-muted">Hết hạn nếu không hoạt động</dt>
                       <dd><vs-date-time [value]="session.idleExpiresAt" /></dd>
-                      <dt class="text-muted">Hết hạn tuyệt đối</dt>
+                      <dt class="text-muted">Tự đăng xuất muộn nhất</dt>
                       <dd><vs-date-time [value]="session.absoluteExpiresAt" /></dd>
                     </dl>
                     <button nz-button nzDanger type="button" (click)="revoking.open(session)">Thu hồi</button>
@@ -92,7 +92,7 @@ function deviceLabel(session: Session): string {
                       <th>Bắt đầu</th>
                       <th>Hoạt động gần nhất</th>
                       <th>Hết hạn nếu không hoạt động</th>
-                      <th>Hết hạn tuyệt đối</th>
+                      <th>Tự đăng xuất muộn nhất</th>
                       <th class="text-right"><span class="sr-only">Thao tác</span></th>
                     </tr>
                   </thead>
@@ -131,7 +131,7 @@ function deviceLabel(session: Session): string {
                   @if (session.userAgent) {
                     <details class="text-muted">
                       <summary class="min-h-11 w-fit cursor-pointer py-3 text-body-md text-primary hover:underline">
-                        Chuỗi nhận dạng<span class="sr-only"> của {{ device(session) }}</span>
+                        Chi tiết trình duyệt<span class="sr-only"> của {{ device(session) }}</span>
                       </summary>
                       <code class="block max-w-md font-mono text-mono-sm break-words">{{ session.userAgent }}</code>
                     </details>

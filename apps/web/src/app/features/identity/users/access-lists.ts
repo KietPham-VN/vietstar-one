@@ -7,11 +7,12 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { permissionLabel, roleNameLabel } from '../../../core/identity/labels'
 import { DetailLink } from '../../../shared/ui/detail-link'
-import { DateTime, Expiry } from '../../../shared/ui/form-field'
+import { DateTime } from '../../../shared/ui/form-field'
 import { injectNarrowerThan } from '../../../shared/ui/narrow'
 import { EmptyState } from '../../../shared/ui/states'
 import { TableScroll } from '../../../shared/ui/table-scroll'
 import { ScopeLabel } from '../shared/access'
+import { Expiry } from '../shared/expiry'
 
 // What a user was given, as tables; below 768 px, where a table hides its last column, as cards with the same actions.
 

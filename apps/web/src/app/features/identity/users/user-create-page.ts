@@ -7,15 +7,20 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { emailError, requiredError, usernameError } from '../../../core/format/validation'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { TakenValue } from '../../../core/forms/taken-value'
+import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { injectListAddress } from '../../../core/routing/list-address'
 import { ErrorAlert } from '../../../shared/ui/alerts'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { BackLink } from '../../../shared/ui/back-link'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
+
+const loginOf = ({ username, email }: { username: string; email: string }) => `${username} ${email}`
 
 @Component({
   selector: 'vs-user-create-page',
@@ -99,8 +104,15 @@ export class UserCreatePage {
     validate(path.displayName, ({ value }) => message(requiredError(value())))
     validate(path.email, ({ value }) => message(emailError(value())))
   })
+  private readonly entry = askBeforeLeavingEntry(this.values)
+  private readonly focusMistake = injectFocusMistake()
+  /** The server does not say which of the two, so both are looked at. */
+  private readonly taken = new TakenValue(
+    () => loginOf(this.values()),
+    'Tên đăng nhập này hoặc email bên dưới đã được dùng. Kiểm tra cả hai.',
+  )
   protected readonly errors = {
-    username: () => shownError(this.model.username()),
+    username: () => shownError(this.model.username()) ?? this.taken.error(),
     displayName: () => shownError(this.model.displayName()),
     email: () => shownError(this.model.email()),
   }
@@ -114,13 +126,15 @@ export class UserCreatePage {
         const res = await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.create.mutate({ ...input, idempotencyKey }))
         userId = res.user?.id
       } catch {
+        this.taken.settle(this.create, loginOf(value))
         return undefined
       }
+      this.entry.saved(value)
       this.queryClient.invalidate(UserService)
       await (userId
         ? this.router.navigate(['/admin/users', userId], { queryParams: { created: true } })
         : this.router.navigate(['/admin/users']))
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 }

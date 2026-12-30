@@ -55,7 +55,7 @@ describe('AppShell navigation', () => {
       expect(allByText(app.root, 'a', 'Tổng quan').length).toBeGreaterThan(0)
     })
     expect(allByText(app.root, 'a', 'Người dùng')).toHaveLength(0)
-    expect(hasText(app.root, 'Quản trị truy cập (IAM)')).toBe(false)
+    expect(hasText(app.root, 'Quản trị truy cập')).toBe(false)
   })
 
   it('shows the Users nav item with a global identity.users.read grant', async () => {
@@ -72,6 +72,18 @@ describe('AppShell navigation', () => {
       expect(allByText(app.root, 'a', 'Tổng quan').length).toBeGreaterThan(0)
     })
     expect(allByText(app.root, 'a', 'Người dùng')).toHaveLength(0)
+  })
+
+  it.each([
+    [
+      [P.branchesManage, P.branchesRead],
+      ['Tổng quan', 'Chi nhánh', 'Thêm chi nhánh'],
+    ],
+    [[P.branchesManage], ['Tổng quan', 'Thêm chi nhánh']],
+  ])('leaves a level the user may not open out of the breadcrumb (%j)', async (codes, expected) => {
+    const app = await appWith('/operations/branches/new', codes)
+    const trail = await findBy(app, () => byText(app.root, 'nav', 'Đường dẫn'))
+    expect([...trail.querySelectorAll('li')].map((level) => level.querySelector('a, [aria-current]')?.textContent.trim())).toEqual(expected)
   })
 
   it('refuses the branch form to a reader instead of opening "new" as a branch', async () => {
@@ -270,7 +282,7 @@ describe('system ping', () => {
   it('uses the generated method and shows the server version', async () => {
     const app = await appWith('/dashboard', [])
     await findBy(app, () => {
-      expect(hasText(app.root, 'Đã kết nối máy chủ phiên bản 0.1.0')).toBe(true)
+      expect(hasText(app.root, 'Đã kết nối · phiên bản 0.1.0')).toBe(true)
     })
   })
 })

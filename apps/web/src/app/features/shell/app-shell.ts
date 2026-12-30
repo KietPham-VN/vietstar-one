@@ -33,10 +33,12 @@ import { initials } from '../../core/format/format'
 import { holdsSomewhere, type PermissionCode } from '../../core/identity/permissions'
 import { ListAddresses } from '../../core/routing/list-address'
 import { RecordName } from '../../core/routing/record-name'
+import { canOpenStaffPath } from '../../core/routing/staff-routes'
 import { AuthFlow } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
 import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
 import { Hint } from '../../shared/ui/hint'
+import { LeaveQuestion } from '../../shared/ui/leave-question'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { PendingLink, RouteReveal } from '../../shared/ui/route-feedback'
 import { ErrorState, LoadingState } from '../../shared/ui/states'
@@ -83,6 +85,7 @@ function leaf(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
     LucideLogOut,
     LucideX,
     Hint,
+    LeaveQuestion,
     SkipLink,
     PendingLink,
     RouteReveal,
@@ -134,17 +137,17 @@ export class AppShell {
     return this.router.url.split(/[?#]/, 1)[0] ?? '/'
   })
   /**
-   * The trail with where each level leads: a list as it was left. A phone has room for the level above the page only,
+   * The trail with where each level leads: a list as it was left. A level the user may not open is left out. A phone has room for the level above the page only,
    * a tablet for every level but the first.
    */
   protected readonly crumbs = computed(() => {
-    const trail = breadcrumbTrail(this.pathname(), this.record())
+    const trail = breadcrumbTrail(this.pathname(), this.record()).filter(({ to }) => !to || canOpenStaffPath(to, this.can))
     const page = trail.length - 1
     return trail.map(({ label, to }, index) => {
       const link = to && index < page ? this.router.parseUrl(this.lists.last(to)) : undefined
-      if (index === page) return { label, link, fit: page > 0 ? 'max-md:hidden' : '' }
-      if (index === page - 1) return { label, link, fit: 'md:shrink-0' }
-      return { label, link, fit: index === 0 ? 'shrink-0 max-lg:hidden' : 'shrink-0 max-md:hidden' }
+      if (index === page) return { label, link, fit: page > 0 ? 'shrink-999 max-md:hidden' : '' }
+      if (index === page - 1) return { label, link, fit: '' }
+      return { label, link, fit: index === 0 ? 'max-lg:hidden' : 'max-md:hidden' }
     })
   })
   protected readonly desktop = toSignal(

@@ -93,7 +93,7 @@ describe('sessions on a phone', () => {
     const app = await renderStaff('/sessions', {}, list([session]))
     const [card] = await cardsOf(app, 'Phiên đăng nhập')
     if (!card) throw new Error('no card')
-    expect(texts(card, 'dt')).toEqual(['Bắt đầu', 'Hoạt động gần nhất', 'Hết hạn nếu không hoạt động', 'Hết hạn tuyệt đối'])
+    expect(texts(card, 'dt')).toEqual(['Bắt đầu', 'Hoạt động gần nhất', 'Hết hạn nếu không hoạt động', 'Tự đăng xuất muộn nhất'])
     expect(texts(card, 'dd')).toEqual(['20/12/2026 08:00', '20/12/2026 09:00', '20/12/2026 10:00', '20/12/2026 11:00'])
     await click(app, byText(card, 'button', 'Thu hồi'))
     await dialogNamed(app, 'Thu hồi phiên đăng nhập?', 'alertdialog')

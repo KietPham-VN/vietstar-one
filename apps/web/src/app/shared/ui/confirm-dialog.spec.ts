@@ -85,6 +85,15 @@ describe('ConfirmDialog', () => {
     expect(dialog?.querySelector('[role="alert"]')).toBeNull()
     TestBed.resetTestingModule()
   })
+
+  it("tells its page when the browser's Back closes it", async () => {
+    const fixture = await render()
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    await fixture.whenStable()
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    expect(fixture.componentInstance.closed).toBe(1)
+    TestBed.resetTestingModule()
+  })
 })
 
 describe('ConfirmDialog removed by its page', () => {

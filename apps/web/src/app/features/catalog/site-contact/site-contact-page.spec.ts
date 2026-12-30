@@ -195,7 +195,7 @@ const savedDay = ({ open: isOpen, intervals }: HoursDraft['days'][number]) =>
 describe('opening hours of the website', () => {
   it('sets up a week: one day for the whole week, split shifts for two days, Sunday closed', async () => {
     const { app, requests } = await open({})
-    expect(hasText(app.root, 'Múi giờ · Asia/Ho_Chi_Minh (UTC+7)')).toBe(true)
+    expect(hasText(app.root, 'Giờ Việt Nam')).toBe(true)
     expect(hasText(app.root, 'Chưa thiết lập. Website không hiển thị giờ làm việc.')).toBe(true)
     await click(app, button(app.root, 'Thiết lập lịch theo tuần'))
     // Nothing is filled in for the user, and nothing says the shop is open or closed.

@@ -7,9 +7,11 @@ import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { requiredError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
+import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 
 /** The server's limit (identity `DisplayName`). */
@@ -25,6 +27,7 @@ const DISPLAY_NAME_MAX = 200
   selector: 'vs-profile-name-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormField, NzButtonModule, NzInputModule, ChangedElsewhereAlert, ErrorAlert, FormFieldFrame],
+  host: { class: 'block' },
   template: `
     <form novalidate class="space-y-3" (submit)="$event.preventDefault(); save()">
       @if (baseline.changedElsewhere()) {
@@ -57,6 +60,7 @@ export class ProfileNameForm {
 
   private readonly queries = inject(QueryClient)
   private readonly notify = inject(NzMessageService)
+  private readonly focusMistake = injectFocusMistake()
   protected readonly update = injectMutation(AuthService.method.updateMyProfile)
   protected readonly describedBy = describedBy
 
@@ -72,6 +76,7 @@ export class ProfileNameForm {
   protected readonly error = () => shownError(this.model.displayName())
 
   constructor() {
+    askBeforeLeaving(this.baseline.dirty)
     effect(() => {
       const user = this.user()
       untracked(() => {
@@ -94,6 +99,6 @@ export class ProfileNameForm {
       this.queries.invalidate(AuthService)
       this.closed.emit(true)
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 }

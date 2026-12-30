@@ -8,11 +8,11 @@ import { NzTagModule } from 'ng-zorro-antd/tag'
 import { compareCodeUnits } from '../../../core/format/text'
 import { permissionLabel } from '../../../core/identity/labels'
 import { injectQuery } from '../../../core/query/query'
-import { Expiry } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EffectivePermissionsTable, ScopeLabel, SourceBadge } from '../shared/access'
 import { injectPermissionCatalog } from '../shared/access-lookups'
+import { Expiry } from '../shared/expiry'
 
 /** A single-permission check against the server's effective permission set. */
 @Component({
@@ -20,7 +20,7 @@ import { injectPermissionCatalog } from '../shared/access-lookups'
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, LucideCircleCheck, LucideCircleSlash, NzTagModule, Expiry, Panel, ScopeLabel, SourceBadge],
   template: `
-    <vs-panel title="Kiểm tra một quyền" description="Kết quả tính từ quyền hiệu lực do máy chủ trả về, với phạm vi toàn hệ thống.">
+    <vs-panel title="Kiểm tra một quyền" description="Xem người dùng này có dùng được một quyền ở phạm vi toàn hệ thống hay không.">
       <div class="space-y-4 p-4">
         <div class="space-y-1.5">
           <label for="inspect-code" class="block text-label-lg text-foreground">Quyền cần kiểm tra</label>

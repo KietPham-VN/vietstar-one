@@ -3,14 +3,17 @@ import { Router, RouterLink } from '@angular/router'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
+import { TakenValue } from '../../../core/forms/taken-value'
+import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { injectQuery } from '../../../core/query/query'
 import { ErrorAlert } from '../../../shared/ui/alerts'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { PanelPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
-import { injectMenuCommand, MENU_ERRORS } from './menu-command'
+import { injectMenuCommand, MENU_ERRORS, NAME_TAKEN } from './menu-command'
 import { type ItemDraft, MenuItemFields, menuItemErrors } from './menu-item-fields'
 import { rowChanges } from './priced-rows'
 
@@ -84,10 +87,16 @@ export class MenuItemCreatePage {
       { key: 1, name: 'L', price: '', active: true },
     ],
   })
+  private readonly entry = askBeforeLeavingEntry(() => ({ single: this.single(), draft: this.draft() }))
   private readonly submitted = signal(false)
   private readonly errors = computed(() => menuItemErrors({ ...this.draft(), single: this.single() }))
+  private readonly focusMistake = injectFocusMistake()
+  private readonly nameTaken = new TakenValue(() => this.draft().name, NAME_TAKEN)
   /** Errors show once the user tried to save. */
-  protected readonly shown = computed(() => (this.submitted() ? this.errors() : {}))
+  protected readonly shown = computed<Record<string, string>>(() => {
+    const taken = this.nameTaken.error()
+    return { ...(taken && { name: taken }), ...(this.submitted() && this.errors()) }
+  })
 
   protected setSingle(single: boolean): void {
     this.single.set(single)
@@ -96,13 +105,25 @@ export class MenuItemCreatePage {
 
   protected async save(): Promise<void> {
     this.submitted.set(true)
-    if (Object.keys(this.errors()).length > 0 || this.create.mutation.isPending()) return
+    if (this.create.mutation.isPending()) return
+    if (Object.keys(this.errors()).length > 0) {
+      this.focusMistake()
+      return
+    }
     const draft = this.draft()
+    const single = this.single()
     const input = {
       categoryId: draft.category,
       name: draft.name.trim(),
-      variants: rowChanges(draft.sizes, !this.single()).map(({ name, priceVnd }) => ({ name, priceVnd })),
+      variants: rowChanges(draft.sizes, !single).map(({ name, priceVnd }) => ({ name, priceVnd })),
     }
-    if (await this.create.run(input, 'Đã thêm món vào thực đơn.')) await this.router.navigate(['/operations/menu'])
+    const created = await this.create.run(input, 'Đã thêm món vào thực đơn.')
+    this.nameTaken.settle(this.create.mutation, draft.name)
+    if (!created) {
+      this.focusMistake()
+      return
+    }
+    this.entry.saved({ single, draft })
+    await this.router.navigate(['/operations/menu'])
   }
 }

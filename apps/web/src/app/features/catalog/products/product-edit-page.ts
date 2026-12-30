@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, forwardRef, inject, input } from '@angular/core'
 import { Router } from '@angular/router'
-import { Code } from '@connectrpc/connect'
 import { LucideArchive, LucideExternalLink, LucideEye, LucideEyeOff, LucideRotateCcw } from '@lucide/angular'
 import { type Product, ProductStatus } from '@vietstar/api-client/catalog'
 import { create } from '@bufbuild/protobuf'
@@ -16,7 +15,6 @@ import { injectMutation, injectQuery } from '../../../core/query/query'
 import { showRecordName } from '../../../core/routing/record-name'
 import { optionalBoolean, optionalEnum } from '../../../core/routing/search-params'
 import { CurrentUser } from '../../../core/session/current-user'
-import { ErrorAlert } from '../../../shared/ui/alerts'
 import { BackLink } from '../../../shared/ui/back-link'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { PageHeader } from '../../../shared/ui/page-header'
@@ -45,7 +43,6 @@ export const PRODUCT_EDITOR_TABS = ['details', 'photos', 'preview'] as const
     NzButtonModule,
     NzTabsModule,
     NzTagModule,
-    ErrorAlert,
     ConfirmDialog,
     PageHeader,
     ProductDetail,
@@ -119,12 +116,9 @@ export const PRODUCT_EDITOR_TABS = ['details', 'photos', 'preview'] as const
             [disabled]="!capabilities().editable"
             submitLabel="Lưu"
             submittingLabel="Đang lưu…"
+            [command]="update"
             [save]="save"
-          >
-            @if (update.error()) {
-              <vs-error-alert vsError [error]="update.error()" [overrides]="overrides" />
-            }
-          </vs-product-form>
+          />
         </div>
       </nz-tab>
       <nz-tab [nzTitle]="'Ảnh (' + product().images.length + ')'">
@@ -174,7 +168,6 @@ export class ProductEditor {
   protected readonly copy = PRODUCT_TRANSITIONS
   protected readonly statusText = statusLabel
   protected readonly statusColor = productStatusColor
-  protected readonly overrides = { [Code.AlreadyExists]: 'Slug này đã được dùng cho một sản phẩm khác.' }
   protected readonly update = injectMutation(ProductService.method.updateProduct)
   protected readonly transitions = {
     publish: injectMutation(ProductService.method.publishProduct),
@@ -199,13 +192,15 @@ export class ProductEditor {
     })
   }
 
-  protected readonly save = async (values: ProductFormValues, expectedVersion: bigint): Promise<void> => {
+  protected readonly save = async (values: ProductFormValues, expectedVersion: bigint): Promise<Product | undefined> => {
     try {
       const response = await this.update.mutate({ productId: this.product().id, expectedVersion, fields: productFields(values) })
       this.store(response.product)
       this.notify.success('Đã lưu thay đổi.')
+      return response.product
     } catch {
-      // Shown by the error alert (Aborted offers a reload).
+      // Shown by the form (Aborted offers a reload).
+      return undefined
     }
   }
 

@@ -18,6 +18,7 @@ import {
   renderApp,
   type,
 } from '../../../../testing/render-app'
+import { staffForms } from '../../../../testing/staff-forms'
 import { P } from '../../../core/identity/permissions'
 
 // Ported from 213da57:apps/web/src/features/catalog/admin/product-edit-page.test.tsx.
@@ -90,5 +91,19 @@ describe('product editor unsaved edits (D6)', () => {
     })
     expect(updates).toEqual([{ expectedVersion: 2n, name: 'Máy xay EK43 (đã sửa)' }])
     expect(nameInput(app).value).toBe('Máy xay EK43 (đã sửa)')
+  })
+})
+
+describe('the price of a product', () => {
+  it('reads in groups of three digits at the right of its field, as typed or not', async () => {
+    const app = await renderApp('/admin/products/p-1', staffForms())
+    const price = await findBy(app, () => fieldByLabel(app.root, 'Giá tham khảo (VND)') as HTMLInputElement)
+    expect(price.value).toBe('128.000.000')
+    expect(price.classList).toContain('text-right')
+    await type(app, price, '99000000')
+    await click(app, byText(app.root, 'button', 'Lưu'))
+    await findBy(app, () => {
+      expect(price.value).toBe('99.000.000')
+    })
   })
 })

@@ -160,6 +160,13 @@ describe('the way back from a product', () => {
     expect(back(app)).toBe('/products?q=may&category=grinder&condition=used')
   })
 
+  it('still leads there after the visitor went on to the contact page and came back', async () => {
+    const app = await backend('/products?q=may&category=grinder')
+    for (const url of ['/products/aurora', '/contact?product=aurora', '/products/aurora']) await TestBed.inject(Router).navigateByUrl(url)
+    await app.stable()
+    expect(back(app)).toBe('/products?q=may&category=grinder')
+  })
+
   it.each(['/', '/products/aurora'])('leads to the plain catalog for somebody who came from %s', async (from) => {
     const app = await backend(from)
     await TestBed.inject(Router).navigateByUrl('/products/other')

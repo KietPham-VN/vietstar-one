@@ -9,7 +9,7 @@ test('admin creates a user who activates by email and has no admin access', asyn
   await expectDashboard(userPage)
 
   await expect(userPage.getByRole('link', { name: 'Người dùng' })).toHaveCount(0)
-  await expect(userPage.getByText('Quản trị truy cập (IAM)')).toHaveCount(0)
+  await expect(userPage.getByText('Quản trị truy cập')).toHaveCount(0)
 
   await userPage.goto('/admin/users')
   await expect(userPage.getByTestId('permission-denied')).toBeVisible()

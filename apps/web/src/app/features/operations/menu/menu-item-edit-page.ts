@@ -3,17 +3,19 @@ import { RouterLink } from '@angular/router'
 import { type MenuItem, MenuService } from '@vietstar/api-client/operations/menu'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { P } from '../../../core/identity/permissions'
+import { TakenValue } from '../../../core/forms/taken-value'
 import { injectQuery } from '../../../core/query/query'
 import { showRecordName } from '../../../core/routing/record-name'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { PanelPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { ItemModifierGroups } from './item-modifier-groups'
-import { injectDraftBaseline, injectMenuCommand, MENU_ERRORS } from './menu-command'
+import { injectDraftBaseline, injectMenuCommand, MENU_ERRORS, NAME_TAKEN } from './menu-command'
 import { type ItemDraft, MenuItemFields, menuItemErrors } from './menu-item-fields'
 import { rowChanges, rowsFrom } from './priced-rows'
 import { MenuStatus, StatusToggle } from './status-toggle'
@@ -163,7 +165,12 @@ export class MenuItemEditPage {
   })
   private readonly submitted = signal(false)
   private readonly errors = computed(() => itemEditErrors(this.draft()))
-  protected readonly shown = computed(() => (this.submitted() ? this.errors() : {}))
+  private readonly focusMistake = injectFocusMistake()
+  private readonly nameTaken = new TakenValue(() => this.draft().name, NAME_TAKEN)
+  protected readonly shown = computed<Record<string, string>>(() => {
+    const taken = this.nameTaken.error()
+    return { ...(taken && { name: taken }), ...(this.submitted() && this.errors()) }
+  })
   /** Against the values last accepted: the item shown may be stale when the read after a save failed. */
   protected readonly dirty = this.baseline.dirty
 
@@ -180,7 +187,11 @@ export class MenuItemEditPage {
 
   protected async save(item: MenuItem): Promise<void> {
     this.submitted.set(true)
-    if (Object.keys(this.errors()).length > 0 || this.saving()) return
+    if (this.saving()) return
+    if (Object.keys(this.errors()).length > 0) {
+      this.focusMistake()
+      return
+    }
     const draft = this.draft()
     const input = {
       itemId: item.id,
@@ -196,8 +207,10 @@ export class MenuItemEditPage {
         this.baseline.accept(draftOf(response.item), response.item.version)
         this.submitted.set(false)
       }
+      this.nameTaken.settle(this.update.mutation, draft.name)
     } finally {
       this.saving.set(false)
     }
+    this.focusMistake()
   }
 }

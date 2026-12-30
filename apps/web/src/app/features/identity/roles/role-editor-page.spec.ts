@@ -259,7 +259,7 @@ describe('role editor (characterization)', () => {
   it('shows system roles read-only, without save or delete', async () => {
     const { app } = await backend('/admin/roles/r-sys', [role('r-sys', 'Administrator', true, ['identity.users.read'])])
     await findBy(app, () => {
-      expect(hasText(app.root, 'Đây là vai trò hệ thống do máy chủ quản lý, không thể chỉnh sửa hoặc xóa.')).toBe(true)
+      expect(hasText(app.root, 'Vai trò này có sẵn, không sửa hay xóa được.')).toBe(true)
     })
     // The heading names the built-in role in Vietnamese; the field keeps the name the server stores.
     expect(texts(app.root, 'h1')).toEqual(['Quản trị viên'])

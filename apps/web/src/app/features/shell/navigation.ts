@@ -139,7 +139,7 @@ export const NAV_SECTIONS: readonly { title: string; items: readonly Destination
   { title: 'Bán hàng & vận hành', items: [pos, figures, stock, operationsAudit] },
   { title: 'Thiết lập cửa hàng', items: [branches, menu, ingredients, recipes] },
   { title: 'Website & sản phẩm', items: [products, leads, site, website] },
-  { title: 'Quản trị truy cập (IAM)', items: [users, roles, audit] },
+  { title: 'Quản trị truy cập', items: [users, roles, audit] },
 ]
 
 /** Dashboard quick links, busiest first. */

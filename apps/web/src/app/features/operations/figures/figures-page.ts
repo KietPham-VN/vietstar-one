@@ -29,7 +29,7 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
   template: `
     <vs-page-header
       title="Doanh thu trong ngày"
-      description="Số liệu do máy chủ tính cho một chi nhánh và một ngày kinh doanh. Chưa có giá vốn và lợi nhuận."
+      description="Số liệu của một chi nhánh trong một ngày kinh doanh. Chưa có giá vốn và lợi nhuận."
     />
     <div class="mb-4 flex flex-wrap items-start gap-4">
       <vs-branch-choice

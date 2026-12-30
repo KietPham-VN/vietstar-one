@@ -16,6 +16,8 @@ import { compareCodeUnits } from '../../../core/format/text'
 import { requiredError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { TakenValue } from '../../../core/forms/taken-value'
+import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { permissionLabel, roleDescriptionLabel, roleNameLabel } from '../../../core/identity/labels'
 import { P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
@@ -26,6 +28,7 @@ import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
 import { BackLink } from '../../../shared/ui/back-link'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { PanelPlaceholder } from '../../../shared/ui/panel-placeholder'
@@ -43,8 +46,15 @@ interface RoleValues {
   permissionCodes: string[]
 }
 
-/** A built-in role is read-only here, so its Vietnamese description is never sent back. */
-const shownDescription = (role: Role) => (role.system ? roleDescriptionLabel(role) : role.description)
+/** The codes in one order, so that a permission taken away and given back is no change. */
+const ordered = (codes: readonly string[]) => codes.toSorted(compareCodeUnits)
+
+const valuesOf = (role: Role): RoleValues => ({
+  name: role.name,
+  // A built-in role is read-only here, so its Vietnamese description is never sent back.
+  description: role.system ? roleDescriptionLabel(role) : role.description,
+  permissionCodes: ordered(role.permissionCodes),
+})
 
 /** Create (no `role`) or edit form: details plus the permission matrix over the server catalog. */
 @Component({
@@ -90,7 +100,7 @@ const shownDescription = (role: Role) => (role.system ? roleDescriptionLabel(rol
             nzType="info"
             nzShowIcon
             nzMessage="Vai trò hệ thống"
-            nzDescription="Đây là vai trò hệ thống do máy chủ quản lý, không thể chỉnh sửa hoặc xóa."
+            nzDescription="Vai trò này có sẵn, không sửa hay xóa được. Cần bộ quyền khác thì thêm một vai trò mới."
           />
         }
       }
@@ -140,8 +150,7 @@ const shownDescription = (role: Role) => (role.system ? roleDescriptionLabel(rol
         <div class="space-y-0.5 border-b border-border px-4 py-3">
           <h2 id="role-matrix-title" class="text-headline-sm text-foreground">Ma trận phân quyền</h2>
           <p class="m-0 text-body-sm text-muted">
-            Danh mục quyền do máy chủ quản lý. Ô đầu mỗi nhóm chọn hoặc bỏ cả nhóm; các ô còn lại chọn từng thao tác. Thao tác riêng của
-            từng nhóm nằm sau cùng.
+            Ô đầu mỗi nhóm chọn hoặc bỏ cả nhóm; các ô còn lại chọn từng thao tác. Thao tác riêng của từng nhóm nằm sau cùng.
           </p>
         </div>
         @if (catalogDenied()) {
@@ -241,20 +250,16 @@ export class RoleForm {
     validate(path.name, ({ value }) => message(requiredError(value())))
   })
   protected readonly baseline = signalFormBaseline(this.values, this.model)
-  protected readonly nameError = () => shownError(this.model.name())
+  private readonly focusMistake = injectFocusMistake()
+  private readonly nameTaken = new TakenValue(() => this.values().name, 'Tên này đã được dùng cho một vai trò khác.')
+  protected readonly nameError = () => shownError(this.model.name()) ?? this.nameTaken.error()
 
   constructor() {
+    askBeforeLeaving(this.baseline.dirty)
     effect(() => {
       const role = this.role()
       untracked(() => {
-        this.baseline.sync(
-          {
-            name: role?.name ?? '',
-            description: role ? shownDescription(role) : '',
-            permissionCodes: role ? [...role.permissionCodes] : [],
-          },
-          role?.version ?? 0n,
-        )
+        this.baseline.sync(role ? valuesOf(role) : { name: '', description: '', permissionCodes: [] }, role?.version ?? 0n)
       })
     })
   }
@@ -268,14 +273,14 @@ export class RoleForm {
       template,
       catalog.map((permission) => permission.code),
     )
-    this.values.set({ name: template.name, description: template.description, permissionCodes })
+    this.values.set({ name: template.name, description: template.description, permissionCodes: ordered(permissionCodes) })
     this.model.name().markAsDirty()
     this.model.permissionCodes().markAsDirty()
     this.appliedTemplate.set(template.id)
   }
 
   protected setCodes(codes: string[]): void {
-    this.values.update((value) => ({ ...value, permissionCodes: codes }))
+    this.values.update((value) => ({ ...value, permissionCodes: ordered(codes) }))
     this.model.permissionCodes().markAsDirty()
   }
 
@@ -292,7 +297,7 @@ export class RoleForm {
       const input = {
         name: value.name.trim(),
         description: value.description.trim(),
-        permissionCodes: value.permissionCodes.toSorted(compareCodeUnits),
+        permissionCodes: value.permissionCodes,
       }
       const role = this.role()
       if (!role) {
@@ -303,22 +308,27 @@ export class RoleForm {
           )
           roleId = created.role?.id
         } catch {
+          this.nameTaken.settle(this.create, value.name)
           return undefined
         }
+        this.baseline.saved(value, 0n, value)
         this.notify.success('Đã tạo vai trò.')
         this.refresh()
         await (roleId ? this.router.navigate(['/admin/roles', roleId]) : this.router.navigate(['/admin/roles']))
         return undefined
       }
       try {
-        await this.update.mutate({ roleId: role.id, expectedVersion, ...input })
+        const { role: stored } = await this.update.mutate({ roleId: role.id, expectedVersion, ...input })
+        if (stored) this.baseline.saved(valuesOf(stored), stored.version, value)
       } catch {
         return undefined
+      } finally {
+        this.nameTaken.settle(this.update, value.name)
       }
       this.notify.success('Đã lưu vai trò.')
       this.refresh()
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 
   protected async confirmRemove(): Promise<void> {
@@ -330,6 +340,8 @@ export class RoleForm {
       return
     }
     this.deleting.close()
+    // The role is gone, and the changes to it.
+    this.baseline.discard()
     this.refresh()
     await this.router.navigateByUrl(this.list())
   }

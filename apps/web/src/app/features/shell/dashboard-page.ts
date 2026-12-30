@@ -82,11 +82,11 @@ import { DASHBOARD_LINKS, visible } from './navigation'
           <div class="px-4 py-4">
             <p role="status" class="flex items-center gap-2 text-body-md text-foreground">
               @if (ping.isPending()) {
-                <nz-tag>Đang kết nối đến máy chủ…</nz-tag>
+                <nz-tag>Đang kiểm tra kết nối…</nz-tag>
               } @else if (ping.isError()) {
-                <nz-tag nzColor="error">Không thể kết nối đến máy chủ.</nz-tag>
+                <nz-tag nzColor="error">Mất kết nối. Kiểm tra mạng rồi thử lại.</nz-tag>
               } @else if (ping.data(); as data) {
-                <nz-tag nzColor="success">Đã kết nối máy chủ phiên bản {{ data.version }}</nz-tag>
+                <nz-tag nzColor="success">Đã kết nối · phiên bản {{ data.version }}</nz-tag>
               }
             </p>
           </div>
