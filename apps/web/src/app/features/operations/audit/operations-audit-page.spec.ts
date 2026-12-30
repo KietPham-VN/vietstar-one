@@ -14,6 +14,7 @@ import {
 import { BranchService } from '@vietstar/api-client/operations/branches'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
+  click,
   currentUser,
   fieldByLabel,
   findBy,
@@ -111,11 +112,11 @@ describe('OperationalAuditPage', () => {
     expect(line?.[1]).toBe('Thêm món vào đơnCà phê sữa · M')
     expect(line?.[2]).toBe('Q1 · Quận 1')
     expect(line?.[3]).toBe('Nguyễn Lan')
-    expect(line?.[4]).toBe('ĐơnQ1-0007Cỡ mónKhông tìm thấySố lượng2Đơn giá29.000 ₫')
+    expect(line?.[4]).toBe('Đơn: Q1-0007; Cỡ món: Không tìm thấy; Số lượng: 2; Đơn giá: 29.000 ₫')
     // A branch's own record names it in the branch column only; a refused one says so and keeps its note.
     expect(branch?.[1]).toBe('Sửa chi nhánhBị từ chối')
     expect(branch?.[3]).toBe('Không rõ người dùng')
-    expect(branch?.[4]).toBe('TênQuận 1 → Quận NhấtĐổi tên theo biển hiệu mới')
+    expect(branch?.[4]).toBe('Tên: Quận 1 → Quận Nhất; Ghi chú: Đổi tên theo biển hiệu mới')
     // Company data has no branch and the system no actor.
     expect(item?.slice(1, 4)).toEqual(['Tạo mónCà phê sữa', 'Dữ liệu chung', 'Hệ thống'])
     // An action and a branch this screen does not know.
@@ -123,6 +124,45 @@ describe('OperationalAuditPage', () => {
     for (const hidden of ['operations.', 'c0ffee', 'b-1']) {
       expect(hasText(table, hidden)).toBe(false)
     }
+  })
+
+  it('opens a record to its whole detail, the object named once, and closes it again', async () => {
+    const group = {
+      id: 'r-5',
+      action: 'operations.modifier_group.created',
+      resourceType: 'operations.modifier_group',
+      resourceId: ITEM,
+      actorId: ACTOR,
+      actorName: 'Nguyễn Lan',
+      outcome: 'succeeded',
+      note: 'Theo thực đơn mới',
+      detailJson: JSON.stringify({ name: 'Cà phê sữa', minSelected: 0, maxSelected: 2, modifiers: 0 }),
+    }
+    const { app } = await auditPage('/operations/audit', {}, () =>
+      Promise.resolve({ records: [group, { ...group, id: 'r-6', note: '', detailJson: '' }], names: NAMES }),
+    )
+    const table = await findBy(app, () => tableByCaption(app.root, 'Nhật ký vận hành'))
+    const [toggle, nothingMore] = table.querySelectorAll<HTMLButtonElement>('tbody button')
+    if (!toggle || !nothingMore) throw new Error('no buttons')
+    expect([toggle.getAttribute('aria-label'), toggle.textContent.trim()]).toEqual(['Chi tiết: Tạo nhóm tùy chọn, Cà phê sữa', 'Chi tiết'])
+    const detail = () => texts(table, 'tbody td:nth-child(5)').find(Boolean)
+    expect(detail()).toBe('Chọn nhiều nhất: 2; Ghi chú: Theo thực đơn mới')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(table.querySelectorAll('.line-clamp-1')).toHaveLength(2)
+
+    await click(app, toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(texts(table, 'dt')).toEqual(['Chọn ít nhất', 'Chọn nhiều nhất', 'Số tùy chọn', 'Ghi chú'])
+    expect(texts(table, 'dd')).toEqual(['0', '2', '0', 'Theo thực đơn mới'])
+    expect(table.querySelectorAll('.line-clamp-1')).toHaveLength(1)
+
+    await click(app, toggle)
+    expect(detail()).toBe('Chọn nhiều nhất: 2; Ghi chú: Theo thực đơn mới')
+
+    // A record without details still opens to its whole names.
+    await click(app, nothingMore)
+    expect(table.querySelectorAll('.line-clamp-1')).toHaveLength(1)
+    expect(hasText(table, 'Không có thông tin nào khác.')).toBe(true)
   })
 
   it('applies the filters in the address on the server', async () => {

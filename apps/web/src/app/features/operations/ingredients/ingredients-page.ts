@@ -135,6 +135,7 @@ export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
                         nzType="link"
                         nzSize="small"
                         type="button"
+                        [nzDanger]="ingredient.active"
                         [attr.aria-label]="(ingredient.active ? 'Ngừng dùng ' : 'Dùng lại ') + ingredient.name"
                         (click)="status.set(ingredient)"
                       >

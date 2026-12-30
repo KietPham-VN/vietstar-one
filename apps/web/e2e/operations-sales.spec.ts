@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { check } from './a11y'
-import { createActivatedUser, expect, expectDashboard, signIn, test, uniqueUsername } from './support'
+import { createActivatedUser, expect, expectDashboard, publishRecipe, signIn, test, uniqueUsername } from './support'
 
 // The 06.1 demonstration (roadmap §9.2) through the production screens: set up a branch, its menu, ingredients,
 // recipes and stock; open a shift; sell two iced coffees for cash; prepare and serve them; read the day's figures.
@@ -120,7 +120,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
     await page.getByLabel(`Đơn vị ${i + 1}`).selectOption({ label: unit })
   }
   await check(page, 'operations-recipe-editor')
-  await page.getByRole('button', { name: 'Ban hành phiên bản 1' }).click()
+  await publishRecipe(page, page, 'Ban hành phiên bản 1', `${BEANS}: 18 g`)
   await expect(page.getByText('Đã ban hành phiên bản 1.')).toBeVisible()
   for (const [name, shown] of [
     [BEANS, '18 g'],
@@ -137,25 +137,32 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await expect(itemRow.getByText('Đang bán')).toBeVisible()
   await check(page, 'operations-branch-detail')
 
-  // 2. Receive 5 kg of beans, 2 l of condensed milk, 10 kg of ice and 100 cups, each with its unit cost.
+  // 2. Receive 5 kg of beans, 2 l of condensed milk, 10 kg of ice and 100 cups, each with its unit cost: four lines of
+  // one document, whose reference is entered once.
+  await page.goto(`/operations/stock/receive?branch=${CODE}`)
+  await page.getByLabel('Số chứng từ').fill(`PN-${suffix}`)
   for (const [ingredient, base, quantity, unit, cost] of [
     [BEANS, 'g', '5', 'kg', '250.000'],
     [MILK, 'ml', '2', 'l', '80000'],
     [ICE, 'g', '10', 'kg', '5.000'],
     [CUPS, 'cái', '100', 'cái', '1.200'],
   ] as const) {
-    await page.goto(`/operations/stock/receive?branch=${CODE}`)
     // Each ingredient is offered with its base unit.
     await page.getByLabel('Nguyên liệu').selectOption({ label: `${ingredient} (${base})` })
     await page.getByLabel('Số lượng').fill(quantity)
     await page.getByLabel('Đơn vị', { exact: true }).selectOption({ label: unit })
     await page.getByLabel(`Đơn giá (VND / ${unit})`).fill(cost)
-    await page.getByLabel('Số chứng từ').fill(`PN-${suffix}`)
     if (ingredient === BEANS) await check(page, 'operations-stock-receive')
-    await page.getByRole('button', { name: 'Ghi nhận nhập kho' }).click()
-    await expect(page.getByText('Đã ghi nhận nhập kho.')).toBeVisible()
-    await expect(page).toHaveURL(new RegExp(`/operations/stock\\?branch=${CODE}`))
+    if (ingredient === CUPS) break
+    await page.getByRole('button', { name: 'Ghi nhận và nhập tiếp' }).click()
+    await expect(page.getByText(`Đã ghi nhận nhập kho: ${ingredient}`)).toBeVisible()
+    await expect(page.getByLabel('Nguyên liệu')).toBeFocused()
+    await expect(page.getByLabel('Nguyên liệu')).toHaveValue('')
+    await expect(page.getByLabel('Số chứng từ')).toHaveValue(`PN-${suffix}`)
   }
+  await page.getByRole('button', { name: 'Ghi nhận nhập kho' }).click()
+  await expect(page.getByText('Đã ghi nhận nhập kho.')).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/operations/stock\\?branch=${CODE}`))
   await expect(balance(BEANS)).toContainText('5.000 g')
   await expect(balance(MILK)).toContainText('2.000 ml')
   await expect(balance(ICE)).toContainText('10.000 g')
@@ -305,6 +312,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   ] as const) {
     await page.getByRole('button', { name: `Xem lịch sử kho của ${name}` }).click()
     await expect(page.getByRole('button', { name: `Xem lịch sử kho của ${name}` })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('heading', { name: 'Lịch sử kho' })).toBeInViewport()
     await expect(history.getByRole('row').filter({ hasText: 'Pha chế' })).toHaveCount(1)
     await expect(history.getByRole('row').filter({ hasText: 'Pha chế' })).toContainText(consumed)
     await expect(history.getByRole('row').filter({ hasText: 'Nhập kho' })).toHaveCount(1)

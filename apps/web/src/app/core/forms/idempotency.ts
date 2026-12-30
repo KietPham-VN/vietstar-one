@@ -42,6 +42,21 @@ export class IdempotencyKey {
   }
 }
 
+/**
+ * The attempts of a form that sends one submission after another, each adding to the ones before (receipts into stock).
+ * A submission whose outcome is unknown keeps its key while others are sent: sent again, however much later, it is
+ * still recorded once. Not for submissions that replace each other, where an old one must not be replayed.
+ */
+export class IdempotencyKeys {
+  private readonly attempts = new Map<string, IdempotencyKey>()
+
+  async run<T>(fingerprint: string, send: (idempotencyKey: string) => Promise<T>): Promise<T> {
+    const attempt = this.attempts.get(fingerprint) ?? new IdempotencyKey()
+    this.attempts.set(fingerprint, attempt)
+    return attempt.run(fingerprint, send)
+  }
+}
+
 /** Stable fingerprint of a submission (bigint-safe). */
 export function fingerprintOf(values: unknown): string {
   return JSON.stringify(values, (_, value: unknown) => (typeof value === 'bigint' ? `${value.toString()}n` : value))

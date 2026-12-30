@@ -11,12 +11,14 @@ import { Router } from '@angular/router'
 import { SystemService } from '@vietstar/api-client/system'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
+  alertDialog,
   byText,
   click,
   currentUser,
   fieldByLabel,
   findBy,
   hasText,
+  texts,
   preloadApp,
   PRELOAD_TIMEOUT_MS,
   renderApp,
@@ -64,10 +66,37 @@ interface Options {
 /** The recipe page at `path`, its backend recording what was published. */
 const V3: RecipeInit = { id: 'r-3', variantId: 'v-1', version: 3, lines: [{ ...BEANS, quantity: { milli: 25_000n } }] }
 
+const submitButton = (app: RenderedApp) => app.root.querySelector<HTMLButtonElement>('button[type="submit"]')
+
 /** Publishing waits for the version published: the status says so and the submit button is off. */
-function expectLocked(app: RenderedApp, locked: boolean): void {
-  expect(hasText(app.root, 'Đang chờ tải phiên bản vừa ban hành')).toBe(locked)
-  expect(app.root.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(locked)
+function expectLocked(app: RenderedApp): void {
+  expect(hasText(app.root, 'Đang chờ tải phiên bản vừa ban hành')).toBe(true)
+  expect(submitButton(app)?.disabled).toBe(true)
+}
+
+/** The wait is over: the draft, which is the version read, can be changed and then published. */
+async function expectUnlocked(app: RenderedApp): Promise<void> {
+  await findBy(app, () => {
+    expect(hasText(app.root, 'Đang chờ tải phiên bản vừa ban hành')).toBe(false)
+    expect(fieldByLabel(app.root, 'Định lượng 1').matches(':disabled')).toBe(false)
+  })
+  await change(app, '99')
+  expect(submitButton(app)?.disabled).toBe(false)
+}
+
+/** Changes the first quantity, so that there is something to publish. */
+const change = (app: RenderedApp, quantity = '19') => type(app, fieldByLabel(app.root, 'Định lượng 1'), quantity)
+
+/** Presses the button `name` of the form and the one of the same name that confirms it. */
+async function publish(app: RenderedApp, name: string): Promise<void> {
+  await click(app, byText(app.root, 'button', name))
+  await click(app, byText(await findBy(app, alertDialog), 'button', name))
+}
+
+/** As `publish`, while a held answer keeps the application from settling. */
+async function publishHeldOpen(app: RenderedApp, name: string): Promise<void> {
+  await click(app, byText(app.root, 'button', name))
+  byText(await findBy(app, alertDialog), 'button', name).click()
 }
 
 async function editor(path: string, options: Options = {}) {
@@ -138,7 +167,8 @@ describe('RecipeEditorPage', () => {
     const { app, published } = await editor('/operations/recipes/v-1', { publishHeld })
     await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
     expect(modeBox(1, 'Tại chỗ').disabled).toBe(false)
-    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await change(app)
+    await publish(app, 'Ban hành phiên bản 3')
     await findBy(app, () => {
       expect(published).toHaveLength(1)
       expect(modeBox(1, 'Tại chỗ').disabled).toBe(true)
@@ -193,7 +223,7 @@ describe('RecipeEditorPage', () => {
     expect(published).toEqual([])
 
     await click(app, modeBox(1, 'Tại chỗ'))
-    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await publish(app, 'Ban hành phiên bản 3')
     await findBy(app, () => {
       expect(published).toHaveLength(1)
     })
@@ -221,6 +251,80 @@ describe('RecipeEditorPage', () => {
     })
   })
 
+  it.each([
+    ['size', '/operations/recipes/v-1'],
+    ['modifier', '/operations/recipes/modifiers/m-1'],
+  ])('publishes nothing for a %s while the lines are those in force', async (_, path) => {
+    const { app, published } = await editor(path)
+    await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
+    const nothingNew = () => [submitButton(app)?.disabled, hasText(app.root, 'Chưa có thay đổi so với công thức đang áp dụng.')]
+    expect(nothingNew()).toEqual([true, true])
+    // Enter in a field submits the form without its button.
+    app.root.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
+    await app.stable()
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+
+    await change(app)
+    expect(nothingNew()).toEqual([false, false])
+    // The same 18 g again, in kilograms.
+    await change(app, '0,018')
+    await pick(app, 'Đơn vị 1', String(EnteredUnit.KILOGRAM))
+    expect(nothingNew()).toEqual([true, true])
+    // A mistake is no change either, but submitting it says what is wrong.
+    await change(app, '')
+    expect(nothingNew()).toEqual([false, false])
+    expect(published).toEqual([])
+  })
+
+  it('shows what changes before it publishes, and sends nothing when that is cancelled', async () => {
+    const { app, published } = await editor('/operations/recipes/v-1')
+    await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
+    await change(app, '180')
+    await click(app, byText(app.root, 'button', 'Bỏ dòng 2'))
+    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    const dialog = alertDialog()
+    expect(hasText(dialog, 'Ban hành phiên bản 3?')).toBe(true)
+    expect(hasText(dialog, 'So với công thức đang áp dụng')).toBe(true)
+    expect(texts(dialog, 'li')).toEqual(['ĐổiCà phê hạt: 18 g → 180 g', 'BỏLy giấy: 1 cái · Mang đi, Giao hàng'])
+    await click(app, byText(dialog, 'button', 'Hủy'))
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    expect(published).toEqual([])
+    // The draft is kept.
+    expect((fieldByLabel(app.root, 'Định lượng 1') as HTMLInputElement).value).toBe('180')
+  })
+
+  it('publishes once when the answer was lost and the confirmation is pressed again', async () => {
+    const failures = { publishFails: new ConnectError('down', Code.Unavailable) }
+    const { app, published } = await editor('/operations/recipes/v-1', failures)
+    await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
+    await change(app)
+    await publish(app, 'Ban hành phiên bản 3')
+    await findBy(app, () => {
+      expect(alertDialog().querySelector('vs-error-alert')).not.toBeNull()
+    })
+    await click(app, byText(alertDialog(), 'button', 'Ban hành phiên bản 3'))
+    await findBy(app, () => {
+      expect(published).toHaveLength(2)
+    })
+    expect(published[1]?.request['idempotencyKey']).toBe(published[0]?.request['idempotencyKey'])
+  })
+
+  it('drops the confirmation when a version published elsewhere takes the place of the one compared with', async () => {
+    const { app, published } = await editor('/operations/recipes/v-1', {
+      reads: (call) => (call === 0 ? { versions: [V2, V1], effective: V2 } : { versions: [V3, V2, V1], effective: V3 }),
+    })
+    await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
+    await change(app)
+    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    alertDialog()
+    TestBed.inject(QueryClient).invalidate(RecipeService)
+    await findBy(app, () => {
+      expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+      expect(hasText(app.root, 'Phiên bản hiện hành 3')).toBe(true)
+    })
+    expect(published).toEqual([])
+  })
+
   it('asks for a mode on every line and shows a refused version', async () => {
     const { app, published } = await editor('/operations/recipes/v-1', {
       publishFails: new ConnectError('overlapping service modes', Code.InvalidArgument),
@@ -231,10 +335,15 @@ describe('RecipeEditorPage', () => {
     expect(hasText(app.root, 'Chọn ít nhất một hình thức phục vụ.')).toBe(true)
     await click(app, modeBox(1, 'Tại chỗ'))
     await click(app, byText(app.root, 'button', 'Bỏ dòng 2'))
-    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await publish(app, 'Ban hành phiên bản 3')
+    // The confirmation stays open with the reason; closed, the form keeps it beside the lines to correct.
     await findBy(app, () => {
-      expect(hasText(app.root, 'hình thức phục vụ bị trùng')).toBe(true)
+      expect(hasText(alertDialog(), 'hình thức phục vụ bị trùng')).toBe(true)
     })
+    expect(hasText(app.root, 'hình thức phục vụ bị trùng')).toBe(false)
+    await click(app, byText(alertDialog(), 'button', 'Hủy'))
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    expect(hasText(app.root, 'hình thức phục vụ bị trùng')).toBe(true)
     expect(published[0]?.request).toMatchObject({ lines: [{ ingredientId: 'g-1', serviceModes: [ServiceMode.DINE_IN] }] })
   })
 
@@ -250,6 +359,10 @@ describe('RecipeEditorPage', () => {
     await pick(app, 'Đơn vị 1', String(EnteredUnit.KILOGRAM))
     await type(app, fieldByLabel(app.root, 'Định lượng 1'), '0,03')
     await click(app, byText(app.root, 'button', 'Ban hành phiên bản 1'))
+    // The first version shows what it is made of: 0,03 kg is 30 g.
+    expect(texts(alertDialog(), 'li')).toEqual(['ThêmCà phê hạt: 30 g'])
+    expect(published).toEqual([])
+    await click(app, byText(alertDialog(), 'button', 'Ban hành phiên bản 1'))
     await findBy(app, () => {
       expect(published).toMatchObject([
         {
@@ -293,7 +406,7 @@ describe('RecipeEditorPage', () => {
     await click(app, byText(app.root, 'button', 'Bỏ dòng 2'))
     await type(app, fieldByLabel(app.root, 'Định lượng 1'), '25')
     // The held reload keeps the application busy: wait for the screen without waiting for it to settle.
-    byText(app.root, 'button', 'Ban hành phiên bản 3').click()
+    await publishHeldOpen(app, 'Ban hành phiên bản 3')
     const quantity = await vi.waitFor(() => {
       expect(published).toHaveLength(1)
       expect(hasText(document.body, 'Đã ban hành phiên bản 3.')).toBe(true)
@@ -320,19 +433,17 @@ describe('RecipeEditorPage', () => {
       reads: (call) => (call < 2 ? { versions: [V2, V1], effective: V2 } : { versions: [V3, V2, V1], effective: V3 }),
     })
     await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
-    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await change(app)
+    await publish(app, 'Ban hành phiên bản 3')
     await findBy(app, () => {
       expect(reads).toHaveLength(2)
-      expectLocked(app, true)
+      expectLocked(app)
       expect(fieldByLabel(app.root, 'Định lượng 1').matches(':disabled')).toBe(true)
     })
     await click(app, byText(app.root, 'button', 'Tải lại'))
-    await findBy(app, () => {
-      expect(reads).toHaveLength(3)
-      expectLocked(app, false)
-      expect((byText(app.root, 'button', 'Ban hành phiên bản 4') as HTMLButtonElement).disabled).toBe(false)
-      expect(fieldByLabel(app.root, 'Định lượng 1').matches(':disabled')).toBe(false)
-    })
+    await expectUnlocked(app)
+    expect(reads).toHaveLength(3)
+    expect((byText(app.root, 'button', 'Ban hành phiên bản 4') as HTMLButtonElement).disabled).toBe(false)
     expect(app.root.querySelector<HTMLInputElement>('#line-quantity-1')).toBeNull()
   })
 
@@ -342,17 +453,16 @@ describe('RecipeEditorPage', () => {
       reads: (call) => [{ versions: [V2, V1], effective: V2 }, { versions: [V2, V1] }][call] ?? { versions: [V3, V2, V1], effective: V3 },
     })
     await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
-    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await change(app)
+    await publish(app, 'Ban hành phiên bản 3')
     await findBy(app, () => {
       expect(reads).toHaveLength(2)
       expect(hasText(app.root, 'Chưa có công thức')).toBe(true)
-      expectLocked(app, true)
+      expectLocked(app)
     })
     await click(app, byText(app.root, 'button', 'Tải lại'))
-    await findBy(app, () => {
-      expectLocked(app, false)
-      expect(byText(app.root, 'button', 'Ban hành phiên bản 4')).toBeTruthy()
-    })
+    await expectUnlocked(app)
+    expect(byText(app.root, 'button', 'Ban hành phiên bản 4')).toBeTruthy()
   })
 
   it('keeps waiting for the published version when a failed read removes the form and the retry shows the version before', async () => {
@@ -364,19 +474,18 @@ describe('RecipeEditorPage', () => {
       },
     })
     await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
-    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await change(app)
+    await publish(app, 'Ban hành phiên bản 3')
     await click(app, await findBy(app, () => byText(app.root, 'button', 'Thử lại')))
     await findBy(app, () => {
       expect(reads).toHaveLength(3)
       // Back with the version before: still waiting, the draft from the version published.
-      expectLocked(app, true)
+      expectLocked(app)
       expect(app.root.querySelector('#line-quantity-1')).toBeNull()
     })
     await click(app, byText(app.root, 'button', 'Tải lại'))
-    await findBy(app, () => {
-      expect(reads).toHaveLength(4)
-      expectLocked(app, false)
-    })
+    await expectUnlocked(app)
+    expect(reads).toHaveLength(4)
   })
 
   it('keeps the draft written after publishing when a failed read removes the form', async () => {
@@ -393,7 +502,8 @@ describe('RecipeEditorPage', () => {
     })
     await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
     // The held read keeps the application busy: wait for the screen without waiting for it to settle.
-    byText(app.root, 'button', 'Ban hành phiên bản 3').click()
+    await change(app)
+    await publishHeldOpen(app, 'Ban hành phiên bản 3')
     const quantity = () => fieldByLabel(app.root, 'Định lượng 1') as HTMLInputElement
     await vi.waitFor(() => {
       expect(reads).toHaveLength(2)
@@ -422,7 +532,8 @@ describe('RecipeEditorPage', () => {
       },
     })
     await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
-    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await change(app)
+    await publish(app, 'Ban hành phiên bản 3')
     await findBy(app, () => {
       expect(published).toHaveLength(1)
     })
@@ -447,7 +558,8 @@ describe('RecipeEditorPage', () => {
     })
     const { app, published } = await editor('/operations/recipes/v-1', { publishHeld, publishAnswer: { recipe: V3 } })
     await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
-    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await change(app)
+    await publish(app, 'Ban hành phiên bản 3')
     await findBy(app, () => {
       expect(published).toHaveLength(1)
     })
@@ -461,8 +573,8 @@ describe('RecipeEditorPage', () => {
     await TestBed.inject(Router).navigateByUrl('/operations/recipes/v-1')
     await findBy(app, () => {
       expect(fieldByLabel(app.root, 'Nguyên liệu 2')).toBeTruthy()
-      expectLocked(app, false)
     })
+    await expectUnlocked(app)
     expect(hasText(document.body, 'Đã ban hành phiên bản 3.')).toBe(false)
   })
 
