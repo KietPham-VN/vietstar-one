@@ -133,14 +133,19 @@ export class AppShell {
     this.navigation()
     return this.router.url.split(/[?#]/, 1)[0] ?? '/'
   })
-  /** The trail with where each level leads: a list as it was left. A phone shows the level above the page only. */
+  /**
+   * The trail with where each level leads: a list as it was left. A phone has room for the level above the page only,
+   * a tablet for every level but the first.
+   */
   protected readonly crumbs = computed(() => {
     const trail = breadcrumbTrail(this.pathname(), this.record())
-    return trail.map(({ label, to }, index) => ({
-      label,
-      link: to && index < trail.length - 1 ? this.router.parseUrl(this.lists.last(to)) : undefined,
-      parent: index === trail.length - 2,
-    }))
+    const page = trail.length - 1
+    return trail.map(({ label, to }, index) => {
+      const link = to && index < page ? this.router.parseUrl(this.lists.last(to)) : undefined
+      if (index === page) return { label, link, fit: page > 0 ? 'max-md:hidden' : '' }
+      if (index === page - 1) return { label, link, fit: 'md:shrink-0' }
+      return { label, link, fit: index === 0 ? 'shrink-0 max-lg:hidden' : 'shrink-0 max-md:hidden' }
+    })
   })
   protected readonly desktop = toSignal(
     inject(BreakpointObserver)

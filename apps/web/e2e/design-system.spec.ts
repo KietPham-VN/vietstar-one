@@ -54,6 +54,15 @@ for (const theme of THEMES) {
       await expect(page.getByRole('heading', { level: 1, name: 'Không tìm thấy sản phẩm' })).toBeVisible()
       await check(page, `${theme}-site-product-not-found`)
 
+      // A wrong address keeps the header and leads on to the catalogue and the contact details; the server says 404.
+      const wrong = await page.goto('/does-not-exist')
+      expect(wrong?.status()).toBe(404)
+      await expect(page.getByRole('heading', { level: 1, name: 'Không tìm thấy trang' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Xem sản phẩm' })).toHaveAttribute('href', '/products')
+      await expect(page.getByRole('link', { name: 'Liên hệ Vietstar' })).toHaveAttribute('href', '/contact')
+      await expect(page.getByRole('navigation', { name: 'Điều hướng website' })).toBeAttached()
+      await check(page, `${theme}-site-not-found`)
+
       await page.goto('/contact')
       await expect(page.getByRole('heading', { level: 1, name: 'Liên hệ' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Gửi yêu cầu' })).toBeVisible()
@@ -228,5 +237,41 @@ test('keyboard: skip link, collapsible sidebar and user menu', async ({ browser 
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/admin\/roles$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Vai trò' })).toBeVisible()
+  await context.close()
+})
+
+test('shell: the open page is in view in the menu, a wrong address keeps the menu, a phone shows the way up', async ({ browser }) => {
+  const { context, page } = await adminPage(browser, 'light', { width: 1366, height: 768 })
+  const menu = page.getByRole('navigation', { name: 'Điều hướng chính' })
+  const current = menu.locator('[aria-current="page"]')
+  const top = () => menu.evaluate((element) => element.scrollTop)
+  await expect(page.getByTestId('menu-more')).toBeVisible()
+
+  await page.goto('/admin/audit')
+  await expect(current).toHaveText('Nhật ký kiểm tra')
+  await expect(current).toBeInViewport({ ratio: 1 })
+  await expect(page.getByTestId('menu-more')).toBeHidden()
+  // An item already in view leaves the menu where it is.
+  const before = await top()
+  await menu.getByRole('link', { name: 'Người dùng', exact: true }).click()
+  await expect(current).toHaveText('Người dùng')
+  expect(await top()).toBe(before)
+
+  const wrong = await page.goto('/admin/does-not-exist')
+  expect(wrong?.status()).toBe(404)
+  await expect(page.getByRole('heading', { level: 1, name: 'Không tìm thấy trang' })).toBeVisible()
+  await expect(menu).toBeVisible()
+  await check(page, 'light-staff-not-found')
+  await page.getByRole('link', { name: 'Về trang tổng quan' }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+
+  await page.goto('/admin')
+  await expect(page).toHaveURL(/\/dashboard$/)
+
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto('/admin/roles/new')
+  const levels = page.getByRole('navigation', { name: 'Đường dẫn' }).getByRole('listitem').filter({ visible: true })
+  await expect(levels).toHaveText('Vai trò & phân quyền', { useInnerText: true })
+  expect(await levels.locator('.truncate').evaluate((label) => label.scrollWidth <= label.clientWidth)).toBe(true)
   await context.close()
 })
