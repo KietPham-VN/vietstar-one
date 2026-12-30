@@ -7,6 +7,7 @@ import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { emailError, requiredError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
+import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { P } from '../../../core/identity/permissions'
 import { injectMutation } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
@@ -16,6 +17,8 @@ import { Panel } from '../../../shared/ui/page-header'
 import { injectRefreshAccess } from '../shared/access'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
+
+const valuesOf = ({ email, displayName }: User) => ({ email, displayName })
 
 /** Profile tab: basic details form (optimistic concurrency) and account facts. */
 @Component({
@@ -100,10 +103,11 @@ export class UserProfile {
   }
 
   constructor() {
+    askBeforeLeaving(this.baseline.dirty)
     effect(() => {
       const user = this.user()
       untracked(() => {
-        this.baseline.sync({ email: user.email, displayName: user.displayName }, user.version)
+        this.baseline.sync(valuesOf(user), user.version)
       })
     })
   }
@@ -115,12 +119,13 @@ export class UserProfile {
       try {
         // Optimistic concurrency: the server rejects the update with Aborted if
         // the user changed since these edits began (see EditBaseline).
-        await this.update.mutate({
+        const { user } = await this.update.mutate({
           userId: this.user().id,
           expectedVersion,
           email: value.email.trim().toLowerCase(),
           displayName: value.displayName.trim(),
         })
+        if (user) this.baseline.saved(valuesOf(user), user.version, value)
       } catch {
         return undefined
       }

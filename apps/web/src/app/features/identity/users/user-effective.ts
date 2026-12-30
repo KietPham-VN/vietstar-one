@@ -8,11 +8,11 @@ import { NzTagModule } from 'ng-zorro-antd/tag'
 import { compareCodeUnits } from '../../../core/format/text'
 import { permissionLabel } from '../../../core/identity/labels'
 import { injectQuery } from '../../../core/query/query'
-import { Expiry } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EffectivePermissionsTable, ScopeLabel, SourceBadge } from '../shared/access'
 import { injectPermissionCatalog } from '../shared/access-lookups'
+import { Expiry } from '../shared/expiry'
 
 /** A single-permission check against the server's effective permission set. */
 @Component({

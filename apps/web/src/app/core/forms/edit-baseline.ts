@@ -46,6 +46,11 @@ export class EditBaseline<Values> {
   readonly version: Signal<bigint> = computed(() => this.tracked()?.baseVersion ?? 0n)
   /** The edited fields changed elsewhere while this form had unsaved edits. */
   readonly changedElsewhere: Signal<boolean> = computed(() => this.tracked()?.changedElsewhere ?? false)
+  /** The form holds something else than the saved values its edits are based on; also after a failed read of the record. */
+  readonly dirty: Signal<boolean> = computed(() => {
+    const tracked = this.tracked()
+    return tracked !== null && fingerprintOf(this.form.values()) !== tracked.baseKey
+  })
 
   constructor(private readonly form: BaselineForm<Values>) {}
 

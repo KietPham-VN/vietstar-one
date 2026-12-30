@@ -7,6 +7,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { emailError, requiredError, usernameError } from '../../../core/format/validation'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ErrorAlert } from '../../../shared/ui/alerts'
@@ -95,6 +96,7 @@ export class UserCreatePage {
     validate(path.displayName, ({ value }) => message(requiredError(value())))
     validate(path.email, ({ value }) => message(emailError(value())))
   })
+  private readonly entry = askBeforeLeavingEntry(this.values)
   protected readonly errors = {
     username: () => shownError(this.model.username()),
     displayName: () => shownError(this.model.displayName()),
@@ -112,6 +114,7 @@ export class UserCreatePage {
       } catch {
         return undefined
       }
+      this.entry.saved()
       this.queryClient.invalidate(UserService)
       await (userId
         ? this.router.navigate(['/admin/users', userId], { queryParams: { created: true } })

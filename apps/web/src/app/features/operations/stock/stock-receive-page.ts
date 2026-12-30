@@ -20,6 +20,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { fingerprintOf, IdempotencyKeys } from '../../../core/forms/idempotency'
+import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { receiveTimeText } from '../../../core/operations/receive-time'
 import { baseUnitLabel, formatMilli, parseQuantity, parseUnitCost } from '../../../core/operations/values'
 import { P } from '../../../core/identity/permissions'
@@ -287,6 +288,16 @@ export class StockReceivePage {
   )
   protected readonly reference = signal('')
   protected readonly note = signal('')
+  /** Without the branch: it is where the user works, chosen in advance as a rule, and is nothing to lose. */
+  private readonly entry = askBeforeLeavingEntry(() => [
+    this.ingredientId(),
+    this.unitKey(),
+    this.quantity(),
+    this.cost(),
+    this.receivedAt(),
+    this.reference(),
+    this.note(),
+  ])
   /** Where the receipt being sent leads: to the stock, or to the next line here. */
   protected readonly saving = signal<'leave' | 'stay' | undefined>(undefined)
   private readonly submitted = signal(false)
@@ -380,6 +391,7 @@ export class StockReceivePage {
         this.startNextLine()
         return
       }
+      this.entry.saved()
       this.notify.success('Đã ghi nhận nhập kho.')
       await this.router.navigate(['/operations/stock'], { queryParams: { branch: branchCode } })
     } catch {
@@ -389,12 +401,16 @@ export class StockReceivePage {
     }
   }
 
-  /** The branch, the time, the reference and the note belong to the document and stay for its next ingredient. */
+  /**
+   * The branch, the time, the reference and the note belong to the document and stay for its next ingredient. They are
+   * recorded with the line before, so on their own they are no unsaved change.
+   */
   private startNextLine(): void {
     this.setIngredient('')
     this.quantity.set('')
     this.costCleared.set(false)
     this.submitted.set(false)
+    this.entry.saved()
     this.ingredientField()?.nativeElement.focus()
   }
 }

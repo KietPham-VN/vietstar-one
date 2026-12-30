@@ -8,6 +8,7 @@ import { NzMessageService } from 'ng-zorro-antd/message'
 import { connectCode } from '../../../core/errors'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
@@ -16,6 +17,8 @@ import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { invalid, textError } from '../shared/validation'
+
+const valuesOf = ({ name, address }: Branch) => ({ name, address })
 
 /**
  * A branch's name, address and status, for an Owner or administrator (`operations.branches.manage` at Global;
@@ -158,10 +161,11 @@ export class BranchSettings {
   })
 
   constructor() {
+    askBeforeLeaving(this.baseline.dirty)
     effect(() => {
       const branch = this.branch()
       untracked(() => {
-        this.baseline.sync({ name: branch.name, address: branch.address }, branch.version)
+        this.baseline.sync(valuesOf(branch), branch.version)
       })
     })
   }
@@ -176,7 +180,10 @@ export class BranchSettings {
         expectedVersion: this.baseline.version(),
       }
       try {
-        await this.keys.update.run(fingerprintOf(input), (idempotencyKey) => this.update.mutate({ ...input, idempotencyKey }))
+        const { branch } = await this.keys.update.run(fingerprintOf(input), (idempotencyKey) =>
+          this.update.mutate({ ...input, idempotencyKey }),
+        )
+        if (branch) this.baseline.saved(valuesOf(branch), branch.version, value)
       } catch {
         return undefined
       }

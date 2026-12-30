@@ -16,6 +16,7 @@ import { compareCodeUnits } from '../../../core/format/text'
 import { requiredError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { permissionLabel, roleDescriptionLabel, roleNameLabel } from '../../../core/identity/labels'
 import { P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
@@ -38,8 +39,15 @@ interface RoleValues {
   permissionCodes: string[]
 }
 
-/** A built-in role is read-only here, so its Vietnamese description is never sent back. */
-const shownDescription = (role: Role) => (role.system ? roleDescriptionLabel(role) : role.description)
+/** The codes in one order, so that a permission taken away and given back is no change. */
+const ordered = (codes: readonly string[]) => codes.toSorted(compareCodeUnits)
+
+const valuesOf = (role: Role): RoleValues => ({
+  name: role.name,
+  // A built-in role is read-only here, so its Vietnamese description is never sent back.
+  description: role.system ? roleDescriptionLabel(role) : role.description,
+  permissionCodes: ordered(role.permissionCodes),
+})
 
 /** Create (no `role`) or edit form: details plus the permission matrix over the server catalog. */
 @Component({
@@ -238,17 +246,11 @@ export class RoleForm {
   protected readonly nameError = () => shownError(this.model.name())
 
   constructor() {
+    askBeforeLeaving(this.baseline.dirty)
     effect(() => {
       const role = this.role()
       untracked(() => {
-        this.baseline.sync(
-          {
-            name: role?.name ?? '',
-            description: role ? shownDescription(role) : '',
-            permissionCodes: role ? [...role.permissionCodes] : [],
-          },
-          role?.version ?? 0n,
-        )
+        this.baseline.sync(role ? valuesOf(role) : { name: '', description: '', permissionCodes: [] }, role?.version ?? 0n)
       })
     })
   }
@@ -262,14 +264,14 @@ export class RoleForm {
       template,
       catalog.map((permission) => permission.code),
     )
-    this.values.set({ name: template.name, description: template.description, permissionCodes })
+    this.values.set({ name: template.name, description: template.description, permissionCodes: ordered(permissionCodes) })
     this.model.name().markAsDirty()
     this.model.permissionCodes().markAsDirty()
     this.appliedTemplate.set(template.id)
   }
 
   protected setCodes(codes: string[]): void {
-    this.values.update((value) => ({ ...value, permissionCodes: codes }))
+    this.values.update((value) => ({ ...value, permissionCodes: ordered(codes) }))
     this.model.permissionCodes().markAsDirty()
   }
 
@@ -286,7 +288,7 @@ export class RoleForm {
       const input = {
         name: value.name.trim(),
         description: value.description.trim(),
-        permissionCodes: value.permissionCodes.toSorted(compareCodeUnits),
+        permissionCodes: value.permissionCodes,
       }
       const role = this.role()
       if (!role) {
@@ -299,13 +301,15 @@ export class RoleForm {
         } catch {
           return undefined
         }
+        this.baseline.saved(value, 0n, value)
         this.notify.success('Đã tạo vai trò.')
         this.refresh()
         await (roleId ? this.router.navigate(['/admin/roles', roleId]) : this.router.navigate(['/admin/roles']))
         return undefined
       }
       try {
-        await this.update.mutate({ roleId: role.id, expectedVersion, ...input })
+        const { role: stored } = await this.update.mutate({ roleId: role.id, expectedVersion, ...input })
+        if (stored) this.baseline.saved(valuesOf(stored), stored.version, value)
       } catch {
         return undefined
       }
@@ -324,6 +328,8 @@ export class RoleForm {
       return
     }
     this.deleting.close()
+    // The role is gone, and the changes to it.
+    this.baseline.discard()
     this.refresh()
     await this.router.navigate(['/admin/roles'])
   }

@@ -7,6 +7,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { canOpenStaffPath } from '../../../core/routing/staff-routes'
@@ -98,6 +99,7 @@ export class BranchCreatePage {
     validate(path.name, ({ value }) => invalid(textError(value(), 100)))
     validate(path.address, ({ value }) => invalid(textError(value(), 300)))
   })
+  private readonly entry = askBeforeLeavingEntry(this.values)
   protected readonly errors = {
     code: () => shownError(this.model.code()),
     name: () => shownError(this.model.name()),
@@ -113,6 +115,7 @@ export class BranchCreatePage {
       } catch {
         return undefined
       }
+      this.entry.saved()
       this.queryClient.invalidate(BranchService)
       this.notify.success('Đã tạo chi nhánh.')
       const created = `/operations/branches/${input.code}`

@@ -7,6 +7,7 @@ import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { requiredError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
+import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
@@ -25,6 +26,7 @@ const DISPLAY_NAME_MAX = 200
   selector: 'vs-profile-name-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormField, NzButtonModule, NzInputModule, ChangedElsewhereAlert, ErrorAlert, FormFieldFrame],
+  host: { class: 'block' },
   template: `
     <form novalidate class="space-y-3" (submit)="$event.preventDefault(); save()">
       @if (baseline.changedElsewhere()) {
@@ -72,6 +74,7 @@ export class ProfileNameForm {
   protected readonly error = () => shownError(this.model.displayName())
 
   constructor() {
+    askBeforeLeaving(this.baseline.dirty)
     effect(() => {
       const user = this.user()
       untracked(() => {

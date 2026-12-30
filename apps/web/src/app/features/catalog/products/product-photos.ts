@@ -21,6 +21,7 @@ import { UPLOAD_TIMEOUT_MS } from '../../../core/api/transport'
 import { ACCEPTED_IMAGE_TYPES, MAX_PHOTOS, MAX_UPLOAD_BYTES } from '../../../core/catalog/catalog'
 import { formatFileSize } from '../../../core/format/format'
 import { IdempotencyKey } from '../../../core/forms/idempotency'
+import { askBeforeLeaving, askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { injectMutation } from '../../../core/query/query'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
@@ -118,6 +119,10 @@ export class PhotoUploadForm {
     return this.busy() && details ? `Đang tải lên ${details.name} (${details.size}). Ảnh lớn có thể mất đến hai phút.` : ''
   })
 
+  constructor() {
+    askBeforeLeavingEntry(this.values)
+  }
+
   /** A chosen file is checked at once (type and size); a missing one only on submit. */
   protected choose(next: File | null): void {
     const field = this.model.file()
@@ -196,6 +201,10 @@ export class AltTextForm {
   })
   protected readonly id = computed(() => `photo-alt-${this.image().id}`)
   protected readonly changed = computed(() => this.value().trim() !== this.image().altText)
+
+  constructor() {
+    askBeforeLeaving(this.changed)
+  }
 
   protected save(): void {
     void submit(this.model, async () => {

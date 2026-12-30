@@ -22,7 +22,7 @@ let nextId = 0
  * `alertdialog` confirmation for destructive or irreversible actions, with
  * the command's progress and error. Built on the CDK dialog because NG-ZORRO's
  * modal is always `role="dialog"`; the CDK gives focus trapping, Escape and
- * focus restoration. Closing (Escape, "Hủy") emits `closed`; the caller resets
+ * focus restoration. Closing (Escape, "Hủy", the browser's Back) emits `closed`; the caller resets
  * its mutation there, so reopening starts clean. Project extra content.
  */
 @Component({
@@ -42,7 +42,7 @@ let nextId = 0
           }
         </div>
         <div class="flex justify-end gap-actions border-t border-border px-dialog py-bar">
-          <button nz-button nzSize="small" type="button" (click)="dismiss()">Hủy</button>
+          <button nz-button nzSize="small" type="button" (click)="dismiss()">{{ cancelLabel() }}</button>
           <button
             nz-button
             nzType="primary"
@@ -68,6 +68,7 @@ export class ConfirmDialog {
   readonly title = input.required<string>()
   readonly description = input.required<string>()
   readonly confirmLabel = input.required<string>()
+  readonly cancelLabel = input('Hủy')
   readonly destructive = input(false)
   readonly pending = input(false)
   readonly error = input<unknown>()
@@ -120,6 +121,12 @@ export class ConfirmDialog {
     })
     ref.backdropClick.subscribe(() => {
       this.dismiss()
+    })
+    // Back closes every CDK dialog without asking the component, which would then hold on to a dialog that is gone.
+    ref.closed.subscribe(() => {
+      if (this.ref !== ref) return
+      this.ref = undefined
+      this.closed.emit()
     })
     this.ref = ref
   }

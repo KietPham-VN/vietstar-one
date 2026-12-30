@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
+import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { injectQuery } from '../../../core/query/query'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
@@ -68,6 +69,7 @@ export class MenuItemCreatePage {
       { key: 1, name: 'L', price: '', active: true },
     ],
   })
+  private readonly entry = askBeforeLeavingEntry(() => [this.single(), this.draft()])
   private readonly submitted = signal(false)
   private readonly errors = computed(() => menuItemErrors({ ...this.draft(), single: this.single() }))
   /** Errors show once the user tried to save. */
@@ -87,6 +89,8 @@ export class MenuItemCreatePage {
       name: draft.name.trim(),
       variants: rowChanges(draft.sizes, !this.single()).map(({ name, priceVnd }) => ({ name, priceVnd })),
     }
-    if (await this.create.run(input, 'Đã thêm món vào thực đơn.')) await this.router.navigate(['/operations/menu'])
+    if (!(await this.create.run(input, 'Đã thêm món vào thực đơn.'))) return
+    this.entry.saved()
+    await this.router.navigate(['/operations/menu'])
   }
 }

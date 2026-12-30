@@ -205,13 +205,15 @@ export class ProductEditor {
     })
   }
 
-  protected readonly save = async (values: ProductFormValues, expectedVersion: bigint): Promise<void> => {
+  protected readonly save = async (values: ProductFormValues, expectedVersion: bigint): Promise<Product | undefined> => {
     try {
       const response = await this.update.mutate({ productId: this.product().id, expectedVersion, fields: productFields(values) })
       this.store(response.product)
       this.notify.success('Đã lưu thay đổi.')
+      return response.product
     } catch {
       // Shown by the error alert (Aborted offers a reload).
+      return undefined
     }
   }
 

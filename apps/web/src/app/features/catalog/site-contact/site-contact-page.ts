@@ -23,6 +23,7 @@ import { dayProblem, type HoursDraft, hoursOf, hoursRequest, NO_HOURS } from '..
 import { formatTimestamp } from '../../../core/format/format'
 import { isContactEmail, isMapUrl, phoneError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
+import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
@@ -198,6 +199,7 @@ export class SiteContactForm {
   }
 
   constructor() {
+    askBeforeLeaving(this.baseline.dirty)
     effect(() => {
       const stored = this.stored()
       untracked(() => {

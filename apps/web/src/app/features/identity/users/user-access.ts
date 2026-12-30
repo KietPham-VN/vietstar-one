@@ -9,6 +9,7 @@ import { NzMessageService } from 'ng-zorro-antd/message'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { timestampFromLocalInput } from '../../../core/format/format'
 import { requiredError } from '../../../core/format/validation'
+import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { permissionLabel, roleDescriptionLabel, roleNameLabel } from '../../../core/identity/labels'
 import { branchable, P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
@@ -16,12 +17,13 @@ import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { DetailLink } from '../../../shared/ui/detail-link'
-import { DateTime, describedBy, Expiry, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
+import { DateTime, describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectPermissionCatalog } from '../shared/access-lookups'
 import { ExpiresField, injectRefreshAccess, SCOPE_REFUSED, type ScopeChoice, ScopeField, ScopeLabel, scopeOf } from '../shared/access'
+import { Expiry } from '../shared/expiry'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
 
@@ -47,6 +49,7 @@ abstract class GrantForm {
   protected readonly choiceBranchable = computed(() => this.branchAllowed(this.choice()))
 
   constructor() {
+    askBeforeLeavingEntry(this.values)
     // Another role or permission: system-wide is set only where nothing else is possible, and one chosen for the role
     // before is not taken over.
     effect(() => {

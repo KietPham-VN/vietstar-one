@@ -11,9 +11,10 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { grantSourceLabel, permissionLabel, roleNameLabel, scopeKindLabel } from '../../../core/identity/labels'
 import { QueryClient } from '../../../core/query/query-client'
-import { describedBy, Expiry, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
+import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectAccessLookups } from './access-lookups'
+import { Expiry } from './expiry'
 
 /** Refreshes everything that a change to a user's access can affect. */
 export function injectRefreshAccess(): () => void {

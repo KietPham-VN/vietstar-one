@@ -112,4 +112,19 @@ describe('EditBaseline (D6)', () => {
     expect(view.baseline.changedElsewhere()).toBe(false)
     expect(view.baseline.version()).toBe(2n)
   })
+
+  it('knows whether the form holds something else than its baseline', () => {
+    const view = editor('Original', 1n)
+    expect(view.baseline.dirty()).toBe(false)
+    view.type('Mine')
+    expect(view.baseline.dirty()).toBe(true)
+    // Another change of the record is no change of this form; the edits stay ones.
+    view.baseline.sync({ name: 'Theirs' }, 2n)
+    expect(view.baseline.dirty()).toBe(true)
+    view.type('Original')
+    expect(view.baseline.dirty()).toBe(false)
+    view.type('Mine')
+    view.baseline.saved({ name: 'Mine' }, 3n, { name: 'Mine' })
+    expect(view.baseline.dirty()).toBe(false)
+  })
 })

@@ -72,23 +72,6 @@ export class DateTime {
   protected text = () => formatTimestamp(this.value(), this.timeZone())
 }
 
-/** An expiry, or "never" when there is none. */
-@Component({
-  selector: 'vs-expiry',
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DateTime],
-  template: `
-    @if (value()) {
-      <vs-date-time [value]="value()" />
-    } @else {
-      <span class="text-muted">Không giới hạn</span>
-    }
-  `,
-})
-export class Expiry {
-  readonly value = input<Timestamp | undefined>()
-}
-
 /** The parts of a Signal Forms field state an inline error needs. */
 export interface ErrorSource {
   touched: () => boolean

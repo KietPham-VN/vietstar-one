@@ -34,6 +34,7 @@ import { AuthFlow } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
 import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
 import { Hint } from '../../shared/ui/hint'
+import { LeaveQuestion } from '../../shared/ui/leave-question'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { PendingLink, RouteReveal } from '../../shared/ui/route-feedback'
 import { ErrorState, LoadingState } from '../../shared/ui/states'
@@ -78,6 +79,7 @@ function leaf(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
     LucideLogOut,
     LucideX,
     Hint,
+    LeaveQuestion,
     SkipLink,
     PendingLink,
     RouteReveal,

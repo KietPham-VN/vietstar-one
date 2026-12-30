@@ -3,14 +3,16 @@ import { applyEach, disabled, form, FormField, maxLength, submit, validate } fro
 import { LucidePlus, LucideTrash } from '@lucide/angular'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
+import type { Product } from '@vietstar/api-client/catalog'
 import { CATEGORY_LABELS, CONDITION_LABELS } from '../../../core/catalog/catalog-codes'
 import { CATEGORY_LIST, CONDITION_LIST, slugify } from '../../../core/catalog/catalog'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
+import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { ChangedElsewhereAlert } from '../../../shared/ui/alerts'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Hint } from '../../../shared/ui/hint'
 import { Panel } from '../../../shared/ui/page-header'
-import { EMPTY_PRODUCT, MAX_SPECIFICATIONS, type ProductFormValues } from './product-form-values'
+import { EMPTY_PRODUCT, MAX_SPECIFICATIONS, type ProductFormValues, productValues } from './product-form-values'
 import { choiceError, lengthError, PRODUCT_LIMITS, priceError, slugError, specificationsError } from './product-validation'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
@@ -183,8 +185,10 @@ export class ProductForm {
   readonly disabled = input(false)
   readonly submitLabel = input.required<string>()
   readonly submittingLabel = input.required<string>()
-  /** Receives the version the edits are based on (see EditBaseline). */
-  readonly save = input.required<(values: ProductFormValues, expectedVersion: bigint) => Promise<void>>()
+  /** Receives the version the edits are based on (see EditBaseline); answers with the stored product, or nothing when refused. */
+  readonly save = input.required<(values: ProductFormValues, expectedVersion: bigint) => Promise<Product | undefined>>()
+  /** Where a stored product leads, once the form has nothing left to lose. */
+  readonly leave = input<(stored: Product) => Promise<unknown>>()
 
   protected readonly limits = PRODUCT_LIMITS
   protected readonly categories = CATEGORY_LIST
@@ -240,6 +244,7 @@ export class ProductForm {
   }
 
   constructor() {
+    askBeforeLeaving(this.baseline.dirty)
     effect(() => {
       const initial = this.initial()
       const version = this.version()
@@ -270,7 +275,11 @@ export class ProductForm {
   protected submitForm(): void {
     const expectedVersion = this.baseline.version()
     void submit(this.model, async () => {
-      await this.save()(this.values(), expectedVersion)
+      const sent = this.values()
+      const stored = await this.save()(sent, expectedVersion)
+      if (!stored) return undefined
+      this.baseline.saved(productValues(stored), stored.version, sent)
+      await this.leave()?.(stored)
       return undefined
     })
   }

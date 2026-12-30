@@ -9,6 +9,7 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { connectCode } from '../../../core/errors'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { P } from '../../../core/identity/permissions'
 import { injectCursorPages } from '../../../core/query/cursor-pages'
 import { injectMutation } from '../../../core/query/query'
@@ -241,6 +242,10 @@ export class BranchTables {
     validate(path.code, ({ value }) => invalid(textError(value(), CODE_LENGTH)))
   })
   protected readonly renameError = () => shownError(this.renameModel.code())
+
+  constructor() {
+    askBeforeLeavingEntry(this.addValues)
+  }
 
   protected add(): void {
     void submit(this.addModel, async () => {

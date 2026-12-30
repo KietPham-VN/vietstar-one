@@ -221,6 +221,11 @@ export class ModifierGroupPage {
   /** A new group can always be sent; an edited one against the values last accepted. */
   protected readonly dirty = computed(() => !this.group() || this.baseline.dirty())
 
+  constructor() {
+    // What a new group starts from; the group being edited replaces it once it is read.
+    this.baseline.sync(this.draft(), 0n)
+  }
+
   protected readonly applyStatus = async (active: boolean): Promise<boolean> => {
     const group = this.group()
     if (!group) return false
@@ -250,7 +255,9 @@ export class ModifierGroupPage {
         }
       } else {
         const input = { ...values, modifiers: modifiers.map(({ name, priceVnd }) => ({ name, priceVnd })) }
-        if (await this.create.run(input, 'Đã thêm nhóm tùy chọn.')) await this.router.navigate(['/operations/menu'])
+        if (!(await this.create.run(input, 'Đã thêm nhóm tùy chọn.'))) return
+        this.baseline.accept(draft, 0n)
+        await this.router.navigate(['/operations/menu'])
       }
     } finally {
       this.saving.set(false)
