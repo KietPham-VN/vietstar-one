@@ -148,7 +148,11 @@ function Test-DynamicRange {
             Invoke-Docker start $caddy | Out-Null
             Invoke-Docker stop --time 1 @names | Out-Null
         }
-    } finally { & $containerExecutable @dockerArgs rm --force @names 2>$null | Out-Null }
+    } finally {
+        # Caddy too, where a start above failed: the cases after this one, and an instance kept with -Keep, need it.
+        & $containerExecutable @dockerArgs rm --force @names 2>$null | Out-Null
+        & $containerExecutable @dockerArgs start $caddy 2>$null | Out-Null
+    }
     $range = $seen | Measure-Object -Minimum -Maximum
     Write-Host "      $($seen.Count) starts took .$($range.Minimum) to .$($range.Maximum) ($(@($seen | Select-Object -Unique).Count) different addresses)"
     if ($seen.Count -lt 100 -or $range.Minimum -lt 128 -or $range.Maximum -gt 254) { throw 'an address outside .128 to .254 was given out' }
