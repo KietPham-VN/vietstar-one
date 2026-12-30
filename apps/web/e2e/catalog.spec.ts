@@ -193,6 +193,12 @@ test('staff publish a product with a photograph and visitors can browse it', asy
       const bar = visitorPage.getByTestId('mobile-contact-bar')
       await expect(bar.getByRole('link', { name: new RegExp('Nhắn Zalo') })).toBeVisible()
       await expect(bar).toBeInViewport()
+      // One row of buttons, and at the end of the page the footer ends above it.
+      await visitorPage.keyboard.press('End')
+      const buttons = await bar.getByRole('link').evaluateAll((links) => links.map((link) => link.getBoundingClientRect().top))
+      expect(new Set(buttons).size).toBe(1)
+      const footerEnd = () => visitorPage.locator('footer').evaluate((footer) => footer.getBoundingClientRect().bottom)
+      await expect.poll(footerEnd).toBeLessThanOrEqual((await bar.boundingBox())?.y ?? 0)
       await check(visitorPage, `${theme}-site-product-mobile`)
       await visitorPage.goto('/products')
       await check(visitorPage, `${theme}-site-products-mobile`)

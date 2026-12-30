@@ -58,7 +58,7 @@ export function formatPhone(phone: string): string {
         <div>
           <dt class="flex items-center gap-3 text-label-sm text-muted uppercase"><svg lucideMail [strokeWidth]="1.75"></svg>Email</dt>
           <dd class="mt-1 text-body-md text-foreground">
-            <a [href]="'mailto:' + c.email" class="break-all text-primary underline-offset-2 hover:underline">{{ c.email }}</a>
+            <a [href]="'mailto:' + c.email" class="vs-tap break-all text-primary underline-offset-2 hover:underline">{{ c.email }}</a>
           </dd>
         </div>
       }

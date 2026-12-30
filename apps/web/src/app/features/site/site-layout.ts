@@ -196,7 +196,7 @@ export class SiteHeader {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, SiteHeader, SiteFooter, SkipLink, RouteReveal],
   providers: [SiteContact],
-  host: { class: 'vs-storefront flex min-h-svh flex-col bg-background' },
+  host: { class: 'vs-storefront flex min-h-svh flex-col bg-background max-sm:has-[[data-testid=mobile-contact-bar]]:pb-19' },
   template: `
     <a
       href="#main"

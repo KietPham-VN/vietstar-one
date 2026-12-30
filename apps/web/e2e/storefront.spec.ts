@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Locator, test } from '@playwright/test'
 import { capture, check } from './a11y'
 
 // Reproducible against both the SSR fixture stack and the real candidate.
@@ -14,7 +14,7 @@ test('storefront composition and navigation stay usable at every target width', 
     // A shelf with nothing published is left out: the candidate's catalog can be empty here, the SSR stub publishes a
     // grinder and no accessory. A shelf that is shown holds products.
     for (const [id, title] of [
-      ['home-latest', 'Thiết bị cà phê nổi bật'],
+      ['home-latest', 'Mới cập nhật'],
       ['home-accessories', 'Dụng cụ & phụ kiện pha chế'],
     ] as const) {
       const heading = page.locator(`#${id}`)
@@ -114,3 +114,27 @@ test('storefront hero adapts to landscape and portrait screen proportions', { ta
     await capture(page, `storefront-ratio-${viewport.width}x${viewport.height}`)
   }
 })
+
+test(
+  'on a phone the catalog starts with one row to search, and every footer link takes a finger',
+  { tag: '@website' },
+  async ({ page }) => {
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('/products?q=khong-co-san-pham-nay')
+      await expect(page.locator('vs-root[ngh]')).toHaveCount(0)
+      const top = async (locator: Locator) => (await locator.boundingBox())?.y ?? -1
+      const search = await top(page.getByLabel('Tìm theo tên, thương hiệu hoặc model'))
+      expect(await top(page.getByRole('button', { name: 'Tìm kiếm' }))).toBe(search)
+      const category = await top(page.getByLabel('Nhóm sản phẩm'))
+      expect(category).toBeGreaterThan(search)
+      expect(await top(page.getByLabel('Tình trạng'))).toBe(category)
+      await expect(page.getByRole('link', { name: 'Hỏi Vietstar' })).toBeVisible()
+      const heights = await page
+        .locator('footer a:visible')
+        .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height))
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(44)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    }
+  },
+)
