@@ -83,12 +83,12 @@ export function actionLabel(action: string): string {
   return ACTION_LABELS.get(action) ?? 'Hành động khác'
 }
 
-type Kind = 'vnd' | 'id' | 'flag' | 'word'
+type Kind = 'vnd' | 'id' | 'flag' | 'word' | 'name'
 
 /** The detail fields, in words; amounts are whole VND, quantities base units (ADR 0015). */
 const FIELDS: Record<string, { label: string; kind?: Kind }> = {
-  code: { label: 'Mã' },
-  name: { label: 'Tên' },
+  code: { label: 'Mã', kind: 'name' },
+  name: { label: 'Tên', kind: 'name' },
   address: { label: 'Địa chỉ' },
   active: { label: 'Hoạt động', kind: 'flag' },
   soldOut: { label: 'Hết hàng', kind: 'flag' },
@@ -122,7 +122,7 @@ const FIELDS: Record<string, { label: string; kind?: Kind }> = {
   received: { label: 'Khách đưa', kind: 'vnd' },
   change: { label: 'Tiền thối', kind: 'vnd' },
   openingCash: { label: 'Tiền đầu ca', kind: 'vnd' },
-  number: { label: 'Số đơn' },
+  number: { label: 'Số đơn', kind: 'name' },
   stockMovements: { label: 'Biến động kho' },
 }
 
@@ -190,7 +190,7 @@ function readDetail(json: string, names: AuditNames, object: string): ReadField[
       return [{ label, value: `${show(change.before, kind, names)} → ${show(change.after, kind, names)}`, weight: 'change' }]
     }
     const shown = show(value, kind, names)
-    if (typeof value === 'string' && repeats(shown, object)) return []
+    if (typeof value === 'string' && (kind === 'id' || kind === 'name') && repeats(shown, object)) return []
     return [{ label, value: shown, weight: value === null || value === 0 ? 'nothing' : 'plain' }]
   })
 }

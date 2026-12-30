@@ -60,6 +60,11 @@ describe('operational audit detail', () => {
     expect(labels({ name: '' }, '')).toEqual(['Tên'])
   })
 
+  it('keeps a unit that the name of the object happens to contain', () => {
+    const detail = JSON.stringify({ name: 'Sữa · ml', baseUnit: 'millilitre' })
+    expect(detailFields(detail, {}, 'Sữa · ml')).toEqual([{ label: 'Đơn vị', value: 'ml' }])
+  })
+
   it('sums up a record: what changed first, nothing empty or zero', () => {
     const detail = { itemId: ITEM, modifiers: 0, code: null, soldOut: false, price: { before: 0, after: 45000 } }
     expect(detailSummary(JSON.stringify(detail), { [ITEM]: 'Bạc xỉu' }, 'M')).toEqual([

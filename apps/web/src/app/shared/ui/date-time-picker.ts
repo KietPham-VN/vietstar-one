@@ -2,7 +2,7 @@ import { booleanAttribute, ChangeDetectionStrategy, Component, computed, input, 
 import { DayPicker, dayToDate } from './day-picker'
 import { TimePicker } from './time-picker'
 
-const DATE_TIME = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}$/
+const DATE_TIME = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):\d{2}$/
 
 /** The instant of a `YYYY-MM-DDTHH:mm` value in the device's time zone; nothing for an incomplete or impossible one. */
 export function readDateTime(value: string): Date | undefined {
