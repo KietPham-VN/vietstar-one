@@ -10,8 +10,8 @@ beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 const FIRST = { version: '2026-12-v1', text: 'Tôi đồng ý để Vietstar liên hệ với tôi qua số điện thoại này.' }
 const SECOND = { version: '2027-01-v2', text: 'Lời đồng ý mới: Vietstar lưu số tối đa 3 tháng.' }
 
-function backend(submitted: SubmitLeadRequest[], answer: () => object = () => ({}), consent = () => FIRST) {
-  return renderApp('/contact', (router) =>
+function backend(submitted: SubmitLeadRequest[], answer: () => object = () => ({}), consent = () => FIRST, address = '/contact') {
+  return renderApp(address, (router) =>
     router.service(PublicCatalogService, {
       getSiteContact: () => ({}),
       getLeadConsent: () => ({ consent: consent() }),
@@ -46,6 +46,20 @@ describe('lead form', () => {
     const value = (label: string) => (fieldByLabel(app.root, label) as HTMLInputElement).value
     expect([value('Họ tên'), value('Số điện thoại'), value('Nhu cầu của bạn')]).toEqual(['An', '0901 234 567', 'Máy pha'])
     expect((fieldByLabel(app.root, FIRST.text) as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('leaves the note empty when the visitor cleared the one the server had written', async () => {
+    const served = document.createElement('div')
+    served.innerHTML = '<input id="lead-contact-name"><textarea id="lead-contact-note">Tôi quan tâm: Cà phê hạt Vita</textarea>'
+    served.querySelector('textarea')?.setRangeText('', 0, 100)
+    document.body.prepend(served)
+    const app = await backend([], undefined, undefined, '/contact?topic=vita-coffee').finally(() => {
+      served.remove()
+    })
+    await findBy(app, () => {
+      expect(hasText(app.root, FIRST.text)).toBe(true)
+    })
+    expect((fieldByLabel(app.root, 'Nhu cầu của bạn') as HTMLTextAreaElement).value).toBe('')
   })
 
   it('sends the visitor’s request with the consent version and the page it came from', async () => {

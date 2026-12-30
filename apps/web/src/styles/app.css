@@ -164,22 +164,6 @@ a[data-pending] {
     color: var(--foreground);
   }
 }
-/* A link that stands on its own: as tall as a finger needs on a phone. */
-@utility vs-tap {
-  @media (width < 40rem) {
-    display: inline-flex;
-    min-height: var(--size-control);
-    align-items: center;
-  }
-}
-/* The mark of a required choice, after its text; screen readers get `aria-required`. */
-@utility vs-required {
-  &::after {
-    content: '*' / '';
-    margin-left: 0.125rem;
-    color: var(--error);
-  }
-}
 @utility vs-skeleton {
   border-radius: var(--radius-xs);
   background: var(--surface-subtle);
@@ -240,6 +224,13 @@ a[data-pending] {
 .vs-native-select:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* The mark of a required choice, after its text; screen readers get `aria-required`. */
+.vs-required::after {
+  content: '*' / '';
+  margin-left: 0.125rem;
+  color: var(--error);
 }
 
 /* A native text field and checkbox (the public lead form): no NG-ZORRO on the public pages. */

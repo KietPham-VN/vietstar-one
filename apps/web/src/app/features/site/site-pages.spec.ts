@@ -169,6 +169,29 @@ describe('what a visitor asks about', () => {
     expect(note(app).value).toBe('')
   })
 
+  it('follows the address while it is untouched, and stays as the visitor left it afterwards', async () => {
+    const app = await site('/contact?topic=vita-coffee')
+    await findBy(app, () => {
+      expect(note(app).value).toBe('Tôi quan tâm: Cà phê hạt Vita')
+    })
+    const shows = async (url: string, text: string) => {
+      await TestBed.inject(Router).navigateByUrl(url)
+      await app.stable()
+      await findBy(app, () => {
+        expect(note(app).value).toBe(text)
+      })
+    }
+    await shows('/contact', '')
+    await shows('/contact?topic=takeaway-cart', 'Tôi quan tâm: Xe cà phê mang đi')
+    await type(app, note(app), '')
+    await shows('/contact?topic=vita-coffee', '')
+  })
+
+  it('stays usable for an address that names two products', async () => {
+    const app = await site('/contact?product=aurora&product=other')
+    expect((await findBy(app, () => note(app))).value).toBe('')
+  })
+
   it('is asked for by the contact link that stands in for missing numbers too', async () => {
     const app = await site('/products/aurora')
     const link = await findBy(app, () => byText(app.root, '[data-testid="mobile-contact-bar"] a', 'Liên hệ về sản phẩm này'))

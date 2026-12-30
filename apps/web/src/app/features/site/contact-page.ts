@@ -60,7 +60,7 @@ export class ContactPage {
   readonly topic = input<string>()
   readonly q = input<string>()
   private readonly asked = injectQuery(() => {
-    const slug = this.product()
+    const slug = optionalString(this.product())
     return slug ? { method: PublicCatalogService.method.getPublishedProduct, input: { slug } } : null
   })
   /** The product by the name the catalog gives it: an unknown slug or topic says nothing. */

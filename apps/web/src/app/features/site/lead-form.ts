@@ -164,7 +164,7 @@ export class LeadForm implements OnInit {
   readonly placement = input.required<LeadFormPlacement>()
   /** The id of the heading that names the form. */
   readonly labelledBy = input<string>()
-  /** What the visitor asks about, when the link they followed says so: written into an empty note, theirs to change. */
+  /** What the visitor asks about, when the link they followed says so: the note starts with it, theirs to change. */
   readonly topic = input<string>()
 
   protected readonly consent = injectQuery(() => ({ method: PublicCatalogService.method.getLeadConsent, input: {} }))
@@ -188,6 +188,8 @@ export class LeadForm implements OnInit {
   /** True while a request is on its way: the fields are read-only, so the reset after it loses nothing typed meanwhile. */
   private readonly sending = signal(false)
   private readonly values = signal<LeadValues>({ ...EMPTY })
+  /** What the form itself wrote into the note. A note that differs is the visitor's, also an emptied one. */
+  private startOfNote = ''
   protected readonly model = form(this.values, (path) => {
     readonly(path.name, { when: () => this.sending() })
     readonly(path.phone, { when: () => this.sending() })
@@ -222,7 +224,10 @@ export class LeadForm implements OnInit {
     })
     effect(() => {
       const topic = this.topic()
-      if (topic) this.values.update((current) => (current.note ? current : { ...current, note: `Tôi quan tâm: ${topic}` }))
+      const before = this.startOfNote
+      const note = topic ? `Tôi quan tâm: ${topic}` : ''
+      this.startOfNote = note
+      this.values.update((current) => (current.note === before ? { ...current, note } : current))
     })
   }
 
@@ -234,6 +239,7 @@ export class LeadForm implements OnInit {
   ngOnInit(): void {
     const field = (name: string) => this.document.getElementById(this.id(name)) as HTMLInputElement | null
     if (!field('name')) return
+    this.startOfNote = field('note')?.defaultValue ?? ''
     this.values.set({
       name: field('name')?.value ?? '',
       phone: field('phone')?.value ?? '',
@@ -266,6 +272,7 @@ export class LeadForm implements OnInit {
           website: v.website,
         })
         this.model().reset({ ...EMPTY })
+        this.startOfNote = ''
         this.sent.set(true)
       } catch (failure) {
         if (connectCode(failure) === Code.FailedPrecondition) {

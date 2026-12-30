@@ -19,7 +19,10 @@ import { injectResponseStatus, injectSiteContact } from './site-data'
   host: { class: 'block space-y-4' },
   template: `
     @let contact = siteContact.data()?.contact;
-    <a routerLink="/products" class="vs-tap inline-flex items-center gap-1.5 text-label-lg text-primary underline-offset-2 hover:underline">
+    <a
+      routerLink="/products"
+      class="inline-flex max-sm:min-h-control items-center gap-1.5 text-label-lg text-primary underline-offset-2 hover:underline"
+    >
       <svg lucideArrowLeft class="size-4"></svg>
       Quay lại danh mục
     </a>
@@ -44,7 +47,7 @@ import { injectResponseStatus, injectSiteContact } from './site-data'
               routerLink="/contact"
               fragment="contact-form"
               [queryParams]="{ product: slug() }"
-              class="vs-tap inline-block text-label-lg text-primary underline-offset-2 hover:underline"
+              class="inline-flex items-center max-sm:min-h-control text-label-lg text-primary underline-offset-2 hover:underline"
               >Liên hệ về sản phẩm này</a
             >
           }
