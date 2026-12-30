@@ -283,6 +283,16 @@ try {
         Assert-Equal "$((Get-LastEntry).status) $((Get-LastEntry).network) [$((Get-LastEntry)['outage_seconds'])]" 'succeeded with the dynamic range []'
         Assert-Whole 'closed' $true $kept $slots
 
+        # A stack created again on the finished network does not hold the record open, but a new migration refuses it.
+        New-InterruptedInstance; Set-OldRecord
+        Add-FakeContainer 'other-stack-alloy' 'alloy'
+        $fx.containers['other-stack-alloy'].Labels = @{ 'io.vietstar-one.instance' = 'other-stack' }
+        $engine = Get-EngineSnapshot
+        $run = Invoke-Migration -Back -Confirmed
+        if ($run.Thrown -notlike '*other-stack-alloy is attached*Nothing was changed.*' -or (Get-EngineSnapshot) -cne $engine) { throw "the way back beside another stack: $($run.Thrown)" }
+        $run = Invoke-Migration -Confirmed
+        if ($run.Thrown -or (Get-EngineSnapshot) -cne $engine -or (Test-Path -LiteralPath (Get-MigrationFile))) { throw "closing the record beside another stack: $($run.Thrown)" }
+
         # A PostgreSQL upgrade in between is said, not reported as a failure.
         New-InterruptedInstance; $fx.cluster = 'upgraded'
         $run = Invoke-Migration -Confirmed

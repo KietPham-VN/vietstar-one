@@ -266,7 +266,7 @@ function Invoke-NetworkMigration {
 
     # --- Checks: nothing below changes the instance until the outage begins.
     $foreign = @(Get-ForeignAttachments (Get-RemovalInventory) (Get-RecordedIds $document) | Where-Object { -not $record -or -not (Test-LeftBehind $_ -Container) })
-    Assert-NoForeignAttachment $foreign ' Nothing was changed.'
+    if (-not $record) { Assert-NoForeignAttachment $foreign ' Nothing was changed.' }
     $slots = Get-SlotState
     Assert-SlotsSettled $slots
     if ($record) {
@@ -277,6 +277,8 @@ function Invoke-NetworkMigration {
         if ($problem) { Write-Warning "$($earlier): continuing from what is there, onto a network $(Get-NetworkLayout $range). The backup is the one from then, $($record['backup']). The instance is not in order: $problem" }
         elseif ($actual -eq $range) { Write-Warning "$earlier, but the instance is in order."; Complete-EarlierMigration $record $range; return }
         else { Write-Warning "$earlier, but the instance is in order on a network $(Get-NetworkLayout $actual): this is a new migration, with a new backup. The one from then is $($record['backup'])."; $current, $record = $actual, $null }
+        # Not where only the record is closed: nothing is replaced then, and a stack belongs on the finished network.
+        Assert-NoForeignAttachment $foreign ' Nothing was changed.'
     } else { try { Assert-InstanceInOrder $slots $current } catch { throw "$($_.Exception.Message) Nothing was changed." } }
     $volumes = @(if ($record) { $record['volumes'] } else { Get-VolumeIdentities })
     if (-not $ConfirmNetworkReplacement) {
