@@ -115,16 +115,6 @@ export class SessionExpiry implements SessionExpiryHandlers {
 export function provideSessionHooks(): Provider {
   return {
     provide: SESSION_HOOKS,
-    useFactory: (): SessionHooks => {
-      const expiry = inject(SessionExpiry)
-      return {
-        unauthenticated: () => {
-          expiry.expired()
-        },
-        used: () => {
-          recordSessionActivity()
-        },
-      }
-    },
+    useFactory: (): SessionHooks => ({ unauthenticated: inject(SessionExpiry).expired, used: recordSessionActivity }),
   }
 }

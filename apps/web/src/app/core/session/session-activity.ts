@@ -12,34 +12,25 @@ const STORAGE_KEY = 'vietstar.session.activity'
 let memory: number | undefined
 const listeners = new Set<() => void>()
 
-/** localStorage in a browser; undefined while rendering on the server. */
-function storage(): Storage | undefined {
-  return typeof localStorage === 'undefined' ? undefined : localStorage
-}
-
 const inBrowser = typeof window !== 'undefined'
 
-function read(): number | undefined {
+/** The last session activity in any tab of this browser, as epoch milliseconds. */
+export function lastSessionActivity(): number | undefined {
   try {
-    const stored = Number(storage()?.getItem(STORAGE_KEY))
+    const stored = Number(localStorage.getItem(STORAGE_KEY))
     if (Number.isFinite(stored) && stored > 0) return Math.max(stored, memory ?? 0)
   } catch {
-    // Storage blocked: this tab's own record still applies.
+    // Storage blocked, or none while rendering on the server: this tab's own record still applies.
   }
   return memory
 }
 
-/** The last session activity in any tab of this browser, as epoch milliseconds. */
-export function lastSessionActivity(): number | undefined {
-  return read()
-}
-
 /** Records that a call used the session at `at` (default now) and tells the listeners in this tab. */
 export function recordSessionActivity(at: number = Date.now()): void {
-  if ((read() ?? 0) >= at) return
+  if ((lastSessionActivity() ?? 0) >= at) return
   memory = at
   try {
-    storage()?.setItem(STORAGE_KEY, String(at))
+    localStorage.setItem(STORAGE_KEY, String(at))
   } catch {
     // Storage blocked or full: other tabs fall back to their own record.
   }
@@ -63,7 +54,7 @@ export function listenForSessionActivity(listener: () => void): () => void {
 export function clearSessionActivity(): void {
   memory = undefined
   try {
-    storage()?.removeItem(STORAGE_KEY)
+    localStorage.removeItem(STORAGE_KEY)
   } catch {
     // Nothing stored.
   }
