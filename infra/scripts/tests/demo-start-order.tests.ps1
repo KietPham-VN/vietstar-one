@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'test-harness.ps1')
 . (Join-Path $PSScriptRoot 'demo-switch-fixture.ps1')
 $demoScript = Join-Path $PSScriptRoot '../demo.ps1'
+. (Join-Path $PSScriptRoot '../demo/closed.ps1')
 $demoTerraform = Join-Path $PSScriptRoot '../../terraform/environments/demo/main.tf'
 
 # The engine: $script:held maps an address (the last octet) to the running container that has it.
@@ -71,6 +72,28 @@ try {
         $null = Invoke-Start 6>&1
         $null = Invoke-Stop 6>&1
         Assert-Equal "$($script:stopped -join ' ') | $($script:held.Count)" "$(@($extra + @('caddy', 'web-green', 'web-blue', 'worker', 'server-green', 'server-blue', 'keycloak', 'garage', 'postgres', 'app' | ForEach-Object { "$prefix-$_" })) -join ' ') | 0"
+    }
+
+    Test-Case 'a start for a repair leaves Caddy its address wherever the allocator stands, and the application starts after it' {
+        Reset-Instance -Standby 'release-a'
+        Set-ClosedState 'restore' @{ backup = 'a' } -Changed
+        $failed = [Collections.Generic.List[string]]::new()
+        try {
+            foreach ($last in 1..254) {
+                # After a reboot, and with a PostgreSQL that a cut-off version change left on Caddy's address.
+                foreach ($taken in $false, $true) {
+                    Reset-Engine $last
+                    if ($taken) { Start-Container "$prefix-app"; $script:held[10] = "$prefix-postgres" }
+                    $said = try { Start-Instance 6>&1 3>&1 } catch { $_.Exception.Message }
+                    if ($said -notlike 'PostgreSQL and Garage run; the rest was not started*') { $failed.Add("after .$last, $said") }
+                    $running = @($script:held.Values | Sort-Object) -join ' '
+                    if ($running -cne "$prefix-app $prefix-garage $prefix-postgres") { $failed.Add("after .$last, $running run") }
+                    try { Start-Application (Get-InstanceContainers) } catch { $failed.Add("after .$last, $($_.Exception.Message)") }
+                    if ("$($script:held[20]) $($script:held[10])" -cne "$prefix-app $prefix-caddy") { $failed.Add("after .$last, .10 is $($script:held[10])") }
+                }
+            }
+        } finally { Clear-ClosedState }
+        Assert-Equal "$($failed.Count) $($failed | Select-Object -First 2)" '0 '
     }
 
     Test-Case 'task demo:start succeeds wherever the allocator stands, and every fixed address goes to its container' {
