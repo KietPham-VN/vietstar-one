@@ -152,6 +152,8 @@ describe('the order screen with modifiers and sold-out items', () => {
     expect((byText(dialog, 'button', 'Chọn cỡ để thêm') as HTMLButtonElement).disabled).toBe(true)
     await click(app, byText(dialog, 'button', 'Hủy'))
     // A size tapped on the tile is the one chosen.
+    // The name spoken holds the words shown, in the same order.
+    expect(byText(app.root, 'button', 'Bạc xỉu cỡ L, 38.000 đồng').textContent.trim()).toBe('L 38.000')
     await click(app, byText(app.root, 'button', 'Bạc xỉu cỡ L, 38.000 đồng'))
     const again = await findBy(app, () => dialogNamed(app, 'Bạc xỉu'))
     expect(byText(again, 'button', /^L/).getAttribute('aria-pressed')).toBe('true')
