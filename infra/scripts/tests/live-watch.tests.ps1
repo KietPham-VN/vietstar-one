@@ -352,4 +352,17 @@ foreach ($case in $harness.GetEnumerator()) {
     }.GetNewClosure()
 }
 
+# Its requests name the edge's host by a variable of the harness, which a parameter of the watch would hide.
+Test-Case 'The harness watch probes with the host that its edge serves' {
+    Reset-Watch @{ 'server-green' = 'running'; 'web-green' = 'running' }
+    $work, $publicHost = $privateDir, 'edge.example.test'
+    . (Join-Path $PSScriptRoot 'traffic-fixture.ps1')
+    function Get-SlotState { @{ slots = @{ green = @{ release = 'r2' } } } }
+    function Get-SlotProblems { $script:calls.Add("requests to $publicHost") }
+    function Skip-Wait { $watch.Until = [DateTime]::MinValue }
+    $watch = Start-LiveWatch 'green'
+    Assert-Equal @(Complete-LiveWatch @{} $watch 30).Count 0
+    Assert-Equal ($script:calls -join ', ') 'inspect server-green, inspect web-green, requests to edge.example.test'
+}
+
 Complete-TestRun

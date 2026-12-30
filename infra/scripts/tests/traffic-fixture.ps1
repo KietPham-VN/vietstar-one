@@ -221,7 +221,7 @@ function Test-LiveSlot([string] $Origin, [string] $PublicHost, [string] $Slot, [
 # runs in the observation time only, in step with the hooks. No database stands behind the harness.
 function Test-DatabaseLost { $false }
 function Start-LiveWatch([string] $Slot) {
-    @{ Slot = $Slot; Origin = ''; Preview = ''; PublicHost = ''; PublicUrl = ''; Until = [DateTime]::MaxValue; FirstProbeAt = $null; Probes = 0; Failures = [Collections.Generic.List[object]]::new() }
+    @{ Slot = $Slot; Origin = ''; Preview = ''; PublicHost = $publicHost; PublicUrl = "https://$publicHost"; Until = [DateTime]::MaxValue; FirstProbeAt = $null; Probes = 0; Failures = [Collections.Generic.List[object]]::new() }
 }
 function Complete-LiveWatch($Report, $Watch, [int] $Seconds) { $Watch.Until = [DateTime]::UtcNow.AddSeconds($Seconds); Watch-LiveSlot $Watch }
 
