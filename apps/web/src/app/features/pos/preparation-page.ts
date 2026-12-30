@@ -138,7 +138,7 @@ const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digi
                         type="button"
                         class="vs-button mt-auto w-full"
                         [class]="a.look"
-                        [disabled]="busy() !== null || settling() === card.lineId || card.changedElsewhere || active.isOutdated()"
+                        [disabled]="busy() !== null || settling().has(card.lineId) || card.changedElsewhere || active.isOutdated()"
                         [attr.aria-busy]="busy() === card.lineId"
                         (click)="act(card, a.method)"
                       >
@@ -185,8 +185,7 @@ export class PreparationPage {
   protected readonly refreshedAt = linkedSignal({ source: this.board, computation: () => '' })
   protected readonly busy = signal<string | null>(null)
   /** The line whose step just changed. */
-  protected readonly settling = signal<string | null>(null)
-  private settled: ReturnType<typeof setTimeout> | undefined
+  protected readonly settling = signal<ReadonlySet<string>>(new Set())
   protected readonly actionError = linkedSignal<string, unknown>({ source: this.board, computation: () => undefined })
   private readonly start = injectMutation(OrderService.method.startLinePreparation)
   private readonly prepared = injectMutation(OrderService.method.markLinePrepared)
@@ -226,10 +225,7 @@ export class PreparationPage {
         this.active.refetch()
       },
     })
-    inject(DestroyRef).onDestroy(() => {
-      stop()
-      clearTimeout(this.settled)
-    })
+    inject(DestroyRef).onDestroy(stop)
   }
 
   protected count(id: PrepFilter): number {
@@ -284,10 +280,9 @@ export class PreparationPage {
   }
 
   private settle(lineId: string): void {
-    clearTimeout(this.settled)
-    this.settling.set(lineId)
-    this.settled = setTimeout(() => {
-      this.settling.set(null)
+    this.settling.update((lines) => new Set(lines).add(lineId))
+    setTimeout(() => {
+      this.settling.update((lines) => new Set([...lines].filter((line) => line !== lineId)))
     }, SETTLE_MS)
   }
 
