@@ -74,3 +74,19 @@ test('the sizes of an item are one group without a line between them, and one pa
   ])
   await expect(main(page).getByRole('navigation', { name: 'Phân trang' })).toHaveCount(0)
 })
+
+test('"Xem thêm" is there exactly where two lines hide a part of the note (#233)', async ({ page }) => {
+  const seen = new Set<boolean>()
+  await openStaff(page, '/admin/leads', 360)
+  for (const width of [360, 390, 768, 1024, 1280, 1366, 1920]) {
+    await page.setViewportSize({ width, height: 844 })
+    const notes = main(page).locator('vs-lead-note')
+    await expect(notes).toHaveCount(3)
+    for (const note of await notes.all()) {
+      const cut = await note.locator('p').evaluate((text) => text.scrollHeight > text.clientHeight + 1)
+      seen.add(cut)
+      await expect(note.getByRole('button'), `at ${String(width)} px`).toHaveCount(cut ? 1 : 0)
+    }
+  }
+  expect(seen).toEqual(new Set([true, false]))
+})

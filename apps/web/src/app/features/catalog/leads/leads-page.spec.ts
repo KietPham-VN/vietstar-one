@@ -164,6 +164,9 @@ describe('leads page', () => {
 
   it('stacks the leads on a narrow screen and opens a long note', async () => {
     screen(true)
+    // Two lines hide a part of every note; jsdom has no layout.
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(60)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(40)
     const note = 'Cần tư vấn máy pha hai group cho quán mới mở ở Quận 1, kèm máy xay và bộ lọc nước.'
     const app = await renderStaff('/admin/leads', { global: [P.leadsRead, P.leadsManage] }, (router) =>
       router.service(LeadService, { listLeads: () => ({ leads: [lead('l-1', 'Vũ Hà', { note }), lead('l-2', 'Đỗ Minh', { note: '' })] }) }),
