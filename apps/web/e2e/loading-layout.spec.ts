@@ -12,6 +12,14 @@ import { BRANCHES, FIGURES, LEADS, MOVEMENTS, STOCK } from './synthetic-answers'
 // and waits in the layout the data takes. The answers are synthetic and held until the test releases them; the time a
 // slow answer takes passes on the page's clock.
 
+/** The figures of a day with `count` orders; none leaves nothing of the day at all. */
+const dayOf = (count: number) => {
+  const [first] = FIGURES.figures.bookings
+  const bookings = Array.from({ length: count }, (_, i) => ({ ...first, orderId: `o-${String(i)}`, number: BigInt(i + 1), ticket: i + 1 }))
+  const drawer = count === 0 ? { drawerEntries: [], expectedDrawerCashVnd: undefined } : {}
+  return { figures: { ...FIGURES.figures, bookings, ...drawer } }
+}
+
 const noPageScroll = () => document.documentElement.scrollWidth <= window.innerWidth
 /** A phone, a tablet, both sides of the breakpoint of the leads and of the report, and a laptop. */
 const WIDTHS = [390, 1024, 1279, 1280, 1363]
@@ -167,11 +175,10 @@ test('the report waits with its cards in place and without a value of its own', 
 test('what holds now keeps its place below a day with few transactions or none', async ({ adminPage: page }) => {
   const [screen] = SCREENS
   if (!screen) throw new Error('no figures screen')
-  const empty = { figures: { ...FIGURES.figures, bookings: [], drawerEntries: [], expectedDrawerCashVnd: undefined } }
   for (const [name, answer, widths] of [
     ['three orders', FIGURES, WIDTHS],
     // Below 1280 px the note on a day without transactions stands above the rest.
-    ['an empty day', empty, [1280, 1363]],
+    ['an empty day', dayOf(0), [1280, 1363]],
   ] as const) {
     for (const width of widths) {
       const [branches] = await open(page, screen, width)
@@ -192,6 +199,76 @@ test('what holds now keeps its place below a day with few transactions or none',
       await expect(page.locator('[data-figure-lines="served"]')).toBeVisible()
       expect(await place(), `${name} at ${String(width)} px, another list`).toBe(before)
     }
+  }
+})
+
+/**
+ * The heights of the day's list and of the chart's card, and where the rest of the report is on the page, once that
+ * stood still for five frames: the tabs measure themselves after they are drawn.
+ */
+const dayLayout = (page: Page) =>
+  page.evaluate(async () => {
+    const box = (element: Element | null | undefined) => {
+      if (!element) throw new Error('a part of the report is missing')
+      return element.getBoundingClientRect()
+    }
+    const read = () => ({
+      list: box(document.querySelector('[aria-labelledby="figures-day"] :is([data-placeholder="transactions"], nz-tabs)')?.parentElement)
+        .height,
+      chart: box(document.querySelector('vs-figure-flow')?.closest('vs-panel')).height,
+      title: box(document.querySelector('main h1')).top + scrollY,
+      now: box(document.querySelector('#figures-now')).top + scrollY,
+      end: document.documentElement.scrollHeight,
+    })
+    let last = read()
+    let still = 0
+    while (still < 5) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      const next = read()
+      still = JSON.stringify(next) === JSON.stringify(last) ? still + 1 : 0
+      last = next
+    }
+    return last
+  })
+
+test('a day of any length moves what holds now by its own content only, and the end of the page with it', async ({ adminPage: page }) => {
+  const [screen] = SCREENS
+  if (!screen) throw new Error('no figures screen')
+  test.setTimeout(120_000)
+  for (const width of [390, 768, 1279, 1280, 1440]) {
+    const ends: number[] = []
+    for (const [count, least, most] of [
+      // The note on a day without transactions: two lines of 16 px and as much below them, 48 px; a third line is too much.
+      [0, 0, 52],
+      // Up to four transactions fit in the place kept for them.
+      [3, 0, 0],
+      [40, 1_000, 1_300],
+    ] as const) {
+      const [branches] = await open(page, screen, width)
+      const figures = await holdRpc(page, ReportService.method.getDailyFigures, dayOf(count))
+      const before = await dayLayout(page)
+      branches?.release()
+      figures.release()
+      await expect(screen.loaded(page)).toBeVisible()
+      await expect(page.locator('vs-loading-frame')).toHaveCount(0)
+      const after = await dayLayout(page)
+      const name = `${String(count)} orders at ${String(width)} px`
+      expect(after.title, name).toBe(before.title)
+      // The chart stands above the list below 1280 px, beside it from there on.
+      const grown = after.list - before.list + (width < 1280 ? after.chart - before.chart : 0)
+      expect(after.now - before.now, `"Hiện tại", ${name}`).toBeCloseTo(grown, 1)
+      expect(grown, name).toBeGreaterThanOrEqual(least)
+      expect(grown, name).toBeLessThanOrEqual(most)
+      // What is below that heading is as tall as its data, which no placeholder knows: within a row of the stock (40 px,
+      // and a few for how its text is drawn), never two.
+      expect(Math.abs(after.end - after.now - (before.end - before.now)), `the end of the page, ${name}`).toBeLessThanOrEqual(44)
+      ends.push(after.end - after.now)
+    }
+    // The page's height is a whole number of pixels, the heading's place need not be.
+    expect(
+      Math.abs((ends[2] ?? Number.NaN) - (ends[1] ?? Number.NaN)),
+      `the end below "Hiện tại" at ${String(width)} px, 40 orders as 3`,
+    ).toBeLessThanOrEqual(1)
   }
 })
 
