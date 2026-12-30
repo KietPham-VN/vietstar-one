@@ -49,6 +49,9 @@ function Invoke-PostgresUpgrade {
         throw "The upgrade stops the application, starts PostgreSQL $(Get-PostgresMajor $helperImage) on its own volume and restores a backup taken now. Repeat with -ConfirmUpgrade."
     }
     Assert-Initialized
+    # Its plan would replace the network once the application had stopped, and be refused then; and the record keeps the
+    # data from before the upgrade as its reference. Not for the rollback, the way out of an upgrade that failed.
+    if (Test-Path -LiteralPath (Get-MigrationFile)) { throw "A network migration did not finish: $(Get-NetworkSummary (Get-Settings)). Nothing was changed. Complete it first, then upgrade PostgreSQL." }
     $state = Get-State
     $containers = Get-InstanceContainers
     $image = (Get-Settings).images.backend
