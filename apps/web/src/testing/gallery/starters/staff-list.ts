@@ -18,6 +18,7 @@ import { CursorFooter } from '../../../app/shared/ui/cursor-footer'
 import { DetailLink } from '../../../app/shared/ui/detail-link'
 import { DateTime } from '../../../app/shared/ui/form-field'
 import { ListStatus } from '../../../app/shared/ui/list-status'
+import { MoreFilters } from '../../../app/shared/ui/more-filters'
 import { PageHeader, Panel } from '../../../app/shared/ui/page-header'
 import { QueryState } from '../../../app/shared/ui/query-state'
 import { type SortColumn, SortHeader, sortOf } from '../../../app/shared/ui/sort'
@@ -48,6 +49,7 @@ const LAST_CHANGED_FIRST = '-updated_at'
     DetailLink,
     EmptyState,
     ListStatus,
+    MoreFilters,
     PageHeader,
     Panel,
     QueryState,
@@ -82,21 +84,23 @@ const LAST_CHANGED_FIRST = '-updated_at'
             (ngModelChange)="draftQ.set($event)"
           />
         </div>
-        <div class="space-y-1">
-          <label for="list-status" class="block text-label-md text-muted">Trạng thái hiển thị</label>
-          <select
-            id="list-status"
-            name="status"
-            class="vs-native-select w-44"
-            [ngModel]="status() ?? ''"
-            (ngModelChange)="apply({ status: $event })"
-          >
-            <option value="">Tất cả</option>
-            @for (code of statuses; track code) {
-              <option [value]="code">{{ statusText(statusCodes[code]) }}</option>
-            }
-          </select>
-        </div>
+        <vs-more-filters [count]="status() ? 1 : 0">
+          <div class="space-y-1">
+            <label for="list-status" class="block text-label-md text-muted">Trạng thái hiển thị</label>
+            <select
+              id="list-status"
+              name="status"
+              class="vs-native-select w-full sm:w-44"
+              [ngModel]="status() ?? ''"
+              (ngModelChange)="apply({ status: $event })"
+            >
+              <option value="">Tất cả</option>
+              @for (code of statuses; track code) {
+                <option [value]="code">{{ statusText(statusCodes[code]) }}</option>
+              }
+            </select>
+          </div>
+        </vs-more-filters>
         <button nz-button type="submit"><svg lucideSearch class="size-4" aria-hidden="true"></svg>Tìm kiếm</button>
       </div>
       <vs-list-status

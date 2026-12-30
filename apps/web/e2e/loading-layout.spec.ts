@@ -51,7 +51,10 @@ const SCREENS: Screen[] = [
     name: 'leads',
     path: '/admin/leads',
     hold: async (page) => [await holdRpc(page, LeadService.method.listLeads, LEADS)],
-    fixed: (page) => [heading(page), page.getByLabel('Zalo', { exact: true }), page.getByLabel('Liên hệ', { exact: true })],
+    fixed: (page) =>
+      page.viewportSize()?.width === 390
+        ? [heading(page), page.getByRole('button', { name: 'Bộ lọc', exact: true })]
+        : [heading(page), page.getByLabel('Zalo', { exact: true }), page.getByLabel('Liên hệ', { exact: true })],
     loaded: (page) => page.getByText('Khách thử 3', { exact: true }),
   },
   {

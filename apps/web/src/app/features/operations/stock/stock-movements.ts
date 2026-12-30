@@ -16,6 +16,7 @@ import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DayRange, dayRangeProblem } from '../../../shared/ui/day-range'
 import { DateTime } from '../../../shared/ui/form-field'
 import { ListStatus } from '../../../shared/ui/list-status'
+import { MoreFilters } from '../../../shared/ui/more-filters'
 import { type QueryLike, QueryState } from '../../../shared/ui/query-state'
 import { type SortColumn, SortHeader, sortOf } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
@@ -84,6 +85,7 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
     DayRange,
     DateTime,
     ListStatus,
+    MoreFilters,
     QueryState,
     SortHeader,
     EmptyState,
@@ -108,21 +110,28 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
             }
           </select>
         </div>
-        <div class="space-y-1">
-          <label for="movement-type" class="block text-label-md text-muted">Loại</label>
-          <select id="movement-type" class="vs-native-select w-40" [ngModel]="type().code" (ngModelChange)="url.go({ type: $event })">
-            @for (t of types; track t.value) {
-              <option [value]="t.code">{{ t.label }}</option>
-            }
-          </select>
-        </div>
-        <vs-day-range
-          controlId="movement"
-          [from]="fromDay()"
-          [to]="toDay()"
-          (fromChange)="url.go({ from: $event })"
-          (toChange)="url.go({ to: $event })"
-        />
+        <vs-more-filters [count]="(type().code ? 1 : 0) + (fromDay() || toDay() ? 1 : 0)" [attention]="!!problem()">
+          <div class="space-y-1">
+            <label for="movement-type" class="block text-label-md text-muted">Loại</label>
+            <select
+              id="movement-type"
+              class="vs-native-select w-full sm:w-40"
+              [ngModel]="type().code"
+              (ngModelChange)="url.go({ type: $event })"
+            >
+              @for (t of types; track t.value) {
+                <option [value]="t.code">{{ t.label }}</option>
+              }
+            </select>
+          </div>
+          <vs-day-range
+            controlId="movement"
+            [from]="fromDay()"
+            [to]="toDay()"
+            (fromChange)="url.go({ from: $event })"
+            (toChange)="url.go({ to: $event })"
+          />
+        </vs-more-filters>
       </div>
       <vs-list-status
         [count]="pages.page() ? rows().length + ' biến động trên trang này' : ''"

@@ -26,6 +26,7 @@ import { DetailLink } from '../../../shared/ui/detail-link'
 import { DateTime } from '../../../shared/ui/form-field'
 import { Hint } from '../../../shared/ui/hint'
 import { ListStatus } from '../../../shared/ui/list-status'
+import { MoreFilters } from '../../../shared/ui/more-filters'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { type SortColumn, SortHeader, sortOf } from '../../../shared/ui/sort'
@@ -59,6 +60,7 @@ const LAST_CHANGED_FIRST = '-updated_at'
     DetailLink,
     Hint,
     ListStatus,
+    MoreFilters,
     PageHeader,
     QueryState,
     SortHeader,
@@ -87,36 +89,38 @@ const LAST_CHANGED_FIRST = '-updated_at'
               (ngModelChange)="draftQ.set($event)"
             />
           </div>
-          <div class="space-y-1">
-            <label for="products-status" class="block text-label-md text-muted">Trạng thái</label>
-            <select
-              id="products-status"
-              name="status"
-              class="vs-native-select w-44"
-              [ngModel]="statusFilter() ?? ''"
-              (ngModelChange)="apply({ status: $event })"
-            >
-              <option value="">Tất cả</option>
-              @for (code of statusList; track code) {
-                <option [value]="code">{{ statusText(statusCodes[code]) }}</option>
-              }
-            </select>
-          </div>
-          <div class="space-y-1">
-            <label for="products-category" class="block text-label-md text-muted">Nhóm sản phẩm</label>
-            <select
-              id="products-category"
-              name="category"
-              class="vs-native-select w-52"
-              [ngModel]="categoryFilter() ?? ''"
-              (ngModelChange)="apply({ category: $event })"
-            >
-              <option value="">Tất cả</option>
-              @for (code of categoryList; track code) {
-                <option [value]="code">{{ categoryText(categoryCodes[code]) }}</option>
-              }
-            </select>
-          </div>
+          <vs-more-filters [count]="(statusFilter() ? 1 : 0) + (categoryFilter() ? 1 : 0)">
+            <div class="space-y-1">
+              <label for="products-status" class="block text-label-md text-muted">Trạng thái</label>
+              <select
+                id="products-status"
+                name="status"
+                class="vs-native-select w-full sm:w-44"
+                [ngModel]="statusFilter() ?? ''"
+                (ngModelChange)="apply({ status: $event })"
+              >
+                <option value="">Tất cả</option>
+                @for (code of statusList; track code) {
+                  <option [value]="code">{{ statusText(statusCodes[code]) }}</option>
+                }
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label for="products-category" class="block text-label-md text-muted">Nhóm sản phẩm</label>
+              <select
+                id="products-category"
+                name="category"
+                class="vs-native-select w-full sm:w-52"
+                [ngModel]="categoryFilter() ?? ''"
+                (ngModelChange)="apply({ category: $event })"
+              >
+                <option value="">Tất cả</option>
+                @for (code of categoryList; track code) {
+                  <option [value]="code">{{ categoryText(categoryCodes[code]) }}</option>
+                }
+              </select>
+            </div>
+          </vs-more-filters>
           <button nz-button type="submit"><svg lucideSearch class="size-4" aria-hidden="true"></svg>Tìm kiếm</button>
         </div>
         <vs-list-status

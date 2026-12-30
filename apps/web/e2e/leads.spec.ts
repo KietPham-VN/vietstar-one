@@ -125,6 +125,7 @@ for (const { who, codes, next } of [
       await page.goto('/admin/leads')
       await answer(['0900000001', '0900000002'], 'two')
       await shows(['0900000001', '0900000002'])
+      if (width === 390) await page.getByRole('button', { name: 'Bộ lọc', exact: true }).click()
       await page.getByLabel('Liên hệ', { exact: true }).selectOption('no')
       await answer(['0900000003', '0900000004'], 'two')
       await shows(['0900000003', '0900000004'])

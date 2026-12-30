@@ -19,6 +19,7 @@ import { DetailLink } from '../../../shared/ui/detail-link'
 import { DateTime } from '../../../shared/ui/form-field'
 import { Hint } from '../../../shared/ui/hint'
 import { ListStatus } from '../../../shared/ui/list-status'
+import { MoreFilters } from '../../../shared/ui/more-filters'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { type SortColumn, SortHeader, sortOf } from '../../../shared/ui/sort'
@@ -49,6 +50,7 @@ const COLUMNS: readonly SortColumn[] = [
     DetailLink,
     Hint,
     ListStatus,
+    MoreFilters,
     PageHeader,
     QueryState,
     SortHeader,
@@ -78,21 +80,23 @@ const COLUMNS: readonly SortColumn[] = [
               name="q"
             />
           </div>
-          <div class="space-y-1">
-            <label for="users-status" class="block text-label-md text-muted">Trạng thái</label>
-            <select
-              id="users-status"
-              class="vs-native-select w-48"
-              [ngModel]="statusFilter() ?? ''"
-              (ngModelChange)="apply({ status: $event })"
-              name="status"
-            >
-              <option value="">Tất cả</option>
-              @for (key of statusKeys; track key) {
-                <option [value]="key">{{ statusLabel(statusFilters[key]) }}</option>
-              }
-            </select>
-          </div>
+          <vs-more-filters [count]="statusFilter() ? 1 : 0">
+            <div class="space-y-1">
+              <label for="users-status" class="block text-label-md text-muted">Trạng thái</label>
+              <select
+                id="users-status"
+                class="vs-native-select w-full sm:w-48"
+                [ngModel]="statusFilter() ?? ''"
+                (ngModelChange)="apply({ status: $event })"
+                name="status"
+              >
+                <option value="">Tất cả</option>
+                @for (key of statusKeys; track key) {
+                  <option [value]="key">{{ statusLabel(statusFilters[key]) }}</option>
+                }
+              </select>
+            </div>
+          </vs-more-filters>
           <button nz-button type="submit"><svg lucideSearch class="size-4" aria-hidden="true"></svg>Tìm kiếm</button>
         </div>
         <vs-list-status

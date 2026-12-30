@@ -126,6 +126,8 @@ for (const { name, path, widths = WIDTHS, prepare, region, minimumTarget, pictur
 for (const width of WIDTHS) {
   test(`the title and the filters of a list stay while its rows change at ${String(width)} px`, async ({ page }) => {
     await open(page, '/staff-list', width)
+    // On a phone the filters beside the search wait behind a button.
+    if (width < 640) await page.getByRole('button', { name: 'Bộ lọc', exact: true }).click()
     const fixed = {
       title: page.getByRole('heading', { level: 1 }),
       action: page.getByRole('link', { name: 'Thêm sản phẩm' }),
