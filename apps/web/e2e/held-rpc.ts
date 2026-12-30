@@ -65,10 +65,11 @@ export async function holdRpc<O extends DescMessage>(
 /** One request the page sent, unanswered until the test answers it. */
 export interface HeldCall<I extends DescMessage, O extends DescMessage> {
   request: MessageShape<I>
-  answer: (response: MessageInitShape<O>) => Promise<void>
+  /** Whether the answer had somebody to reach: not when the page had given the request up. */
+  answer: (response: MessageInitShape<O>) => Promise<boolean>
   /** Refuses it, by default with a failure the application does not retry by itself. */
-  refuse: (status?: number) => Promise<void>
-  /** Why the browser gave the request up, once it did: nobody is there for its answer then. */
+  refuse: (status?: number) => Promise<boolean>
+  /** The browser's error once the page gave the request up, by a cancellation or by its own deadline. */
   failure: () => string | undefined
 }
 
@@ -79,8 +80,14 @@ export async function holdCalls<I extends DescMessage, O extends DescMessage>(
 ): Promise<HeldCall<I, O>[]> {
   const calls: HeldCall<I, O>[] = []
   await page.route(`**/${method.parent.typeName}/${method.name}`, (route) => {
-    // A request the page gave up meanwhile has nobody to answer.
-    const send = (body: Buffer) => route.fulfill({ contentType: 'application/grpc-web+proto', body }).catch(() => undefined)
+    // Answering a request the page gave up meanwhile raises no error by itself, so its caller is told.
+    const send = async (body: Buffer) => {
+      const taken = await route.fulfill({ contentType: 'application/grpc-web+proto', body }).then(
+        () => true,
+        () => false,
+      )
+      return taken && !route.request().failure()
+    }
     calls.push({
       // After the flag and the length of its one frame.
       request: fromBinary(method.input, route.request().postDataBuffer()?.subarray(5) ?? new Uint8Array()),

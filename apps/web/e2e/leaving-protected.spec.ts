@@ -14,10 +14,11 @@ import { adminContext, adminCredentials, expect, expectDashboard, expectKeycloak
 import { branch } from './synthetic-answers'
 
 // Leaving a protected view while an answer it asked for is still on its way (issue #114): by signing out, by losing the
-// permission and by switching branch. The view is gone at once, before its successor has anything to show. The history of
-// the stock is then cancelled, so its answer has nobody to reach. A cancellation can also come too late: with a stand-in
-// for `fetch` that ignores it, the answer does arrive, and brings nothing back. The check of the session and a line added
-// at the counter are never cancelled; their answers arrive as they are. Every answer is synthetic and given by the test.
+// permission and by switching branch. The view is gone at once, before its successor has anything to show. The request
+// for the movements of the stock is cancelled then, so its answer has nobody to reach. Each of these tests runs a second
+// time with a stand-in for `fetch` that ignores the cancellation: there the answer does arrive, and brings nothing back.
+// The check of the session and a line added at the counter are never cancelled: their answers arrive as they are. Every
+// answer is synthetic and given by the test.
 
 /** What only the stock of branch `n` shows. */
 const secret = (n: number) => `kho thử ${String(n)}`
@@ -54,11 +55,17 @@ async function openStock(page: Page) {
   return { stock, history }
 }
 
-/** Another filter asks for the movements again. A request from before a jump of the clock would have timed out in it. */
+/**
+ * Asks for the movements again, with another filter. A call gives up by itself after 15 s, so one from before a jump of
+ * the clock is dead before anything is left.
+ */
 async function askAgain(page: Page, history: Movements[]): Promise<Movements> {
   await page.getByLabel('Loại', { exact: true }).selectOption('Nhập kho')
   return call(history, 1)
 }
+
+/** The reason Angular cancels a query with; a deadline gives "[deadline_exceeded] …" instead. */
+const CANCELLED = 'AbortError: The operation was aborted.'
 
 /** What becomes of the request for the movements when the view is left. */
 const FATES = [
@@ -66,33 +73,50 @@ const FATES = [
   { fate: 'an answer that arrives all the same brings nothing back', cancellable: false },
 ]
 
-/** From the next document on, `fetch` ignores that the movements are cancelled, and counts their answers. */
-async function ignoreCancellation(page: Page): Promise<void> {
-  await page.addInitScript((rpc) => {
-    const send = window.fetch.bind(window)
-    const arrived: string[] = []
-    Object.assign(window, { arrived })
-    window.fetch = async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input)
-      if (!url.endsWith(rpc)) return send(input, init)
-      const response = await send(input, { ...init, signal: null })
-      const body = await response.arrayBuffer()
-      arrived.push(url)
-      return new Response(body, response)
-    }
-  }, `/${InventoryService.method.listStockMovements.name}`)
+interface Requests {
+  /** Why each unanswered request for the movements was given up. */
+  givenUp: string[]
+  /** How many answers for the movements reached the page. */
+  arrived: number
 }
 
-/** After the view is left: its request was cancelled, or, where that is ignored, its answer arrives and changes nothing. */
+/** From the next document on, notes what becomes of the requests for the movements; `fetch` may ignore a cancellation. */
+async function watchMovements(page: Page, cancellable: boolean): Promise<void> {
+  await page.addInitScript(
+    ([rpc, obeys]) => {
+      const send = window.fetch.bind(window)
+      const requests: Requests = { givenUp: [], arrived: 0 }
+      Object.assign(window, { requests })
+      window.fetch = async (input, init) => {
+        const signal = init?.signal
+        if (!signal || !String(input instanceof Request ? input.url : input).endsWith(rpc)) return send(input, init)
+        let waiting = true
+        signal.addEventListener('abort', () => {
+          if (waiting) requests.givenUp.push(String(signal.reason))
+        })
+        const response = await send(input, { ...init, signal: obeys ? signal : null })
+        const body = await response.arrayBuffer()
+        waiting = false
+        requests.arrived += 1
+        return new Response(body, response)
+      }
+    },
+    [`/${InventoryService.method.listStockMovements.name}`, cancellable] as const,
+  )
+}
+
+const requests = (page: Page) => page.evaluate(() => (window as unknown as { requests: Requests }).requests)
+
+/**
+ * After the view was left: the application cancelled the request for the movements, which had not timed out, so its answer
+ * reaches nobody; or, where `fetch` ignores that, the answer arrives and changes nothing.
+ */
 async function leaveBehind(page: Page, late: Movements, cancellable: boolean, changes: () => Promise<string[]>): Promise<void> {
-  if (cancellable) {
-    await expect.poll(late.failure).toBe('net::ERR_ABORTED')
-    return
-  }
-  const arrived = () => page.evaluate(() => (window as unknown as { arrived: string[] }).arrived.length)
-  const before = await arrived()
-  await late.answer(movements(1))
-  await expect.poll(arrived).toBe(before + 1)
+  await expect.poll(async () => (await requests(page)).givenUp, 'cancelled by leaving').toEqual([CANCELLED])
+  const { arrived } = await requests(page)
+  if (cancellable) await expect.poll(late.failure).toBe('net::ERR_ABORTED')
+  expect(await late.answer(movements(1)), 'the late movements reach the page').toBe(!cancellable)
+  await expect.poll(async () => (await requests(page)).arrived).toBe(cancellable ? arrived : arrived + 1)
   await drawn(page)
   expect(await changes(), 'after the late movements').toEqual(['shown', 'gone'])
 }
@@ -142,8 +166,8 @@ for (const { fate, cancellable } of FATES) {
   test(`signing out clears this tab and the others at once: ${fate}`, async ({ browser }) => {
     const { context, page } = await ownSession(browser)
     const other = await context.newPage()
-    if (!cancellable) await ignoreCancellation(other)
-    if (!cancellable) await ignoreCancellation(page)
+    await watchMovements(other, cancellable)
+    await watchMovements(page, cancellable)
     const elsewhere = await openStock(other)
     await (await call(elsewhere.history, 0)).answer(movements(1))
     await holdSignInRedirect(other)
@@ -168,7 +192,7 @@ for (const { fate, cancellable } of FATES) {
       }
     })
     // Still on their way when the view is left.
-    expect([late.failure(), otherLate.failure(), check.failure()]).toEqual([undefined, undefined, undefined])
+    expect([(await requests(page)).givenUp, (await requests(other)).givenUp, check.failure()]).toEqual([[], [], undefined])
     await page.getByRole('button', { name: 'Tài khoản' }).click()
     await page.getByRole('menuitem', { name: 'Đăng xuất' }).click()
     await page.waitForFunction(() => 'leave' in window)
@@ -176,7 +200,7 @@ for (const { fate, cancellable } of FATES) {
     await expect(page.getByRole('navigation')).toHaveCount(0)
     await leaveBehind(page, late, cancellable, changes)
     const checked = page.waitForResponse('**/GetCurrentUser')
-    await check.answer(identity(Object.values(P)))
+    expect(await check.answer(identity(Object.values(P)))).toBe(true)
     await checked
     await drawn(page)
     expect(await changes(), 'after the late check of the session').toEqual(['shown', 'gone'])
@@ -207,7 +231,7 @@ for (const { fate, cancellable } of FATES) {
     const { context, page } = await adminContext(browser, {}, async (first) => {
       await first.clock.install()
     })
-    if (!cancellable) await ignoreCancellation(page)
+    await watchMovements(page, cancellable)
     const { history } = await openStock(page)
     await (await call(history, 0)).answer(movements(1))
     const checks = await holdCalls(page, AuthService.method.getCurrentUser)
@@ -215,7 +239,7 @@ for (const { fate, cancellable } of FATES) {
     const check = await call(checks, 0)
     const late = await askAgain(page, history)
     const changes = await follow(page, secret(1))
-    expect(late.failure()).toBeUndefined()
+    expect((await requests(page)).givenUp).toEqual([])
     const others = Object.values(P).filter((code) => code !== P.stockRead)
     await check.answer(identity(others))
     await expect(page.getByTestId('permission-denied')).toBeVisible()
@@ -236,11 +260,11 @@ for (const { fate, cancellable } of FATES) {
 
 for (const { fate, cancellable } of FATES) {
   test(`another branch drops the stock of the one before at once: ${fate}`, async ({ adminPage: page }) => {
-    if (!cancellable) await ignoreCancellation(page)
+    await watchMovements(page, cancellable)
     const { stock, history } = await openStock(page)
     const late = await call(history, 0)
     const changes = await follow(page, secret(1))
-    expect(late.failure()).toBeUndefined()
+    expect((await requests(page)).givenUp).toEqual([])
     await page.getByLabel('Chi nhánh', { exact: true }).selectOption('E2E-2')
     await expect(page).toHaveURL(/branch=E2E-2/)
     // Nothing of the second branch is known yet.
@@ -328,7 +352,7 @@ test('signing out in another tab clears the counter at once, and the line being 
   await expect(page).toHaveURL(/\/pos\/E2E-1/)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const taken = page.waitForResponse('**/AddOrderLine')
-  await added.answer(order(2))
+  expect(await added.answer(order(2))).toBe(true)
   await taken
   await drawn(page)
   expect(await changes()).toEqual(['shown', 'gone'])
