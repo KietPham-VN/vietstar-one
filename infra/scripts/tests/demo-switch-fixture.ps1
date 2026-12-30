@@ -8,11 +8,13 @@
 
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar demo switch $([Guid]::NewGuid().ToString('N'))"
 $privateDir = $scratch
+$settingsFile = Join-Path $scratch 'settings.tfvars.json'
 $Instance, $purpose, $prefix, $Image, $Action = 'verify', 'verify', 'vietstar-one-demo-verify', '', 'up'
 $dockerArgs = @()
 $containerExecutable = 'docker'
 $ObserveSeconds, $RetainMinutes = -1, -1
 $Force, $ConfirmContract, $UpdateKeycloak = $false, $false, $false
+$scriptsDir = Join-Path $PSScriptRoot '..'
 foreach ($part in 'history', 'slots', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
 # The real schema guards, for the cases that put them back in place of the stand-ins below.
 $realRollbackSafe, $realMigratePlan = (Get-Item function:Assert-RollbackSafe).ScriptBlock, (Get-Item function:Get-MigratePlan).ScriptBlock
@@ -96,6 +98,7 @@ function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string]
 }
 function Get-DemoHistory { $script:history }
 function Read-DemoHistory { [pscustomobject] @{ Entries = @(Get-DemoHistory); Cuts = @(); Doubt = $null } }
+function Test-HistoryKept { @($script:history).Count -gt 0 }
 function Get-Image([string] $Release) { [ordered] @{ backend = "$Release-backend"; web = "$Release-web"; keycloak = 'kc' } }
 function Get-MigratePlan { @{ compatible = $true; pending = @(); pendingContract = @(); unknown = @() } }
 function Invoke-Backup { $script:calls.Add('backup'); 'backup.tar.age' }

@@ -83,7 +83,12 @@ function Invoke-Backup([string] $Label = 'manual') { Invoke-Boundary "backup $La
 function Invoke-Http { throw "acceptance tests: an HTTP request was attempted ($args)." }
 function Assert-FreePort([int] $Number) { $fx.log.Add("port $Number") }
 # The actions' waits are counted, not slept: an alias, which PowerShell resolves before the cmdlet of that name.
-function Skip-Wait { $fx.log.Add('sleep'); if (@($fx.log | Where-Object { $_ -eq 'sleep' }).Count -gt 200) { throw 'acceptance tests: the action keeps waiting.' } }
+# A wait that lasts ends, for a container in $fx.sick with the message Wait-Healthy has at its deadline.
+function Skip-Wait {
+    $fx.log.Add('sleep')
+    if (@($fx.log | Where-Object { $_ -eq 'sleep' }).Count -le 200) { return }
+    throw "$(if ($fx['sick']) { "$(@($fx.sick)[0]) did not become ready (unhealthy). " })acceptance tests: the action keeps waiting."
+}
 Set-Alias -Name Start-Sleep -Value Skip-Wait
 function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault, [string] $Scope = 'full') {
     $script:smokeUnsafe = @(); $script:smokeDegraded = @()
@@ -143,6 +148,46 @@ function Add-Slot([string] $Slot, [string] $Release, [string] $Role = 'standby')
     $fx.tfState["module.web.docker_container.web[`"$Slot`"]"] = "$prefix-web-$Slot"
     Write-EdgeRouting $state.active $Slot
 }
+
+# Saved state: blue live with release A, green the standby with release B; Caddy runs and serves blue.
+function New-RunningInstance([switch] $WithoutStandby) {
+    New-DeployedInstance
+    if (-not $WithoutStandby) { Add-Slot 'green' $releaseB }
+    $fx.log.Clear(); $fx.effects.Clear()
+}
+
+# One server and one renderer without a slot in their names, no slot state and no routing files.
+function New-InstanceBeforeSlots {
+    New-DeployedInstance
+    Remove-Item -LiteralPath $slotStateFile
+    Remove-Item -LiteralPath (Get-EdgeDirectory) -Recurse
+    foreach ($role in 'server', 'web') {
+        $old = $fx.containers["$prefix-$role-blue"]; $fx.containers.Remove("$prefix-$role-blue")
+        $old.Name = "$prefix-$role"; $old.Labels['io.vietstar-one.managed-by'] = 'terraform'; $fx.containers["$prefix-$role"] = $old
+    }
+    foreach ($address in @($fx.tfState.Keys | Where-Object { $_ -match '\["blue"\]$' })) { $fx.tfState.Remove($address) }
+    $fx.tfState['module.backend.docker_container.server'] = "$prefix-server"; $fx.tfState['module.web.docker_container.web'] = "$prefix-web"
+}
+
+# The steps of up behind its record of the slot state, each failing once. $Reads is how many times up read the
+# routing before the record (twice where Caddy runs, never on a first deployment).
+$upSteps = [ordered] @{
+    'the storage plan' = { Set-FakeFault 'terraform plan storage' }
+    'the storage apply' = { Set-FakeFault 'terraform apply' }
+    'the wait for PostgreSQL' = { Set-FakeFault '*State.Health*-postgres' 'the engine did not answer' -Times -1 }
+    'the Garage layout' = { Set-FakeFault 'garage init*' }
+    'the migrations' = { Set-FakeFault 'engine run --rm -i*' 'the migration failed (injected)' }
+    'the full plan' = { Set-FakeFault 'terraform plan' }
+    'the full apply, before its first change' = { $fx.interrupt = @{ Apply = $fx.applies + 2; After = 0 } }
+    'the full apply, between two changes' = { $fx.interrupt = @{ Apply = $fx.applies + 2; After = 1 } }
+    'the routing after the apply' = { param($Reads) $script:routingReads = 0; $script:routingKept = $Reads; $fx.caddyRead = { $script:routingReads++; if ($script:routingReads -gt $script:routingKept) { @{ Exit = 1; Out = @(); Err = 'exec failed' } } } }
+    'the wait for the instance' = { Set-FakeFault '*State.Health*-worker' 'the engine did not answer' -Times -1 }
+    'the smoke test' = { Set-FakeFault 'smoke full*' }
+}
+# The two ups of an instance that runs: the recorded release again, and another one in place (-Force).
+$upKinds = @(@{ Name = 'the recorded release'; Asked = ''; Applied = $releaseA }, @{ Name = 'another release in place'; Asked = $releaseC; Applied = $releaseC })
+# The failure is over: what it left is what the next action finds.
+function Clear-UpFault { $fx.faults.Clear(); $fx.caddyRead = $null; $fx.interrupt = $null; $fx.log.Clear(); $fx.effects.Clear() }
 
 # Every file of the instance with its content, and every object of the engine with its identity.
 function Get-FileSnapshot {
