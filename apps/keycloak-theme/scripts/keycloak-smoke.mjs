@@ -71,6 +71,13 @@ async function assertNoEnglish(page, name) {
   check(leaked.length === 0, `${name}: English text visible: ${leaked.join(', ')}`)
 }
 
+/** Every page that asks for a credential says whose it is, and leads back to the website. */
+async function assertBrand(page, name) {
+  check((await page.locator('.vs-brand__name').innerText()).trim() === 'Vietstar One', `${name}: brand name`)
+  check(await page.locator('.vs-brand__logo').isVisible(), `${name}: brand logo`)
+  check((await page.locator('.vs-home').getAttribute('href')) === '/', `${name}: link to the website`)
+}
+
 async function screenshot(page, name, viewport) {
   const path = join(screenshotDir, `${name}-${viewport}.png`)
   await page.screenshot({ path, scale: 'css', animations: 'disabled' })
@@ -174,6 +181,7 @@ try {
       await page.locator('#kc-page-title').waitFor()
       await scenario.run(page)
       await assertNoEnglish(page, label)
+      await assertBrand(page, label)
       if (viewportName === 'desktop') await runAxe(page, label)
       await screenshot(page, scenario.name, viewportName)
       await context.close()

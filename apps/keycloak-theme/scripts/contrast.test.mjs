@@ -30,6 +30,7 @@ const textPairs = [
   ['muted', 'background'],
   ['faint', 'surface'],
   ['primary', 'surface'],
+  ['primary', 'primary-container'],
   ['on-primary', 'primary'],
   ['on-primary', 'primary-hover'],
   ['on-primary-container', 'primary-container'],

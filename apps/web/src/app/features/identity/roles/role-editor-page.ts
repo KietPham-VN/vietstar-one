@@ -16,8 +16,8 @@ import { compareCodeUnits } from '../../../core/format/text'
 import { requiredError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
-import { roleDescriptionLabel, roleNameLabel } from '../../../core/identity/labels'
-import { P, permissionLabel } from '../../../core/identity/permissions'
+import { permissionLabel, roleDescriptionLabel, roleNameLabel } from '../../../core/identity/labels'
+import { P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { CurrentUser } from '../../../core/session/current-user'
@@ -26,7 +26,6 @@ import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
-import { LoadingState } from '../../../shared/ui/states'
 import { PermissionMatrix } from './permission-matrix'
 import { extraPermissionCodes, roleReadOnly } from './role-access'
 import { ROLE_TEMPLATES, type RoleTemplate, templateCodes } from './role-templates'
@@ -61,7 +60,7 @@ const shownDescription = (role: Role) => (role.system ? roleDescriptionLabel(rol
     FormFieldFrame,
     PageHeader,
     Panel,
-    LoadingState,
+    QueryState,
     PermissionMatrix,
   ],
   template: `
@@ -140,41 +139,46 @@ const shownDescription = (role: Role) => (role.system ? roleDescriptionLabel(rol
             từng nhóm nằm sau cùng.
           </p>
         </div>
-        @if (catalog.isPending()) {
-          <vs-loading-state />
-        } @else if (catalog.error()) {
-          <div class="space-y-3 p-4">
-            @if (catalogDenied()) {
-              <nz-alert nzType="warning" nzShowIcon nzMessage="Bạn không có quyền xem danh mục quyền." />
-            } @else {
-              <vs-error-alert [error]="catalog.error()" />
-            }
-            @if (role(); as role) {
+        @if (catalogDenied()) {
+          <div class="px-4 pt-4" [class.pb-4]="!role()">
+            <nz-alert nzType="warning" nzShowIcon nzMessage="Bạn không có quyền xem danh mục quyền." />
+          </div>
+        } @else {
+          <vs-query-state [query]="catalog">
+            <ng-template>
+              @if (catalog.data()?.permissions; as permissions) {
+                @if (permissions.length === 0) {
+                  <p class="p-4 text-body-md text-muted">Danh mục quyền trống.</p>
+                } @else {
+                  <vs-permission-matrix
+                    [permissions]="permissions"
+                    [extra]="extra()"
+                    [value]="values().permissionCodes"
+                    [readOnly]="readOnly()"
+                    (valueChange)="setCodes($event)"
+                  />
+                }
+              }
+            </ng-template>
+          </vs-query-state>
+        }
+        @if (catalog.isError() && !catalog.data()) {
+          @if (role(); as role) {
+            <div class="space-y-1.5 p-4">
+              <p class="m-0 text-label-lg text-foreground">Quyền hiện có của vai trò</p>
               <div class="flex flex-wrap gap-1.5">
                 @for (code of role.permissionCodes; track code) {
                   <nz-tag>{{ permissionLabel(code) }}</nz-tag>
                 }
               </div>
-            }
-          </div>
-        } @else if (catalog.data(); as data) {
-          @if (data.permissions.length === 0) {
-            <p class="p-4 text-body-md text-muted">Danh mục quyền trống.</p>
-          } @else {
-            <vs-permission-matrix
-              [permissions]="data.permissions"
-              [extra]="extra()"
-              [value]="values().permissionCodes"
-              [readOnly]="readOnly()"
-              (valueChange)="setCodes($event)"
-            />
+            </div>
           }
         }
       </section>
       @if (!readOnly()) {
         <div class="flex justify-end gap-2">
           <a nz-button routerLink="/admin/roles">Hủy</a>
-          <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()" [disabled]="catalog.isPending() && !role()">
+          <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()" [disabled]="!catalog.data()">
             {{ role() ? 'Lưu' : 'Tạo vai trò' }}
           </button>
         </div>
@@ -274,6 +278,8 @@ export class RoleForm {
   }
 
   protected save(): void {
+    // Without the catalog nobody sees which permissions the role would get.
+    if (!this.catalog.data()) return
     const expectedVersion = this.baseline.version()
     void submit(this.model, async () => {
       const value = this.values()

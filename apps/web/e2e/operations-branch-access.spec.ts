@@ -45,6 +45,8 @@ test('a branch-scoped role works at its branch only, and branch changes are audi
   await page.getByRole('tab', { name: 'Vai trò & quyền trực tiếp' }).click()
   const assign = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Gán vai trò' }) })
   await assign.getByLabel('Vai trò', { exact: true }).selectOption({ label: roleName })
+  // A role for a branch is not assigned everywhere unless that is chosen.
+  await expect(assign.getByLabel('Phạm vi')).toHaveValue('')
   await assign.getByLabel('Phạm vi').selectOption({ label: 'Chi nhánh' })
   await assign.getByLabel('Chi nhánh', { exact: true }).selectOption({ label: `${A.code} · ${A.name}` })
   await check(page, 'operations-branch-assignment')
