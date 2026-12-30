@@ -45,10 +45,10 @@ const USER = {
   updatedAt: at(2),
 }
 /** A name of 100 characters. */
-export const LONG_PRODUCT = 'Máy pha cà phê hai họng Sao Mai SM-2 điều khiển nhiệt độ độc lập cho từng họng pha, kèm bộ lọc nước'
+export const LONG_PRODUCT = 'Máy pha cà phê hai họng Sao Mai SM-22 điều khiển nhiệt độ độc lập cho từng họng pha, kèm bộ lọc nước'
 const PRODUCT = {
   id: 'p-1',
-  slug: 'may-pha-ca-phe-hai-hong-sao-mai-sm-2-dieu-khien-nhiet-do-doc-lap-cho-tung-hong-pha',
+  slug: 'may-pha-ca-phe-hai-hong-sao-mai-sm-22-dieu-khien-nhiet-do-doc-lap-cho-tung-hong-pha',
   name: LONG_PRODUCT,
   brand: 'Sao Mai',
   category: ProductCategory.ESPRESSO_MACHINE,
@@ -57,6 +57,12 @@ const PRODUCT = {
   updatedAt: at(3),
   version: 1n,
 }
+/** Any picture, without a request. */
+const PIXEL = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"/>')}`
+const LEAD_NOTES = [
+  'Cần tư vấn máy pha hai group cho quán mới mở, kèm máy xay và bộ lọc nước.',
+  'Quán đang dùng một máy cũ hay hỏng. Cần xem trước hai mẫu máy, giá thuê theo tháng, thời gian lắp đặt, bảo hành và nơi sửa chữa gần quán nhất.\nGọi sau 17 giờ.',
+]
 const ROLE = {
   id: 'r-1',
   name: 'Quản lý ca tối chi nhánh Nguyễn Thị Minh Khai',
@@ -187,7 +193,19 @@ async function answerAll(page: Page): Promise<void> {
   await answer(ProductService.method.listProducts, {
     products: [PRODUCT, { ...PRODUCT, id: 'p-2', name: 'Máy xay G64', slug: 'may-xay-g64' }],
   })
-  await answer(LeadService.method.listLeads, LEADS)
+  const photo = { width: 1200, height: 900, altText: 'Mặt trước của máy, thấy hai họng pha và khay nước', thumbnailUrl: PIXEL }
+  await answer(ProductService.method.getProduct, {
+    product: {
+      ...PRODUCT,
+      images: [
+        { ...photo, id: 'im-1' },
+        { ...photo, id: 'im-2' },
+      ],
+    },
+  })
+  await answer(LeadService.method.listLeads, {
+    leads: LEADS.leads.map((lead, index) => ({ ...lead, note: LEAD_NOTES[index] ?? lead.note })),
+  })
   await answer(BranchService.method.listBranches, {
     branches: [BRANCH, { ...BRANCH, id: 'b-2', code: 'TD', name: 'Thủ Đức', active: false }],
   })

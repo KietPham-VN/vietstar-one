@@ -24,7 +24,6 @@ import { Can } from '../../../shared/ui/can'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DetailLink } from '../../../shared/ui/detail-link'
 import { DateTime } from '../../../shared/ui/form-field'
-import { Hint } from '../../../shared/ui/hint'
 import { ListStatus } from '../../../shared/ui/list-status'
 import { MoreFilters } from '../../../shared/ui/more-filters'
 import { PageHeader } from '../../../shared/ui/page-header'
@@ -58,7 +57,6 @@ const LAST_CHANGED_FIRST = '-updated_at'
     CursorFooter,
     DateTime,
     DetailLink,
-    Hint,
     ListStatus,
     MoreFilters,
     PageHeader,
@@ -177,14 +175,14 @@ const LAST_CHANGED_FIRST = '-updated_at'
                             <svg lucideImageOff class="size-4" [strokeWidth]="1.75" aria-hidden="true"></svg>
                           </span>
                         }
-                        <div class="min-w-0">
+                        <!-- A long name takes the lines it needs; the slug follows from it, so it may be cut. -->
+                        <div class="max-w-96 min-w-56">
                           <a
                             [routerLink]="['/admin/products', product.id]"
-                            vsHint
-                            class="block truncate text-label-lg text-primary hover:underline"
+                            class="block text-label-lg break-words text-primary hover:underline"
                             >{{ product.name }}</a
                           >
-                          <code class="font-mono text-mono-sm text-muted">{{ product.slug }}</code>
+                          <code class="line-clamp-1 font-mono text-mono-sm break-all text-muted">{{ product.slug }}</code>
                         </div>
                       </div>
                     </td>
