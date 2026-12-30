@@ -275,13 +275,19 @@ function Complete-MigrationRecord($Record, [hashtable] $Facts, [switch] $Resumed
     $said
 }
 
+function Test-RecordedData($Record) { (@(Get-VolumeIdentities) -join '|') -ceq (@($Record['volumes']) -join '|') -and (Get-ClusterIdentity) -ceq $Record['cluster'] }
+
+function Test-UpgradeSince($Record) {
+    $began = ([DateTime] $Record['startedAt']).ToUniversalTime()
+    [bool] @(Get-DemoHistory | Where-Object { $_['action'] -cin 'postgres-upgrade', 'postgres-rollback' -and ([DateTime] $_['at']).ToUniversalTime() -gt $began }).Count
+}
+
 # Before the record of an earlier run is given up, in either direction: other volumes or another database cluster than
 # then are said where the history has a PostgreSQL upgrade or its rollback since, which explains them, and refused
 # otherwise. The record stays, for it names the backup, and a new one would take the wrong data as its reference.
 function Assert-RecordedData($Record) {
-    if ((@(Get-VolumeIdentities) -join '|') -ceq (@($Record['volumes']) -join '|') -and (Get-ClusterIdentity) -ceq $Record['cluster']) { return }
-    $began = ([DateTime] $Record['startedAt']).ToUniversalTime()
-    if (-not @(Get-DemoHistory | Where-Object { $_['action'] -cin 'postgres-upgrade', 'postgres-rollback' -and ([DateTime] $_['at']).ToUniversalTime() -gt $began }).Count) {
+    if (Test-RecordedData $Record) { return }
+    if (-not (Test-UpgradeSince $Record)) {
         throw "The volumes or the database cluster are not the ones the migration began with, and no PostgreSQL upgrade since then explains it. Nothing was changed and the record stays. Compare the data with the backup from before the migration ($($Record['backup'])) and restore it if they differ; if the data is right, remove $(Get-MigrationFile) by hand."
     }
     Write-Warning "The volumes or the database cluster are not the ones the migration began with, which a PostgreSQL upgrade since then explains. The backup from before it: $($Record['backup'])."
@@ -306,7 +312,13 @@ function Invoke-NetworkMigration {
     $range = -not $Off
     $recordFile = Get-MigrationFile
     $record = if (Test-Path -LiteralPath $recordFile) {
-        try { Read-Json $recordFile } catch { throw "The record of an interrupted migration, $recordFile, cannot be read ($($_.Exception.Message)). Nothing was changed. The backup from before that migration is the newest one labelled pre-network-migration; how to go on without the record: vietstar-docs:demo-runbook#network-migration." }
+        # An empty file reads as no record, and would pass for an instance without one.
+        try {
+            $read = Read-Json $recordFile
+            $missing = @('startedAt', 'from', 'to', 'network', 'backup', 'cluster', 'volumes' | Where-Object { -not $read -or -not $read.Contains($_) })
+            if ($missing.Count) { throw "it lacks $($missing -join ', ')" }
+            $read
+        } catch { throw "The record of an interrupted migration, $recordFile, cannot be read ($($_.Exception.Message)). Nothing was changed. The backup from before that migration is the newest one labelled pre-network-migration; how to go on without the record: vietstar-docs:demo-runbook#network-migration." }
     }
     $document = Get-WorkspaceDocument
     # What the network is, not what the settings say: they can be edited, and the plan follows them.
@@ -336,6 +348,11 @@ function Invoke-NetworkMigration {
         # The instance may have run for days since: then this is a new migration, with its own checks and backup.
         $earlier = "A network migration that began at $(([DateTime] $record['startedAt']).ToUniversalTime().ToString('yyyy-MM-dd HH:mm "UTC"', [cultureinfo]::InvariantCulture)) did not finish"
         $problem = try { Assert-InstanceInOrder $slots $current } catch { $_.Exception.Message }
+        # An upgrade needs an instance that runs: since then it was in order, and what is wrong now is not the migration's.
+        # Going on would measure the upgraded data by the old reference, fail, and take the instance down for it.
+        if ($problem -and (Test-UpgradeSince $record) -and -not $(try { Test-RecordedData $record } catch { $false })) {
+            throw "$earlier. A PostgreSQL upgrade or its rollback since then changed the data it began with, and the instance is not in order: $problem Nothing was changed. Bring it in order first (task demo:start, task demo:status), then repeat: the record is closed or a new migration begins."
+        }
         if ($problem) { Write-Warning "$($earlier): continuing from what is there, onto a network $(Get-NetworkLayout $range). The backup is the one from then, $($record['backup']). The instance is not in order: $problem" }
         else {
             Assert-RecordedData $record

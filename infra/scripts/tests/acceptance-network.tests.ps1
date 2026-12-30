@@ -66,10 +66,12 @@ try {
             $next = "did not finish. Next: task demo:network-migrate -- -Instance $Instance$(if (-not $to) { ' -Off' })"
             if (@((Invoke-DemoAction 'status').Said -split "`r?`n| {2,}" | Where-Object { $_.TrimEnd().EndsWith($next) }).Count -ne 1) { throw "The status does not name: $next" }
         }
-        [IO.File]::WriteAllText((Get-MigrationFile), '{')
+        foreach ($text in '', 'null', '{}', '{') {
+            [IO.File]::WriteAllText((Get-MigrationFile), $text)
+            $run = Invoke-DemoAction 'network-migrate'
+            if ($run.Thrown -notlike '*cannot be read*Nothing was changed.*pre-network-migration*demo-runbook#network-migration*') { throw "The migration does not say how to go on from '$text': $($run.Thrown) $($run.Said)" }
+        }
         if ((Invoke-DemoAction 'status').Said -notlike '*did not finish. Next: the record * cannot be read*') { throw 'The status does not name a record that cannot be read.' }
-        $run = Invoke-DemoAction 'network-migrate'
-        if ($run.Thrown -notlike '*cannot be read*Nothing was changed.*pre-network-migration*demo-runbook#network-migration*') { throw "The migration does not say how to go on: $($run.Thrown)" }
     }
 
     # The network stays where a migration fails before it is replaced; the engine then goes on from the last address it
@@ -106,6 +108,14 @@ try {
             $run = Invoke-DemoAction 'network-migrate'
             if ($run.Thrown -notlike '*no PostgreSQL upgrade since then explains it*record stays*' -or -not (Test-Path -LiteralPath (Get-MigrationFile))) { throw "unexplained data, -Off $($Off): $($run.Thrown) $($run.Said)" }
         }
+        # Explained by an upgrade, but not in order now: refused before anything is stopped. In order again, it is closed.
+        $history = Get-Content -LiteralPath $historyFile -Raw
+        Add-DemoHistory (Get-Settings).images.backend 'postgres-upgrade' $null
+        $fx.containers["$prefix-worker"].Status = 'exited'; $fx.effects.Clear()
+        $run = Invoke-DemoAction 'network-migrate'
+        if ($run.Thrown -notlike '*upgrade or its rollback since then*Nothing was changed.*demo:start*' -or $fx.effects.Count -or -not (Test-Path -LiteralPath (Get-MigrationFile))) { throw "an upgraded instance at rest: $($run.Thrown) $($fx.effects -join '; ')" }
+        $fx.containers["$prefix-worker"].Status = 'running'
+        [IO.File]::WriteAllText($historyFile, $history)
         $Off, $fx.cluster = $false, $cluster
         Add-FakeContainer 'other-stack-alloy' 'alloy'
         $fx.containers['other-stack-alloy'].Labels = @{ 'io.vietstar-one.instance' = 'other-stack' }

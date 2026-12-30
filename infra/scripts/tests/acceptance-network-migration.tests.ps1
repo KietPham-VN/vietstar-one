@@ -108,10 +108,11 @@ try {
 
     Test-Case 'the confirmed migration replaces the network, keeps volumes, slots and release, and converges; -Off goes back' {
         New-OldInstance
-        $kept, $slots, $network = (Get-Kept), (Get-SlotSummary), $fx.networkId
+        $kept, $slots, $network, $ids = (Get-Kept), (Get-SlotSummary), $fx.networkId, @($fx.containers.Values | ForEach-Object { $_.Id })
         $run = Invoke-Migration -Confirmed
         Assert-Done $run 'the migration'
-        if ($fx.networkId -ceq $network) { throw 'The network was not replaced.' }
+        if ($fx.networkId -ceq $network -or @($fx.containers.Values | Where-Object { $_.Id -cin $ids }).Count) { throw 'The network or a container was not replaced.' }
+        $ids = @($fx.containers.Values | ForEach-Object { $_.Id })
         $order = @($fx.effects | Where-Object { $_ -match '^(backup|stop|apply)' })
         Assert-Equal "$($order[0]) | $($order[1]) | $($order[-1] -replace ' .*')" "backup | stop $prefix-caddy | apply"
         Assert-Equal "$((Get-LastEntry).action) $((Get-LastEntry).status) $((Get-LastEntry).network)" 'network-migration succeeded with the dynamic range'
@@ -119,7 +120,7 @@ try {
         Assert-Whole 'migrated' $true $kept $slots
         Assert-Untouched 'repeated' { Invoke-Migration -Confirmed } '*already on a network with the dynamic range*Nothing was changed*'
         Assert-Done (Invoke-Migration -Back -Confirmed) 'the way back'
-        if ((Get-Settings).Contains('dynamic_range')) { throw 'The way back left the setting.' }
+        if ((Get-Settings).Contains('dynamic_range') -or @($fx.containers.Values | Where-Object { $_.Id -cin $ids }).Count) { throw 'The way back left the setting or a container.' }
         if (@($fx.effects -match '^restart ').Count) { throw "Restarted without need: $($fx.effects -match '^restart ')" }
         Assert-Whole 'back' $false $kept $slots
         Assert-Done (Invoke-DemoAction 'rollback') 'a rollback afterwards'
