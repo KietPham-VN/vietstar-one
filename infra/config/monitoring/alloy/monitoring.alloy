@@ -375,10 +375,11 @@ prometheus.scrape "host" {
 prometheus.relabel "host" {
 	forward_to = [prometheus.remote_write.store.receiver]
 
-	// Two file systems matter; the container's other mounts (its configuration, tmpfs) are the same disks again.
+	// Two file systems matter; the container's other mounts (its configuration) are the same disks
+	// again, or memory: Podman adds a tmpfs on /var/tmp to a read-only container.
 	rule {
 		source_labels = ["__name__", "mountpoint"]
-		regex         = "node_filesystem_.+;(/etc/.+|/tmp|/run.*|/dev.*)"
+		regex         = "node_filesystem_.+;(/etc/.+|(/var)?/tmp|/run.*|/dev.*)"
 		action        = "drop"
 	}
 }
