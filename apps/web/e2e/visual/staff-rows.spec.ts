@@ -82,7 +82,7 @@ test('the sizes of an item are one group without a line between them, and one pa
 })
 
 test('"Xem thêm" is there exactly where two lines hide a part of the note (#233)', async ({ page }) => {
-  const seen = new Set<boolean>()
+  const seen = new Set<boolean | string>()
   await openStaff(page, '/admin/leads', 360)
   for (const width of [360, 390, 768, 1024, 1280, 1366, 1920]) {
     await page.setViewportSize({ width, height: 844 })
@@ -93,7 +93,7 @@ test('"Xem thêm" is there exactly where two lines hide a part of the note (#233
         .evaluateAll((notes) =>
           notes.map((note) => {
             const text = note.querySelector('p')
-            return { cut: !!text && text.scrollHeight > text.clientHeight + 1, button: note.querySelector('button') !== null }
+            return { cut: text ? text.scrollHeight > text.clientHeight + 1 : 'no text', button: note.querySelector('button') !== null }
           }),
         )
     await expect(
