@@ -332,17 +332,17 @@ try {
     }
 
     Test-Case 'what would run a release on closed data, or repair it the wrong way, is refused with the recovery' {
-        $all = 'up', 'deploy', 'rollback', 'postgres-upgrade', 'postgres-rollback', 'restore', 'start', 'restart', 'stop', 'backup', 'status', 'logs', 'smoke', 'remove-instance'
+        $all = 'up', 'deploy', 'rollback', 'network-migrate', 'postgres-upgrade', 'postgres-rollback', 'restore', 'start', 'restart', 'stop', 'backup', 'status', 'logs', 'smoke', 'remove-instance'
         function Get-Refused { @($all | Where-Object { $name = $_; try { Assert-ClosedAllows $name; $false } catch { if ("$_" -notlike "demo:$name is refused and nothing was changed: *Next: task demo:start -- -Instance verify*") { throw }; $true } }) -join ' ' }
         Reset-World
         Assert-Equal (Get-Refused) ''
         Set-ClosedState 'restore' @{ backup = '/backups/A' }
-        Assert-Equal (Get-Refused) 'up deploy rollback'
+        Assert-Equal (Get-Refused) 'up deploy rollback network-migrate'
         Set-ClosedState 'restore' @{ backup = '/backups/A' } -Changed
-        Assert-Equal (Get-Refused) 'up deploy rollback postgres-upgrade postgres-rollback'
+        Assert-Equal (Get-Refused) 'up deploy rollback network-migrate postgres-upgrade postgres-rollback'
         Clear-ClosedState
         Set-ClosedState 'postgres-upgrade' @{ postgres_from = 'cluster-image:17' } -Changed
-        Assert-Equal (Get-Refused) 'up deploy rollback postgres-upgrade'
+        Assert-Equal (Get-Refused) 'up deploy rollback network-migrate postgres-upgrade'
     }
 
     Test-Case 'demo:start opens unchanged data and keeps the record when it fails; the record is private and holds no secret' {

@@ -19,6 +19,9 @@
 #   3. a successful deploy: the new release is live, the previous one standby
 #   4. a manual rollback: the standby is live again, without rebuilding or pulling
 #   5. cleanup: the standby slot is removed, volumes and shared services stay
+#   6. network migration (demo/network-migration.ps1), after the probes stopped, for it is an outage: a dry run and
+#      a foreign attachment change nothing; then onto a network without the dynamic range, which is what an instance
+#      from before it has, and onto one with it, keeping volumes and data. The outage is measured from outside.
 #
 # -From and -To are two releases (<repo>:local-<tag> or <repo>:sha-<commit>)
 # whose backend has vietstar-admin migrate-plan. Never touches the real demo:
@@ -168,6 +171,36 @@ function Test-DynamicRange {
     if ($low.Count) { throw "a container of the instance without a fixed address has $($low -join ', ')" }
 }
 
+# One statement as the instance's database user, over the container's own socket.
+function Invoke-RehearsalSql([string] $Sql) {
+    $settings = Get-Content -LiteralPath (Join-Path $stateDir 'settings.tfvars.json') -Raw | ConvertFrom-Json -AsHashtable
+    $user, $database = ($settings['postgres_user'] ?? 'vietstar_demo'), ($settings['postgres_database'] ?? 'vietstar_demo')
+    "$(Invoke-Docker exec "$prefix-postgres" psql -U $user -d $database -X -q -A -t -v ON_ERROR_STOP=1 -c $Sql)".Trim()
+}
+# What a migration must not change, and what it must: volumes with their creation times, containers and network.
+function Get-Kept {
+    $volumes = @(Invoke-Docker volume ls --quiet --filter "label=io.vietstar-one.instance=$prefix" | Sort-Object)
+    @(Invoke-Docker volume inspect --format '{{.Name}} {{.CreatedAt}}' @volumes) -join ', '
+}
+function Get-Identity {
+    @(Invoke-Docker container ls --all --no-trunc --filter "label=io.vietstar-one.instance=$prefix" --format '{{.ID}} {{.State}}' | Sort-Object) +
+    @(Invoke-Docker network ls --no-trunc --filter "name=$prefix-network" --format '{{.ID}}') -join ','
+}
+
+# Migrates while requests go to the live origin, and reports the time between the first and the last that failed.
+function Invoke-MeasuredMigration([string[]] $Arguments, [string] $Name) {
+    $stop = Join-Path $work "stop-$Name"
+    $probe = Start-Probe 'load-client.ts' @{ TARGET = "http://127.0.0.1:$HttpPort"; HOST = $publicHost; ORIGIN = $PublicUrl; PATHS = 'real'; CONCURRENCY = '3'; PACE_MS = '100'; DURATION_MS = '1200000'; STOP_FILE = $stop }
+    try { $code = Invoke-Demo 'network-migrate' ($Arguments + '-ConfirmNetworkReplacement') }
+    finally { $null = New-Item -ItemType File -Path $stop -Force }
+    $summary = Stop-Probe $probe 'the outage probe'
+    if ($code -ne 0) { throw "the migration $Name failed" }
+    $failed = @($summary.failures | ForEach-Object { ([DateTime] $_.at).ToUniversalTime() } | Sort-Object)
+    $outage = if ($failed.Count) { ($failed[-1] - $failed[0]).TotalSeconds } else { 0 }
+    Write-Host ("      {0}: requests failed for {1:N1} s ({2} of {3}); the action reports {4} s" -f $Name, $outage, $failed.Count, $summary.total, (Get-LastHistory).outage_seconds)
+    if (-not $failed.Count) { throw 'no request failed: the probe did not see the outage' }
+}
+
 $load = $null
 $session = $null
 try {
@@ -181,6 +214,9 @@ try {
     }
     $first = (Get-Slots).active
     $second = if ($first -eq 'blue') { 'green' } else { 'blue' }
+    # An instance kept with -Keep can stand on the network without the range, from a run that failed between the two
+    # migrations below, which begin with the range.
+    if ($existing -and (Invoke-Demo 'network-migrate' @('-ConfirmNetworkReplacement')) -ne 0) { throw 'the kept instance could not be moved onto the range' }
 
     Test-Case 'the engine gives dynamic addresses from the reserved range only, and a second plan is empty' {
         Test-DynamicRange
@@ -284,6 +320,39 @@ try {
         Write-Host "      $($summary.calls) authenticated calls"
         if ($summary.failures.Count) { throw "$($summary.failures.Count) of $($summary.calls) failed, e.g. $($summary.failures[0] | ConvertTo-Json -Compress)" }
         if ($summary.calls -lt 100) { throw "only $($summary.calls) calls were made" }
+    }
+
+    Test-Case 'a network migration without its confirmation, or with a foreign container attached, changes nothing' {
+        $before = Get-Identity
+        if ((Invoke-Demo 'network-migrate' @('-Off')) -ne 0 -or $lastOutput -notmatch 'Dry run: nothing was changed') { throw 'the dry run failed' }
+        Assert-Equal (Get-Identity) $before 'containers and network after the dry run'
+        $foreign = "$prefix-foreign"
+        Invoke-Docker run --detach --name $foreign --network "$prefix-network" --label "io.vietstar-one.rehearsal=$prefix" (Resolve-ContainerImage $pinnedImages.pause) | Out-Null
+        try {
+            $attached = Get-Identity
+            if ((Invoke-Demo 'network-migrate' @('-Off', '-ConfirmNetworkReplacement')) -eq 0 -or $lastOutput -notmatch 'cannot be replaced') { throw 'the foreign container was not refused' }
+            Assert-Equal (Get-Identity) $attached 'containers and network after the refusal'
+        } finally { Invoke-Docker rm --force $foreign | Out-Null }
+    }
+
+    Test-Case 'a network migration keeps volumes and data and converges, off the dynamic range and onto it' {
+        $marker = [Guid]::NewGuid().ToString('N')
+        # With -Keep, one from a run that failed can be there.
+        Invoke-RehearsalSql 'drop table if exists rehearsal_marker' | Out-Null
+        Invoke-RehearsalSql "create table rehearsal_marker as select '$marker'::text as value" | Out-Null
+        $kept, $slots = (Get-Kept), [IO.File]::ReadAllText((Join-Path $stateDir 'slots.json'))
+        foreach ($step in @('without the range', @('-Off'), $false), @('onto the range', @(), $true)) {
+            $before = (Get-Identity) -split ',' | Select-Object -Last 1
+            Invoke-MeasuredMigration $step[1] $step[0]
+            if ((Get-Identity) -like "*$before*") { throw "$($step[0]): the network is the one from before" }
+            Assert-Equal "$(Get-Kept) $(Invoke-RehearsalSql 'select value from rehearsal_marker')" "$kept $marker" "$($step[0]): volumes and data"
+            Assert-Equal ([IO.File]::ReadAllText((Join-Path $stateDir 'slots.json'))) $slots "$($step[0]): slot state"
+            $settings = Get-Content -LiteralPath (Join-Path $stateDir 'settings.tfvars.json') -Raw | ConvertFrom-Json -AsHashtable
+            Assert-Equal ([bool] $settings['dynamic_range']) $step[2] "$($step[0]): the setting"
+            if ((Invoke-Demo 'plan') -ne 0 -or $lastOutput -notmatch 'Plan summary: no changes') { throw "$($step[0]): the plan afterwards is not empty" }
+        }
+        Test-DynamicRange
+        Invoke-RehearsalSql 'drop table rehearsal_marker' | Out-Null
     }
 } catch {
     $failures.Add("rehearsal: $($_.Exception.Message)")
