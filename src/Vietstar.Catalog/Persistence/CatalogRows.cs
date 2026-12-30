@@ -57,7 +57,13 @@ public sealed class SiteSettingsRow
     public string Phone { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
+    /// <summary>
+    /// Free text, or, beside a <see cref="BusinessSchedule"/>, what the previous release shows: the schedule's text when it
+    /// fits the column. This release derives that text again instead of reading it.
+    /// </summary>
     public string BusinessHours { get; set; } = string.Empty;
+    /// <summary>The weekly schedule as JSON (jsonb); null while none is set. See <c>SiteContactStore</c>.</summary>
+    public string? BusinessSchedule { get; set; }
     public string MapUrl { get; set; } = string.Empty;
     public long Version { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

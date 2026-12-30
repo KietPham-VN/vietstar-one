@@ -87,7 +87,7 @@ describe('money', () => {
     expect(parseVnd('500.000')).toBe(500000n)
     expect(parseVnd('100000')).toBe(100000n)
     expect(parseVnd('0')).toBe(0n)
-    for (const text of ['', '1,5', '50.00', '-1', '1 000', '10.000.000.001']) expect(parseVnd(text), text).toBeNull()
+    for (const text of ['', '1,5', '50.00', '-1', '1 000', '0.500', '1000.000', '10.000.000.001']) expect(parseVnd(text), text).toBeNull()
   })
 
   it('parses a unit cost into millionths of a dong', () => {

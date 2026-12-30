@@ -6,6 +6,7 @@ import {
   CheckCircleFill,
   CheckCircleOutline,
   CheckOutline,
+  ClockCircleOutline,
   CloseCircleFill,
   CloseCircleOutline,
   CloseOutline,
@@ -27,7 +28,7 @@ import { provideNzIcons } from 'ng-zorro-antd/icon'
 
 /**
  * NG-ZORRO in Vietnamese, with only the icons its own components draw
- * (select arrows, the date picker's calendar, alert and message icons, spinners), bundled statically so
+ * (select arrows, the date and time pickers' calendar and clock, alert and message icons, spinners), bundled statically so
  * nothing is fetched from a CDN. The application's own icons are Lucide.
  */
 export function provideZorro(): EnvironmentProviders {
@@ -45,6 +46,7 @@ export function provideZorro(): EnvironmentProviders {
       CheckCircleFill,
       CheckCircleOutline,
       CheckOutline,
+      ClockCircleOutline,
       CloseCircleFill,
       CloseCircleOutline,
       CloseOutline,

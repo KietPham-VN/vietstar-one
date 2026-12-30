@@ -17,6 +17,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Vietstar.TestSupport/Vietstar.TestSupport.csproj" />
+    <Project Path="tests/Vietstar.Benchmarks/Vietstar.Benchmarks.csproj" />
     <Project Path="tests/Vietstar.Migrations.Tests/Vietstar.Migrations.Tests.csproj" />
     <Project Path="tests/Vietstar.Foundation.Tests/Vietstar.Foundation.Tests.csproj" />
     <Project Path="tests/Vietstar.Outbox.Tests/Vietstar.Outbox.Tests.csproj" />

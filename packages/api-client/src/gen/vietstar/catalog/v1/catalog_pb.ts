@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/catalog/v1/catalog.proto.
  */
 export const file_vietstar_catalog_v1_catalog: GenFile = /*@__PURE__*/
-  fileDesc("CiF2aWV0c3Rhci9jYXRhbG9nL3YxL2NhdGFsb2cucHJvdG8SE3ZpZXRzdGFyLmNhdGFsb2cudjEiLQoNU3BlY2lmaWNhdGlvbhINCgVsYWJlbBgBIAEoCRINCgV2YWx1ZRgCIAEoCSKJAQoMUHJvZHVjdEltYWdlEgoKAmlkGAEgASgJEhAKCHBvc2l0aW9uGAIgASgFEhAKCGFsdF90ZXh0GAMgASgJEg0KBXdpZHRoGAQgASgFEg4KBmhlaWdodBgFIAEoBRITCgtkaXNwbGF5X3VybBgGIAEoCRIVCg10aHVtYm5haWxfdXJsGAcgASgJItMECgdQcm9kdWN0EgoKAmlkGAEgASgJEgwKBHNsdWcYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVicmFuZBgEIAEoCRINCgVtb2RlbBgFIAEoCRI2CghjYXRlZ29yeRgGIAEoDjIkLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdENhdGVnb3J5EjgKCWNvbmRpdGlvbhgHIAEoDjIlLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdENvbmRpdGlvbhIPCgdzdW1tYXJ5GAggASgJEhMKC2Rlc2NyaXB0aW9uGAkgASgJEjoKDnNwZWNpZmljYXRpb25zGAogAygLMiIudmlldHN0YXIuY2F0YWxvZy52MS5TcGVjaWZpY2F0aW9uEhYKCXByaWNlX3ZuZBgLIAEoA0gAiAEBEjIKBnN0YXR1cxgMIAEoDjIiLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdFN0YXR1cxIwCgxwdWJsaXNoZWRfYXQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3ZlcnNpb24YDiABKAMSLgoKY3JlYXRlZF9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMQoGaW1hZ2VzGBEgAygLMiEudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0SW1hZ2VCDAoKX3ByaWNlX3ZuZCLtAwoOUHJvZHVjdFN1bW1hcnkSCgoCaWQYASABKAkSDAoEc2x1ZxgCIAEoCRIMCgRuYW1lGAMgASgJEg0KBWJyYW5kGAQgASgJEg0KBW1vZGVsGAUgASgJEjYKCGNhdGVnb3J5GAYgASgOMiQudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0Q2F0ZWdvcnkSOAoJY29uZGl0aW9uGAcgASgOMiUudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0Q29uZGl0aW9uEg8KB3N1bW1hcnkYCCABKAkSFgoJcHJpY2Vfdm5kGAkgASgDSACIAQESMgoGc3RhdHVzGAogASgOMiIudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0U3RhdHVzEjAKDHB1Ymxpc2hlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHdmVyc2lvbhgMIAEoAxIuCgp1cGRhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgVjb3ZlchgOIAEoCzIhLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdEltYWdlEhMKC2ltYWdlX2NvdW50GA8gASgFQgwKCl9wcmljZV92bmQi0AEKC1NpdGVDb250YWN0EhQKDGNvbXBhbnlfbmFtZRgBIAEoCRINCgVwaG9uZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIPCgdhZGRyZXNzGAQgASgJEhYKDmJ1c2luZXNzX2hvdXJzGAUgASgJEg8KB21hcF91cmwYBiABKAkSDwoHdmVyc2lvbhgHIAEoAxIuCgp1cGRhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgp6YWxvX3Bob25lGAkgASgJIiwKC0xlYWRDb25zZW50Eg8KB3ZlcnNpb24YASABKAkSDAoEdGV4dBgCIAEoCSqEAQoNUHJvZHVjdFN0YXR1cxIeChpQUk9EVUNUX1NUQVRVU19VTlNQRUNJRklFRBAAEhgKFFBST0RVQ1RfU1RBVFVTX0RSQUZUEAESHAoYUFJPRFVDVF9TVEFUVVNfUFVCTElTSEVEEAISGwoXUFJPRFVDVF9TVEFUVVNfQVJDSElWRUQQAyr8AQoPUHJvZHVjdENhdGVnb3J5EiAKHFBST0RVQ1RfQ0FURUdPUllfVU5TUEVDSUZJRUQQABIlCiFQUk9EVUNUX0NBVEVHT1JZX0VTUFJFU1NPX01BQ0hJTkUQARIcChhQUk9EVUNUX0NBVEVHT1JZX0dSSU5ERVIQAhIbChdQUk9EVUNUX0NBVEVHT1JZX0JSRVdFUhADEiQKIFBST0RVQ1RfQ0FURUdPUllfV0FURVJfVFJFQVRNRU5UEAQSHgoaUFJPRFVDVF9DQVRFR09SWV9BQ0NFU1NPUlkQBRIfChtQUk9EVUNUX0NBVEVHT1JZX1NQQVJFX1BBUlQQBiqPAQoQUHJvZHVjdENvbmRpdGlvbhIhCh1QUk9EVUNUX0NPTkRJVElPTl9VTlNQRUNJRklFRBAAEhkKFVBST0RVQ1RfQ09ORElUSU9OX05FVxABEiEKHVBST0RVQ1RfQ09ORElUSU9OX1JFRlVSQklTSEVEEAISGgoWUFJPRFVDVF9DT05ESVRJT05fVVNFRBADKmIKCkxlYWRTb3VyY2USGwoXTEVBRF9TT1VSQ0VfVU5TUEVDSUZJRUQQABIcChhMRUFEX1NPVVJDRV9DT05UQUNUX1BBR0UQARIZChVMRUFEX1NPVVJDRV9IT01FX1BBR0UQAmIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("CiF2aWV0c3Rhci9jYXRhbG9nL3YxL2NhdGFsb2cucHJvdG8SE3ZpZXRzdGFyLmNhdGFsb2cudjEiLQoNU3BlY2lmaWNhdGlvbhINCgVsYWJlbBgBIAEoCRINCgV2YWx1ZRgCIAEoCSKJAQoMUHJvZHVjdEltYWdlEgoKAmlkGAEgASgJEhAKCHBvc2l0aW9uGAIgASgFEhAKCGFsdF90ZXh0GAMgASgJEg0KBXdpZHRoGAQgASgFEg4KBmhlaWdodBgFIAEoBRITCgtkaXNwbGF5X3VybBgGIAEoCRIVCg10aHVtYm5haWxfdXJsGAcgASgJItMECgdQcm9kdWN0EgoKAmlkGAEgASgJEgwKBHNsdWcYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVicmFuZBgEIAEoCRINCgVtb2RlbBgFIAEoCRI2CghjYXRlZ29yeRgGIAEoDjIkLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdENhdGVnb3J5EjgKCWNvbmRpdGlvbhgHIAEoDjIlLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdENvbmRpdGlvbhIPCgdzdW1tYXJ5GAggASgJEhMKC2Rlc2NyaXB0aW9uGAkgASgJEjoKDnNwZWNpZmljYXRpb25zGAogAygLMiIudmlldHN0YXIuY2F0YWxvZy52MS5TcGVjaWZpY2F0aW9uEhYKCXByaWNlX3ZuZBgLIAEoA0gAiAEBEjIKBnN0YXR1cxgMIAEoDjIiLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdFN0YXR1cxIwCgxwdWJsaXNoZWRfYXQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3ZlcnNpb24YDiABKAMSLgoKY3JlYXRlZF9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMQoGaW1hZ2VzGBEgAygLMiEudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0SW1hZ2VCDAoKX3ByaWNlX3ZuZCLtAwoOUHJvZHVjdFN1bW1hcnkSCgoCaWQYASABKAkSDAoEc2x1ZxgCIAEoCRIMCgRuYW1lGAMgASgJEg0KBWJyYW5kGAQgASgJEg0KBW1vZGVsGAUgASgJEjYKCGNhdGVnb3J5GAYgASgOMiQudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0Q2F0ZWdvcnkSOAoJY29uZGl0aW9uGAcgASgOMiUudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0Q29uZGl0aW9uEg8KB3N1bW1hcnkYCCABKAkSFgoJcHJpY2Vfdm5kGAkgASgDSACIAQESMgoGc3RhdHVzGAogASgOMiIudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0U3RhdHVzEjAKDHB1Ymxpc2hlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHdmVyc2lvbhgMIAEoAxIuCgp1cGRhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgVjb3ZlchgOIAEoCzIhLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdEltYWdlEhMKC2ltYWdlX2NvdW50GA8gASgFQgwKCl9wcmljZV92bmQiNgoPT3BlbmluZ0ludGVydmFsEhAKCG9wZW5zX2F0GAEgASgJEhEKCWNsb3Nlc19hdBgCIAEoCSKDAQoLQnVzaW5lc3NEYXkSLQoHd2Vla2RheRgBIAEoDjIcLnZpZXRzdGFyLmNhdGFsb2cudjEuV2Vla2RheRIMCgRvcGVuGAIgASgIEjcKCWludGVydmFscxgDIAMoCzIkLnZpZXRzdGFyLmNhdGFsb2cudjEuT3BlbmluZ0ludGVydmFsIlUKEEJ1c2luZXNzU2NoZWR1bGUSEQoJdGltZV96b25lGAEgASgJEi4KBGRheXMYAiADKAsyIC52aWV0c3Rhci5jYXRhbG9nLnYxLkJ1c2luZXNzRGF5IpICCgtTaXRlQ29udGFjdBIUCgxjb21wYW55X25hbWUYASABKAkSDQoFcGhvbmUYAiABKAkSDQoFZW1haWwYAyABKAkSDwoHYWRkcmVzcxgEIAEoCRIWCg5idXNpbmVzc19ob3VycxgFIAEoCRIPCgdtYXBfdXJsGAYgASgJEg8KB3ZlcnNpb24YByABKAMSLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKemFsb19waG9uZRgJIAEoCRJAChFidXNpbmVzc19zY2hlZHVsZRgKIAEoCzIlLnZpZXRzdGFyLmNhdGFsb2cudjEuQnVzaW5lc3NTY2hlZHVsZSIsCgtMZWFkQ29uc2VudBIPCgd2ZXJzaW9uGAEgASgJEgwKBHRleHQYAiABKAkqhAEKDVByb2R1Y3RTdGF0dXMSHgoaUFJPRFVDVF9TVEFUVVNfVU5TUEVDSUZJRUQQABIYChRQUk9EVUNUX1NUQVRVU19EUkFGVBABEhwKGFBST0RVQ1RfU1RBVFVTX1BVQkxJU0hFRBACEhsKF1BST0RVQ1RfU1RBVFVTX0FSQ0hJVkVEEAMq/AEKD1Byb2R1Y3RDYXRlZ29yeRIgChxQUk9EVUNUX0NBVEVHT1JZX1VOU1BFQ0lGSUVEEAASJQohUFJPRFVDVF9DQVRFR09SWV9FU1BSRVNTT19NQUNISU5FEAESHAoYUFJPRFVDVF9DQVRFR09SWV9HUklOREVSEAISGwoXUFJPRFVDVF9DQVRFR09SWV9CUkVXRVIQAxIkCiBQUk9EVUNUX0NBVEVHT1JZX1dBVEVSX1RSRUFUTUVOVBAEEh4KGlBST0RVQ1RfQ0FURUdPUllfQUNDRVNTT1JZEAUSHwobUFJPRFVDVF9DQVRFR09SWV9TUEFSRV9QQVJUEAYqjwEKEFByb2R1Y3RDb25kaXRpb24SIQodUFJPRFVDVF9DT05ESVRJT05fVU5TUEVDSUZJRUQQABIZChVQUk9EVUNUX0NPTkRJVElPTl9ORVcQARIhCh1QUk9EVUNUX0NPTkRJVElPTl9SRUZVUkJJU0hFRBACEhoKFlBST0RVQ1RfQ09ORElUSU9OX1VTRUQQAyq2AQoHV2Vla2RheRIXChNXRUVLREFZX1VOU1BFQ0lGSUVEEAASEgoOV0VFS0RBWV9NT05EQVkQARITCg9XRUVLREFZX1RVRVNEQVkQAhIVChFXRUVLREFZX1dFRE5FU0RBWRADEhQKEFdFRUtEQVlfVEhVUlNEQVkQBBISCg5XRUVLREFZX0ZSSURBWRAFEhQKEFdFRUtEQVlfU0FUVVJEQVkQBhISCg5XRUVLREFZX1NVTkRBWRAHKmIKCkxlYWRTb3VyY2USGwoXTEVBRF9TT1VSQ0VfVU5TUEVDSUZJRUQQABIcChhMRUFEX1NPVVJDRV9DT05UQUNUX1BBR0UQARIZChVMRUFEX1NPVVJDRV9IT01FX1BBR0UQAmIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message vietstar.catalog.v1.Specification
@@ -288,6 +288,87 @@ export const ProductSummarySchema: GenMessage<ProductSummary> = /*@__PURE__*/
   messageDesc(file_vietstar_catalog_v1_catalog, 3);
 
 /**
+ * Opening hours within one day. Both are wall-clock times of the schedule's
+ * time zone, 24-hour "HH:mm"; opens_at is earlier than closes_at.
+ *
+ * @generated from message vietstar.catalog.v1.OpeningInterval
+ */
+export type OpeningInterval = Message<"vietstar.catalog.v1.OpeningInterval"> & {
+  /**
+   * @generated from field: string opens_at = 1;
+   */
+  opensAt: string;
+
+  /**
+   * @generated from field: string closes_at = 2;
+   */
+  closesAt: string;
+};
+
+/**
+ * Describes the message vietstar.catalog.v1.OpeningInterval.
+ * Use `create(OpeningIntervalSchema)` to create a new message.
+ */
+export const OpeningIntervalSchema: GenMessage<OpeningInterval> = /*@__PURE__*/
+  messageDesc(file_vietstar_catalog_v1_catalog, 4);
+
+/**
+ * @generated from message vietstar.catalog.v1.BusinessDay
+ */
+export type BusinessDay = Message<"vietstar.catalog.v1.BusinessDay"> & {
+  /**
+   * @generated from field: vietstar.catalog.v1.Weekday weekday = 1;
+   */
+  weekday: Weekday;
+
+  /**
+   * @generated from field: bool open = 2;
+   */
+  open: boolean;
+
+  /**
+   * One to six when open, in order and not overlapping (one may start when
+   * the one before ends); none when closed.
+   *
+   * @generated from field: repeated vietstar.catalog.v1.OpeningInterval intervals = 3;
+   */
+  intervals: OpeningInterval[];
+};
+
+/**
+ * Describes the message vietstar.catalog.v1.BusinessDay.
+ * Use `create(BusinessDaySchema)` to create a new message.
+ */
+export const BusinessDaySchema: GenMessage<BusinessDay> = /*@__PURE__*/
+  messageDesc(file_vietstar_catalog_v1_catalog, 5);
+
+/**
+ * The regular week: every weekday once, Monday first.
+ *
+ * @generated from message vietstar.catalog.v1.BusinessSchedule
+ */
+export type BusinessSchedule = Message<"vietstar.catalog.v1.BusinessSchedule"> & {
+  /**
+   * IANA name; only "Asia/Ho_Chi_Minh" is accepted.
+   *
+   * @generated from field: string time_zone = 1;
+   */
+  timeZone: string;
+
+  /**
+   * @generated from field: repeated vietstar.catalog.v1.BusinessDay days = 2;
+   */
+  days: BusinessDay[];
+};
+
+/**
+ * Describes the message vietstar.catalog.v1.BusinessSchedule.
+ * Use `create(BusinessScheduleSchema)` to create a new message.
+ */
+export const BusinessScheduleSchema: GenMessage<BusinessSchedule> = /*@__PURE__*/
+  messageDesc(file_vietstar_catalog_v1_catalog, 6);
+
+/**
  * The contact details shown on the public website; any field may be empty.
  *
  * @generated from message vietstar.catalog.v1.SiteContact
@@ -314,6 +395,9 @@ export type SiteContact = Message<"vietstar.catalog.v1.SiteContact"> & {
   address: string;
 
   /**
+   * The opening hours to display, one line per group of days. Derived from
+   * business_schedule when there is one, otherwise the text staff entered.
+   *
    * @generated from field: string business_hours = 5;
    */
   businessHours: string;
@@ -343,6 +427,13 @@ export type SiteContact = Message<"vietstar.catalog.v1.SiteContact"> & {
    * @generated from field: string zalo_phone = 9;
    */
   zaloPhone: string;
+
+  /**
+   * Absent when no weekly schedule is set; business_hours may still hold text.
+   *
+   * @generated from field: vietstar.catalog.v1.BusinessSchedule business_schedule = 10;
+   */
+  businessSchedule?: BusinessSchedule | undefined;
 };
 
 /**
@@ -350,7 +441,7 @@ export type SiteContact = Message<"vietstar.catalog.v1.SiteContact"> & {
  * Use `create(SiteContactSchema)` to create a new message.
  */
 export const SiteContactSchema: GenMessage<SiteContact> = /*@__PURE__*/
-  messageDesc(file_vietstar_catalog_v1_catalog, 4);
+  messageDesc(file_vietstar_catalog_v1_catalog, 7);
 
 /**
  * The consent wording the website form shows now. A submission echoes the
@@ -375,7 +466,7 @@ export type LeadConsent = Message<"vietstar.catalog.v1.LeadConsent"> & {
  * Use `create(LeadConsentSchema)` to create a new message.
  */
 export const LeadConsentSchema: GenMessage<LeadConsent> = /*@__PURE__*/
-  messageDesc(file_vietstar_catalog_v1_catalog, 5);
+  messageDesc(file_vietstar_catalog_v1_catalog, 8);
 
 /**
  * @generated from enum vietstar.catalog.v1.ProductStatus
@@ -492,6 +583,57 @@ export const ProductConditionSchema: GenEnum<ProductCondition> = /*@__PURE__*/
   enumDesc(file_vietstar_catalog_v1_catalog, 2);
 
 /**
+ * @generated from enum vietstar.catalog.v1.Weekday
+ */
+export enum Weekday {
+  /**
+   * @generated from enum value: WEEKDAY_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: WEEKDAY_MONDAY = 1;
+   */
+  MONDAY = 1,
+
+  /**
+   * @generated from enum value: WEEKDAY_TUESDAY = 2;
+   */
+  TUESDAY = 2,
+
+  /**
+   * @generated from enum value: WEEKDAY_WEDNESDAY = 3;
+   */
+  WEDNESDAY = 3,
+
+  /**
+   * @generated from enum value: WEEKDAY_THURSDAY = 4;
+   */
+  THURSDAY = 4,
+
+  /**
+   * @generated from enum value: WEEKDAY_FRIDAY = 5;
+   */
+  FRIDAY = 5,
+
+  /**
+   * @generated from enum value: WEEKDAY_SATURDAY = 6;
+   */
+  SATURDAY = 6,
+
+  /**
+   * @generated from enum value: WEEKDAY_SUNDAY = 7;
+   */
+  SUNDAY = 7,
+}
+
+/**
+ * Describes the enum vietstar.catalog.v1.Weekday.
+ */
+export const WeekdaySchema: GenEnum<Weekday> = /*@__PURE__*/
+  enumDesc(file_vietstar_catalog_v1_catalog, 3);
+
+/**
  * The website form a visitor used to leave their number.
  *
  * @generated from enum vietstar.catalog.v1.LeadSource
@@ -517,5 +659,5 @@ export enum LeadSource {
  * Describes the enum vietstar.catalog.v1.LeadSource.
  */
 export const LeadSourceSchema: GenEnum<LeadSource> = /*@__PURE__*/
-  enumDesc(file_vietstar_catalog_v1_catalog, 3);
+  enumDesc(file_vietstar_catalog_v1_catalog, 4);
 
