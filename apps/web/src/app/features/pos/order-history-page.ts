@@ -7,6 +7,7 @@ import { P } from '../../core/identity/permissions'
 import { orderNumber } from '../../core/operations/status'
 import { businessDate, formatBusinessDate, formatVnd } from '../../core/operations/values'
 import { injectCursorPages } from '../../core/query/cursor-pages'
+import { DayPicker } from '../../shared/ui/day-picker'
 import { QueryState } from '../../shared/ui/query-state'
 import { EmptyState } from '../../shared/ui/states'
 import { modifierNames } from './modifier-choice'
@@ -56,7 +57,7 @@ export function linesSummary(order: Order): string {
 @Component({
   selector: 'vs-order-history-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LucideChevronLeft, LucideChevronRight, QueryState, EmptyState, PaymentTag, PreparationTag],
+  imports: [RouterLink, LucideChevronLeft, LucideChevronRight, DayPicker, QueryState, EmptyState, PaymentTag, PreparationTag],
   host: { class: 'flex min-h-0 flex-1 flex-col gap-pos-gap p-4' },
   template: `
     <h1 class="sr-only">Lịch sử đơn</h1>
@@ -87,14 +88,12 @@ export function linesSummary(order: Order): string {
             </div>
             <div class="flex flex-wrap items-center gap-pos-gap">
               <label for="history-date" class="text-label-lg">Ngày</label>
-              <input
-                id="history-date"
-                type="date"
-                class="h-control rounded-sm border border-border-strong bg-surface px-3 disabled:opacity-45"
-                [value]="day()"
+              <vs-day-picker
+                controlId="history-date"
+                [day]="day()"
                 [max]="today()"
                 [disabled]="allDays()"
-                (change)="pickDay($event)"
+                (dayChange)="go({ date: $event })"
               />
               <button
                 type="button"
@@ -134,7 +133,7 @@ export function linesSummary(order: Order): string {
                           <vs-preparation-tag [status]="order.fulfillmentStatus" />
                         </div>
                       </div>
-                      <span class="shrink-0 text-right text-headline-sm tabular-nums">{{ vnd(order.totalVnd) }} đ</span>
+                      <span class="shrink-0 text-right text-headline-sm tabular-nums">{{ vnd(order.totalVnd) }}</span>
                       @if (canSell()) {
                         <a
                           class="vs-button vs-button-secondary shrink-0"
@@ -270,11 +269,6 @@ export class OrderHistoryPage {
     return pressed
       ? 'border-primary bg-primary-container text-on-primary-container'
       : 'border-border-strong bg-surface text-foreground hover:bg-surface-subtle'
-  }
-
-  protected pickDay(event: Event): void {
-    // A cleared date field goes back to today.
-    this.go({ date: (event.target as HTMLInputElement).value || undefined })
   }
 
   /** Changes the filters in the address; a filter not named keeps its value. */
