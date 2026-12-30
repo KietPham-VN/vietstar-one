@@ -80,6 +80,7 @@ function Invoke-PostgresUpgrade {
         Switch-PostgresImage
         $postgres = $containers.postgres
         Wait-Healthy @($postgres)
+        Assert-DynamicAddress $postgres "return with task demo:postgres-rollback -- -Instance $Instance -ConfirmUpgrade"
         Invoke-Docker cp (Join-Path $directory 'database.dump') "${postgres}:/tmp/vietstar-restore.dump" 2>$null | Out-Null
         try {
             Invoke-Pg $state $postgres @('pg_restore', '--no-owner', '--single-transaction', '--exit-on-error', '/tmp/vietstar-restore.dump')
@@ -132,6 +133,7 @@ function Invoke-PostgresRollback {
     Set-PostgresImageSetting $previous
     Switch-PostgresImage
     Wait-Healthy @($containers.postgres)
+    Assert-DynamicAddress $containers.postgres 'repeat task demo:postgres-rollback'
     if (-not (Test-Admin $state $image @('migrate-status'))) { throw "$image does not accept the previous database; the application stays stopped." }
     foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }
     Wait-Healthy @($containers.Values) 300
