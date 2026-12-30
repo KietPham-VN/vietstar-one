@@ -179,6 +179,8 @@ try {
         $script:failAt = 0
         Assert-Fails { Start-Instance } "PostgreSQL has no container ($prefix-postgres)*Garage runs; the rest was not started*then task demo:postgres-rollback*"
         Assert-Fails { Restore $backupB } "PostgreSQL has no container ($prefix-postgres)*Nothing was changed*task demo:postgres-rollback -- -Instance verify -ConfirmUpgrade creates it*"
+        # The record names the versions, so a line cut from the history is no reason to refuse.
+        $script:doubt = 0
         Assert-Equal "$(Get-Outcome { Invoke-PostgresRollback })$(Test-Open) $(Test-Whole) $($world.major)" 'True True 17'
         $world.gone = $true
         Set-ClosedState 'restore' @{ backup = $backupB } -Changed

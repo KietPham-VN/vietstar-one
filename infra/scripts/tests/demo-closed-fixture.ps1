@@ -21,7 +21,7 @@ function Reset-World([int] $Major = 18) {
     Remove-Item -LiteralPath (Join-Path $scratch 'backups') -Recurse -Force -ErrorAction Ignore
     $script:backups = @{}
     New-StandInBackup $backupB @{ database = 'B'; keycloak = 'B'; objects = 'B' }
-    $script:history = @()
+    $script:history, $script:doubt = @(), $null
     $script:steps = [Collections.Generic.List[string]]::new()
     $script:failAt, $script:failAfter, $script:copied, $script:durable = 0, $false, $null, ''
 }
@@ -107,6 +107,7 @@ function Test-Admin { Assert-Running 'postgres'; Step 'admin'; $true }
 function Invoke-Smoke { Step 'smoke' { if (-not (Test-Open)) { throw 'smoke failed' } } }
 function Add-DemoHistory([string] $Reference, [string] $Kind, [string] $Backup, [hashtable] $Extra) { Step 'history' { $script:history += , (@{ action = $Kind; backup = $Backup } + $Extra) } }
 function Get-DemoHistory { $history }
+function Read-DemoHistory { [pscustomobject] @{ Entries = @($history); Cuts = @(); Doubt = $doubt } }
 function Get-PostgresMajor([string] $Reference) { [int] ($Reference -split ':')[1] }
 function Get-ContainerPostgres { [pscustomobject] @{ Image = "cluster-image:$($world.major)"; Major = $world.major } }
 function Assert-OnlyApplicationDatabase { Assert-Running 'postgres' }

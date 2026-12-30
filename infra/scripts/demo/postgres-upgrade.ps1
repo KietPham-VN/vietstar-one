@@ -133,8 +133,8 @@ function Invoke-PostgresRollback {
     if (($closed = Get-ClosedState) -and $closed.changed) { $upgrade, $previous = $closed, $closed['postgres_from'] }
     if (-not $previous) { throw 'The last PostgreSQL change of this instance is not an upgrade: there is nothing to return to.' }
     # A line of the history that was cut after that upgrade may have recorded a later change: then the version that
-    # runs has to be the one the upgrade ended on.
-    if ($null -ne $history.Doubt -and -not @($history.Entries | Select-Object -Skip $history.Doubt | Where-Object { $_ -in $changes }).Count) {
+    # runs has to be the one the upgrade ended on. Not where the record of a failed change names the versions.
+    if (-not ($closed -and $closed.changed) -and $null -ne $history.Doubt -and -not @($history.Entries | Select-Object -Skip $history.Doubt | Where-Object { $_ -in $changes }).Count) {
         $major = (Get-ContainerPostgres (Get-InstanceContainers).postgres)?['Major']
         if ($null -eq $major -or $major -ne (Get-PostgresMajor $upgrade['postgres_to'])) {
             throw "A line of the history was cut after its last PostgreSQL change ($previous to $($upgrade['postgres_to'])), and PostgreSQL runs $($major ?? 'no version that could be read') now: a later change is not known, so neither is the version to return to. Nothing was changed. task demo:history -- -Repair shows the line, or the repair that took it out (vietstar-docs:postgres-upgrade)."
