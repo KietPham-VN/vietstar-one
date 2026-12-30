@@ -143,6 +143,31 @@ describe('contact page', () => {
   })
 })
 
+describe('the way back from a product', () => {
+  const back = (app: RenderedApp) => byText(app.root, 'main a', 'Quay lại danh mục').getAttribute('href')
+  const backend = (path: string) =>
+    renderApp(path, (router) =>
+      router.service(PublicCatalogService, {
+        getSiteContact: () => ({}),
+        getPublishedProduct: ({ slug }) => ({ product: { id: '1', slug, name: 'Máy pha' } }),
+      }),
+    )
+
+  it('leads to the catalog as the visitor left it, with its search, group and condition', async () => {
+    const app = await backend('/products?q=may&category=grinder&condition=used')
+    await TestBed.inject(Router).navigateByUrl('/products/aurora')
+    await app.stable()
+    expect(back(app)).toBe('/products?q=may&category=grinder&condition=used')
+  })
+
+  it.each(['/', '/products/aurora'])('leads to the plain catalog for somebody who came from %s', async (from) => {
+    const app = await backend(from)
+    await TestBed.inject(Router).navigateByUrl('/products/other')
+    await app.stable()
+    expect(back(app)).toBe('/products')
+  })
+})
+
 describe('what a visitor asks about', () => {
   const NAME = 'Máy pha cà phê Aurora hai group'
   const site = (path: string, contact: object = {}) =>
