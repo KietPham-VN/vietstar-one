@@ -34,7 +34,7 @@ const loginOf = ({ username, email }: { username: string; email: string }) => `$
     />
     <vs-panel title="Thông tin tài khoản" class="max-w-3xl">
       <form novalidate (submit)="$event.preventDefault(); save()">
-        <div class="space-y-4 p-4">
+        <fieldset class="min-w-0 space-y-4 p-4" [disabled]="model().submitting()">
           @if (create.error()) {
             <vs-error-alert [error]="create.error()" />
           }
@@ -79,7 +79,7 @@ const loginOf = ({ username, email }: { username: string; email: string }) => `$
             nzShowIcon
             nzMessage="Sau khi tạo, hệ thống gửi email kích hoạt để người dùng tự đặt mật khẩu. Vai trò và quyền được gán tại trang chi tiết người dùng."
           />
-        </div>
+        </fieldset>
         <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
           <a nz-button [routerLink]="list()">Hủy</a>
           <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">Tạo người dùng</button>

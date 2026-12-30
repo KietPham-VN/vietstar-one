@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core'
+import {
+  afterRenderEffect,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  type ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core'
 import { LucideExternalLink } from '@lucide/angular'
 import { LeadSource } from '@vietstar/api-client/catalog'
 import type { Lead, ZaloStatus } from '@vietstar/api-client/catalog/leads'
@@ -46,10 +57,7 @@ export class LeadPhone {
   protected readonly zalo = zaloHref
 }
 
-/** What fits in the two lines a closed note shows. */
-const SHORT_NOTE = 70
-
-/** The visitor's note: two lines, and the whole of a longer one on request. */
+/** The visitor's note: two lines, and the whole of it on request where they hide a part. */
 @Component({
   selector: 'vs-lead-note',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,8 +66,8 @@ const SHORT_NOTE = 70
   host: { class: 'block' },
   template: `
     @if (lead().note; as note) {
-      <p class="text-body-md break-words whitespace-pre-line" [class.line-clamp-2]="long() && !open()">{{ note }}</p>
-      @if (long()) {
+      <p #text class="text-body-md break-words whitespace-pre-line" [class.line-clamp-2]="!open()">{{ note }}</p>
+      @if (cut() || open()) {
         <button
           nz-button
           nzType="link"
@@ -80,7 +88,26 @@ const SHORT_NOTE = 70
 export class LeadNote {
   readonly lead = input.required<Lead>()
   protected readonly open = signal(false)
-  protected readonly long = computed(() => this.lead().note.length > SHORT_NOTE || this.lead().note.split('\n').length > 2)
+  private readonly text = viewChild<ElementRef<HTMLElement>>('text')
+  /** Whether two lines hide a part of the note, at the width it has now. */
+  protected readonly cut = signal(false)
+
+  constructor() {
+    afterRenderEffect((onCleanup) => {
+      const text = this.text()?.nativeElement
+      this.lead()
+      if (!text || this.open()) return
+      const look = () => {
+        this.cut.set(text.scrollHeight > text.clientHeight + 1)
+      }
+      look()
+      const sizes = new ResizeObserver(look)
+      sizes.observe(text)
+      onCleanup(() => {
+        sizes.disconnect()
+      })
+    })
+  }
 }
 
 /** Whether the number has a Zalo account: one select for those who manage leads, the result alone for readers. */

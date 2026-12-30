@@ -26,7 +26,7 @@ import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draf
     @for (line of lines(); track line.key; let i = $index) {
       <div class="flex flex-wrap items-start gap-3 border-b border-border pb-3" role="group" [attr.aria-label]="'Dòng ' + (i + 1)">
         <vs-form-field
-          class="min-w-56 flex-1"
+          class="min-w-56 flex-1 max-sm:basis-3/4"
           [label]="'Nguyên liệu ' + (i + 1)"
           [for]="fieldId() + '-ingredient-' + i"
           [error]="errors()['ingredient-' + i]"
@@ -47,7 +47,7 @@ import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draf
           </select>
         </vs-form-field>
         <vs-form-field
-          class="w-40"
+          class="w-40 max-sm:order-1"
           [label]="'Định lượng ' + (i + 1)"
           [for]="fieldId() + '-quantity-' + i"
           [error]="errors()['quantity-' + i]"
@@ -65,7 +65,7 @@ import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draf
             [attr.aria-describedby]="describedBy(fieldId() + '-quantity-' + i, errors()['quantity-' + i])"
           />
         </vs-form-field>
-        <vs-form-field class="w-28" [label]="'Đơn vị ' + (i + 1)" [for]="fieldId() + '-unit-' + i">
+        <vs-form-field class="w-28 max-sm:order-1" [label]="'Đơn vị ' + (i + 1)" [for]="fieldId() + '-unit-' + i">
           <select
             class="vs-native-select w-full"
             [id]="fieldId() + '-unit-' + i"
@@ -78,7 +78,10 @@ import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draf
             }
           </select>
         </vs-form-field>
-        <fieldset class="min-w-64" [attr.aria-describedby]="errors()['modes-' + i] ? fieldId() + '-modes-' + i + '-error' : null">
+        <fieldset
+          class="min-w-64 max-sm:order-1"
+          [attr.aria-describedby]="errors()['modes-' + i] ? fieldId() + '-modes-' + i + '-error' : null"
+        >
           <legend class="mb-1.5 text-body-md">
             <span class="text-label-lg text-foreground">Áp dụng cho<span class="sr-only"> dòng {{ i + 1 }}</span></span>
           </legend>
@@ -98,6 +101,7 @@ import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draf
           }
         </fieldset>
         @if (lines().length > 1) {
+          <!-- On a phone beside the ingredient it removes, with the other fields below. -->
           <vs-beside-fields>
             <button nz-button nzType="text" type="button" vsHint [attr.aria-label]="'Bỏ dòng ' + (i + 1)" (click)="remove(i)">
               <svg lucideX class="size-4" aria-hidden="true"></svg>

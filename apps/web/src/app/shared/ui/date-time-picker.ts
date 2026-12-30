@@ -29,6 +29,7 @@ export function readDateTime(value: string): Date | undefined {
       [day]="day()"
       [max]="max()?.slice(0, 10) ?? ''"
       [clearable]="clearable()"
+      [disabled]="disabled()"
       [invalid]="invalid()"
       [describedBy]="describedBy()"
       (dayChange)="value.set($event && $event + 'T' + time())"
@@ -38,6 +39,7 @@ export function readDateTime(value: string): Date | undefined {
       class="w-28"
       [controlId]="controlId() + '-time'"
       [time]="time()"
+      [disabled]="disabled()"
       [invalid]="invalid()"
       [describedBy]="describedBy()"
       (timeChange)="value.set(day() + 'T' + $event)"
@@ -54,6 +56,8 @@ export class DateTimePicker {
   readonly max = input<string>()
   /** Whether the day, and the time with it, can be emptied. */
   readonly clearable = input(false, { transform: booleanAttribute })
+  /** NG-ZORRO's pickers ignore a disabled fieldset around them. */
+  readonly disabled = input(false)
   readonly invalid = input(false)
   /** The `id` of the text that describes the fields, such as their error. */
   readonly describedBy = input<string | null>(null)

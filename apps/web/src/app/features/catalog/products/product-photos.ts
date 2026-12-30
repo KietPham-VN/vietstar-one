@@ -266,24 +266,25 @@ export class AltTextForm {
       } @else {
         <ol class="divide-y divide-border">
           @for (image of product().images; track image.id; let i = $index, last = $last) {
-            <li class="flex flex-wrap items-start gap-4 px-4 py-3 sm:flex-nowrap">
+            <li class="flex flex-wrap items-start gap-2 px-4 py-3 sm:flex-nowrap sm:gap-4">
               <img
                 [src]="image.thumbnailUrl"
                 [alt]="image.altText"
                 class="aspect-4/3 w-32 shrink-0 rounded-sm border border-border bg-surface-subtle object-cover"
               />
-              <div class="min-w-0 flex-1 space-y-2">
+              <!-- On a phone below the photo and its buttons, over the whole width. -->
+              <div class="min-w-0 flex-1 space-y-2 max-sm:order-last max-sm:basis-full">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-label-lg text-foreground">Ảnh {{ i + 1 }}</span>
                   @if (i === 0) {
                     <nz-tag nzColor="green">Ảnh đại diện</nz-tag>
                   }
-                  <span class="text-body-sm text-muted tabular-nums">{{ image.width }} × {{ image.height }} px</span>
+                  <span class="text-body-sm whitespace-nowrap text-muted tabular-nums">{{ image.width }} × {{ image.height }} px</span>
                 </div>
                 <vs-alt-text-form [product]="product()" [image]="image" [index]="i" [editable]="editable()" />
               </div>
               @if (editable()) {
-                <div class="flex shrink-0 gap-1">
+                <div class="flex shrink-0 gap-1 max-sm:ml-auto">
                   <button
                     nz-button
                     nzType="text"

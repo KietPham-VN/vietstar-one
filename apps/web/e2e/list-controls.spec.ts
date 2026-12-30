@@ -45,6 +45,8 @@ test('a reversed period is explained and the operations filters fit every width'
   await expect(page.getByRole('table', { name: 'Nhật ký vận hành' })).toBeVisible()
   for (const width of [1363, 1024, 390]) {
     await page.setViewportSize({ width, height: 936 })
+    // On a phone the filters wait behind a button; the period to correct opened them, and they stay open.
+    if (width === 390) await expect(page.getByRole('button', { name: 'Bộ lọc', exact: true })).toHaveAttribute('aria-expanded', 'true')
     expect(await page.evaluate(noPageScroll)).toBe(true)
     // The two days are one group: side by side where there is room for both.
     const from = await page.getByLabel('Từ ngày').boundingBox()
@@ -110,6 +112,7 @@ for (const width of [1363, 1024, 390]) {
   test(`the searchable select is a combobox with a listbox at ${String(width)} px`, async ({ adminPage: page }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/operations/audit')
+    if (width === 390) await page.getByRole('button', { name: 'Bộ lọc', exact: true }).click()
     const action = page.getByRole('combobox', { name: 'Hành động' })
     await expect(action).toHaveAttribute('aria-expanded', 'false')
     await action.focus()

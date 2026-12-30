@@ -8,6 +8,7 @@ import { optionalEnum, optionalString } from '../../core/routing/search-params'
 import { injectUrlState, type UrlState } from '../../core/routing/url-state'
 import { DayRange, dayRangeProblem } from './day-range'
 import { ListStatus } from './list-status'
+import { MoreFilters } from './more-filters'
 import { SearchSelect, type SearchSelectGroup } from './search-select'
 import { type SortColumn, sortOf } from './sort'
 
@@ -64,6 +65,8 @@ export interface AuditFilterState {
     to: string
   }>
   readonly active: Signal<boolean>
+  /** How many filters are in use besides the keyword; a period is one. */
+  readonly used: Signal<number>
   /** Why the period cannot be asked for: nothing is asked of the server until it is corrected. */
   readonly problem: Signal<string>
   readonly sort: Signal<string>
@@ -123,6 +126,7 @@ export function injectAuditFilters(options: AuditOptions): AuditFilterState {
       go({ q: draftQ().trim(), actor: draftActor().trim(), ...change })
     },
     active: computed(() => PARAMS.some((name) => param(name) !== '')),
+    used: computed(() => PARAMS.filter((name) => name !== 'q' && param(name) !== '' && !(name === 'to' && param('from'))).length),
     problem: computed(() => dayRangeProblem(value().from, value().to)),
     request: computed(() => {
       const { q, action, actor, type, resourceId, from, to } = value()
@@ -151,7 +155,7 @@ export function injectAuditFilters(options: AuditOptions): AuditFilterState {
 @Component({
   selector: 'vs-audit-filters',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LucideSearch, NzButtonModule, NzInputModule, DayRange, ListStatus, SearchSelect],
+  imports: [FormsModule, LucideSearch, NzButtonModule, NzInputModule, DayRange, ListStatus, MoreFilters, SearchSelect],
   template: `
     <form
       role="search"
@@ -179,63 +183,65 @@ export function injectAuditFilters(options: AuditOptions): AuditFilterState {
           </div>
           <p id="audit-search-hint" class="text-body-sm text-muted">Tìm trong hành động, người thực hiện, tên hoặc mã đối tượng.</p>
         </div>
-        <div class="space-y-1">
-          <label for="audit-action" class="block text-label-md text-muted">Hành động</label>
-          <vs-search-select
-            controlId="audit-action"
-            label="Hành động"
-            noMatch="Không có hành động phù hợp"
-            [groups]="actionGroups()"
-            [value]="state().value().action"
-            (valueChange)="state().apply({ action: $event })"
+        <vs-more-filters [count]="state().used()" [attention]="!!state().problem()">
+          <div class="space-y-1">
+            <label for="audit-action" class="block text-label-md text-muted">Hành động</label>
+            <vs-search-select
+              controlId="audit-action"
+              label="Hành động"
+              noMatch="Không có hành động phù hợp"
+              [groups]="actionGroups()"
+              [value]="state().value().action"
+              (valueChange)="state().apply({ action: $event })"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="audit-type" class="block text-label-md text-muted">Loại đối tượng</label>
+            <select
+              #type
+              id="audit-type"
+              class="vs-native-select w-full"
+              [value]="state().value().type"
+              (change)="state().apply({ type: type.value })"
+            >
+              <option value="">Tất cả</option>
+              @for (entry of state().options.types; track entry.type) {
+                <option [value]="entry.type" [selected]="entry.type === state().value().type">{{ entry.label }}</option>
+              }
+            </select>
+          </div>
+          <ng-content select="[vsFilter]" />
+          <div class="space-y-1">
+            <label for="audit-actor" class="block text-label-md text-muted">Tên người thực hiện</label>
+            <input
+              nz-input
+              id="audit-actor"
+              name="actor"
+              type="search"
+              maxlength="100"
+              [ngModel]="state().draftActor()"
+              (ngModelChange)="state().draftActor.set($event)"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="audit-who" class="block text-label-md text-muted">Thực hiện bởi</label>
+            <select #who id="audit-who" class="vs-native-select w-full" (change)="state().apply({ who: who.value })">
+              <option value="" [selected]="!state().value().who">Tất cả</option>
+              <option value="user" [selected]="state().value().who === 'user'">Người dùng</option>
+              <option value="system" [selected]="state().value().who === 'system'">Hệ thống</option>
+              <option value="unknown" [selected]="state().value().who === 'unknown'">Không rõ người dùng</option>
+            </select>
+          </div>
+          <vs-day-range
+            class="sm:col-span-2"
+            controlId="audit"
+            [from]="state().value().from"
+            [to]="state().value().to"
+            (fromChange)="state().apply({ from: $event })"
+            (toChange)="state().apply({ to: $event })"
           />
-        </div>
-        <div class="space-y-1">
-          <label for="audit-type" class="block text-label-md text-muted">Loại đối tượng</label>
-          <select
-            #type
-            id="audit-type"
-            class="vs-native-select w-full"
-            [value]="state().value().type"
-            (change)="state().apply({ type: type.value })"
-          >
-            <option value="">Tất cả</option>
-            @for (entry of state().options.types; track entry.type) {
-              <option [value]="entry.type" [selected]="entry.type === state().value().type">{{ entry.label }}</option>
-            }
-          </select>
-        </div>
-        <ng-content select="[vsFilter]" />
-        <div class="space-y-1">
-          <label for="audit-actor" class="block text-label-md text-muted">Tên người thực hiện</label>
-          <input
-            nz-input
-            id="audit-actor"
-            name="actor"
-            type="search"
-            maxlength="100"
-            [ngModel]="state().draftActor()"
-            (ngModelChange)="state().draftActor.set($event)"
-          />
-        </div>
-        <div class="space-y-1">
-          <label for="audit-who" class="block text-label-md text-muted">Thực hiện bởi</label>
-          <select #who id="audit-who" class="vs-native-select w-full" (change)="state().apply({ who: who.value })">
-            <option value="" [selected]="!state().value().who">Tất cả</option>
-            <option value="user" [selected]="state().value().who === 'user'">Người dùng</option>
-            <option value="system" [selected]="state().value().who === 'system'">Hệ thống</option>
-            <option value="unknown" [selected]="state().value().who === 'unknown'">Không rõ người dùng</option>
-          </select>
-        </div>
-        <vs-day-range
-          class="sm:col-span-2"
-          controlId="audit"
-          [from]="state().value().from"
-          [to]="state().value().to"
-          (fromChange)="state().apply({ from: $event })"
-          (toChange)="state().apply({ to: $event })"
-        />
-        <p class="self-end text-body-sm text-muted sm:col-span-2">Ngày lọc và thời điểm hiển thị theo giờ Việt Nam (UTC+07:00).</p>
+          <p class="self-end text-body-sm text-muted sm:col-span-2">Ngày lọc và thời điểm hiển thị theo giờ Việt Nam (UTC+07:00).</p>
+        </vs-more-filters>
       </div>
       <vs-list-status
         [count]="count()"

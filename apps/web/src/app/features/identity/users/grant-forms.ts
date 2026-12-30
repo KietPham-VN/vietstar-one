@@ -35,6 +35,11 @@ abstract class GrantForm {
     validate(path.scope, ({ value }) => message(requiredError(value())))
     validate(path.expiresAt, ({ value }) => message(expiryError(value())))
   })
+  /** What is on screen: a branch chosen before the scope was changed stays in the form, unseen. */
+  private readonly held = computed(() => {
+    const values = this.values()
+    return values.scope === 'branch' ? values : { ...values, branchId: '' }
+  })
   private readonly focusMistake = injectFocusMistake()
   protected readonly choice = computed(() => this.values().choice)
   protected readonly choiceError = () => shownError(this.model.choice())
@@ -44,11 +49,7 @@ abstract class GrantForm {
   protected readonly choiceBranchable = computed(() => this.branchAllowed(this.choice()))
 
   constructor() {
-    // A branch chosen before the scope was changed stays in the form, unseen.
-    askBeforeLeavingEntry(() => {
-      const values = this.values()
-      return values.scope === 'branch' ? values : { ...values, branchId: '' }
-    })
+    askBeforeLeavingEntry(this.held)
     // Another role or permission: system-wide is set only where nothing else is possible, and one chosen for the role
     // before is not taken over.
     effect(() => {
@@ -76,11 +77,11 @@ abstract class GrantForm {
     // A disabled field counts as valid: nothing can be chosen before the choices arrive.
     if (this.optionsLoading()) return
     void submit(this.model, async () => {
-      const sent = this.values()
+      const sent = this.held()
       const { choice, expiresAt, scope, branchId } = sent
       if (await send(choice, { scope: scopeOf(scope, branchId), expiresAt: timestampFromLocalInput(expiresAt) })) {
         // What was chosen meanwhile is the next one, and stays.
-        if (fingerprintOf(this.values()) === fingerprintOf(sent)) this.model().reset({ ...EMPTY })
+        if (fingerprintOf(this.held()) === fingerprintOf(sent)) this.model().reset({ ...EMPTY })
       }
       return undefined
     }).then(this.focusMistake)

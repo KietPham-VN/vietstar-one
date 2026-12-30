@@ -9,6 +9,7 @@ import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 import { SoldOutTag } from '../menu/branch-modifiers-panel'
 import { BranchPriceDialog, injectBranchPriceCommand, type PriceTarget } from '../menu/branch-price-dialog'
 import { injectMenuCommand } from '../menu/menu-command'
@@ -42,6 +43,7 @@ export function priceTarget(branchId: string, item: string, size: BranchMenuList
     CursorFooter,
     QueryState,
     EmptyState,
+    TableScroll,
     BranchPriceDialog,
     MenuStatus,
     SoldOutTag,
@@ -61,7 +63,7 @@ export function priceTarget(branchId: string, item: string, size: BranchMenuList
       }
       <vs-query-state [query]="pages" [compact]="true" [skeleton]="{ columns: 4 }">
         <ng-template>
-          <div class="overflow-x-auto">
+          <vs-table-scroll>
             <nz-table
               #table
               class="block min-w-160"
@@ -153,7 +155,7 @@ export function priceTarget(branchId: string, item: string, size: BranchMenuList
                 }
               </tbody>
             </nz-table>
-          </div>
+          </vs-table-scroll>
           <ng-template #none>
             <vs-empty-state title="Chi nhánh chưa bán món nào" description="Đưa món lên thực đơn chi nhánh tại trang Chi nhánh." />
           </ng-template>

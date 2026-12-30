@@ -70,8 +70,13 @@ export class ListStatus {
     this.sortChange.emit(this.descending() ? this.key() : `-${this.key()}`)
   }
 
-  /** The pressed reset disappears: the focus goes to the first filter instead of the document. */
+  /** The pressed reset disappears: the focus goes to the first filter in sight, or the button that shows them. */
   protected leave(): void {
-    this.host.nativeElement.closest('[role="search"]')?.querySelector<HTMLElement>('input, select')?.focus()
+    const search = this.host.nativeElement.closest('[role="search"]')
+    for (const control of ['input, select', 'button'].flatMap((kind) => [...(search?.querySelectorAll<HTMLElement>(kind) ?? [])])) {
+      // Has no effect on a control that is not drawn.
+      control.focus()
+      if (document.activeElement === control) return
+    }
   }
 }

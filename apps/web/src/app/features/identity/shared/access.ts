@@ -13,6 +13,7 @@ import { QueryClient } from '../../../core/query/query-client'
 import { DateTimePicker, readDateTime } from '../../../shared/ui/date-time-picker'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { EmptyState } from '../../../shared/ui/states'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 import { injectAccessLookups } from './access-lookups'
 import { Expiry } from './expiry'
 
@@ -182,32 +183,42 @@ export class SourceBadge {
 @Component({
   selector: 'vs-effective-permissions-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NzTableModule, Expiry, EmptyState, ScopeLabel, SourceBadge],
+  imports: [NzTableModule, Expiry, EmptyState, ScopeLabel, SourceBadge, TableScroll],
   template: `
     <div>
-      <nz-table #table [nzData]="permissions()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-        <caption class="sr-only">
-          {{ label() }}
-        </caption>
-        <thead>
-          <tr>
-            <th>Quyền</th>
-            <th>Nguồn</th>
-            <th>Phạm vi</th>
-            <th>Hết hạn</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (permission of table.data; track $index) {
+      <vs-table-scroll>
+        <nz-table
+          #table
+          class="block min-w-160"
+          [nzData]="permissions()"
+          [nzFrontPagination]="false"
+          [nzShowPagination]="false"
+          [nzNoResult]="empty"
+          nzSize="middle"
+        >
+          <caption class="sr-only">
+            {{ label() }}
+          </caption>
+          <thead>
             <tr>
-              <td>{{ permissionLabel(permission.code) }}</td>
-              <td><vs-source-badge [source]="permission.source" [name]="permission.sourceName" /></td>
-              <td><vs-scope-label [scope]="permission.scope" /></td>
-              <td><vs-expiry [value]="permission.expiresAt" /></td>
+              <th>Quyền</th>
+              <th>Nguồn</th>
+              <th>Phạm vi</th>
+              <th>Hết hạn</th>
             </tr>
-          }
-        </tbody>
-      </nz-table>
+          </thead>
+          <tbody>
+            @for (permission of table.data; track $index) {
+              <tr>
+                <td>{{ permissionLabel(permission.code) }}</td>
+                <td><vs-source-badge [source]="permission.source" [name]="permission.sourceName" /></td>
+                <td><vs-scope-label [scope]="permission.scope" /></td>
+                <td><vs-expiry [value]="permission.expiresAt" /></td>
+              </tr>
+            }
+          </tbody>
+        </nz-table>
+      </vs-table-scroll>
       <ng-template #empty><vs-empty-state [title]="emptyText()" /></ng-template>
     </div>
   `,

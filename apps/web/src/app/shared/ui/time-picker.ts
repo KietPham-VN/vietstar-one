@@ -31,6 +31,7 @@ import { describePickerField } from './picker-field'
       [nzId]="controlId()"
       [nzAllowEmpty]="false"
       [nzDefaultOpenValue]="midnight"
+      [nzDisabled]="disabled()"
       [nzStatus]="invalid() ? 'error' : ''"
       [ngModel]="date()"
       (ngModelChange)="pick($event)"
@@ -43,6 +44,7 @@ export class TimePicker {
   readonly controlId = input.required<string>()
   /** The time (`HH:mm`); empty for none. */
   readonly time = input.required<string>()
+  readonly disabled = input(false)
   readonly invalid = input(false)
   /** The `id` of the text that describes the field, such as its error. */
   readonly describedBy = input<string | null>(null)

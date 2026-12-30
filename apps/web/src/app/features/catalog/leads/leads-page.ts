@@ -1,14 +1,11 @@
-import { BreakpointObserver } from '@angular/cdk/layout'
 import { NgTemplateOutlet } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
-import { toSignal } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
 import { Router } from '@angular/router'
 import { Code } from '@connectrpc/connect'
 import { ContactedFilter, type Lead, LeadErasureReason, LeadService, ZaloStatus } from '@vietstar/api-client/catalog/leads'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { NzTableModule } from 'ng-zorro-antd/table'
-import { map } from 'rxjs'
 import { injectCursorPages } from '../../../core/query/cursor-pages'
 import { injectMutation } from '../../../core/query/query'
 import { definedOnly, optionalEnum } from '../../../core/routing/search-params'
@@ -17,6 +14,8 @@ import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DateTime } from '../../../shared/ui/form-field'
 import { ListStatus } from '../../../shared/ui/list-status'
+import { MoreFilters } from '../../../shared/ui/more-filters'
+import { injectNarrowerThan } from '../../../shared/ui/narrow'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -61,6 +60,7 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
     LeadZalo,
     LeadsLoading,
     ListStatus,
+    MoreFilters,
     PageHeader,
     QueryState,
     EmptyState,
@@ -72,28 +72,35 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
     />
     <div class="mb-3 space-y-2 rounded-md border border-border bg-surface p-3" role="search" aria-label="Lọc yêu cầu">
       <div class="flex flex-wrap items-end gap-3">
-        <div class="space-y-1">
-          <label for="leads-zalo" class="block text-label-md text-muted">Zalo</label>
-          <select id="leads-zalo" class="vs-native-select w-48" [ngModel]="zaloFilter() ?? ''" (ngModelChange)="apply({ zalo: $event })">
-            <option value="">Tất cả</option>
-            @for (choice of zaloChoices; track choice.code) {
-              <option [value]="choice.code">{{ choice.label }}</option>
-            }
-          </select>
-        </div>
-        <div class="space-y-1">
-          <label for="leads-contacted" class="block text-label-md text-muted">Liên hệ</label>
-          <select
-            id="leads-contacted"
-            class="vs-native-select w-48"
-            [ngModel]="contactedFilter() ?? ''"
-            (ngModelChange)="apply({ contacted: $event })"
-          >
-            <option value="">Tất cả</option>
-            <option value="no">Chưa liên hệ</option>
-            <option value="yes">Đã liên hệ</option>
-          </select>
-        </div>
+        <vs-more-filters [count]="(zaloFilter() ? 1 : 0) + (contactedFilter() ? 1 : 0)">
+          <div class="space-y-1">
+            <label for="leads-zalo" class="block text-label-md text-muted">Zalo</label>
+            <select
+              id="leads-zalo"
+              class="vs-native-select w-full sm:w-48"
+              [ngModel]="zaloFilter() ?? ''"
+              (ngModelChange)="apply({ zalo: $event })"
+            >
+              <option value="">Tất cả</option>
+              @for (choice of zaloChoices; track choice.code) {
+                <option [value]="choice.code">{{ choice.label }}</option>
+              }
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="leads-contacted" class="block text-label-md text-muted">Liên hệ</label>
+            <select
+              id="leads-contacted"
+              class="vs-native-select w-full sm:w-48"
+              [ngModel]="contactedFilter() ?? ''"
+              (ngModelChange)="apply({ contacted: $event })"
+            >
+              <option value="">Tất cả</option>
+              <option value="no">Chưa liên hệ</option>
+              <option value="yes">Đã liên hệ</option>
+            </select>
+          </div>
+        </vs-more-filters>
       </div>
       <vs-list-status
         [count]="pages.page() ? rows().length + ' yêu cầu trên trang này' : ''"
@@ -235,12 +242,7 @@ export class LeadsPage {
   /** The field used last, which gets the focus back once its save ends. */
   private lastField: Element | null = null
   /** Below Tailwind's `xl`, where the columns no longer fit beside the navigation. */
-  protected readonly narrow = toSignal(
-    inject(BreakpointObserver)
-      .observe('(max-width: 1279.98px)')
-      .pipe(map((state) => state.matches)),
-    { initialValue: false },
-  )
+  protected readonly narrow = injectNarrowerThan('xl')
 
   protected readonly pages = injectCursorPages(() => ({
     method: LeadService.method.listLeads,

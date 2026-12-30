@@ -4,35 +4,38 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { formatQuantity } from '../../../core/operations/values'
 import { DateTime } from '../../../shared/ui/form-field'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 import { modesText } from './recipe-draft'
 
 /** A published version's lines, read-only: ingredient, quantity in its base unit and the service modes. */
 @Component({
   selector: 'vs-recipe-lines',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NzTableModule],
+  imports: [NzTableModule, TableScroll],
   template: `
-    <nz-table #lines [nzData]="recipe().lines" [nzFrontPagination]="false" [nzShowPagination]="false" nzSize="middle">
-      <caption class="sr-only">
-        {{ caption() }}
-      </caption>
-      <thead>
-        <tr>
-          <th>Nguyên liệu</th>
-          <th class="text-right">Định lượng</th>
-          <th>Áp dụng cho</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (line of lines.data; track $index) {
+    <vs-table-scroll>
+      <nz-table #lines [nzData]="recipe().lines" [nzFrontPagination]="false" [nzShowPagination]="false" nzSize="middle">
+        <caption class="sr-only">
+          {{ caption() }}
+        </caption>
+        <thead>
           <tr>
-            <td>{{ line.ingredientName }}</td>
-            <td class="text-right tabular-nums">{{ quantity(line.quantity?.milli, line.baseUnit) }}</td>
-            <td>{{ modes(line.serviceModes) }}</td>
+            <th>Nguyên liệu</th>
+            <th class="text-right">Định lượng</th>
+            <th>Áp dụng cho</th>
           </tr>
-        }
-      </tbody>
-    </nz-table>
+        </thead>
+        <tbody>
+          @for (line of lines.data; track $index) {
+            <tr>
+              <td>{{ line.ingredientName }}</td>
+              <td class="text-right tabular-nums">{{ quantity(line.quantity?.milli, line.baseUnit) }}</td>
+              <td>{{ modes(line.serviceModes) }}</td>
+            </tr>
+          }
+        </tbody>
+      </nz-table>
+    </vs-table-scroll>
   `,
 })
 export class RecipeLines {

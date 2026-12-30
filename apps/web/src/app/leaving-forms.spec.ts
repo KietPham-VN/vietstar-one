@@ -105,6 +105,24 @@ async function open(
   return app
 }
 
+/**
+ * Sends a new record while its answer is held: until the record is there nothing can be typed, for it would be lost or be
+ * saved as a second record.
+ */
+async function send(app: RenderedApp, button: string, answerSave: () => void): Promise<void> {
+  byText(app.root, 'button', button).click()
+  await whileHeld(app, () => {
+    const controls = [...app.root.querySelectorAll<HTMLInputElement>('form input, form select, form textarea')]
+    expect(controls.length).toBeGreaterThan(0)
+    expect(controls.filter((control) => !control.disabled && !control.closest('fieldset[disabled]')).map(({ id }) => id)).toEqual([])
+    // These answer a click on their label or icon by themselves, whatever the fieldset says.
+    expect(
+      app.root.querySelectorAll('form .ant-checkbox:not(.ant-checkbox-disabled), form .ant-picker:not(.ant-picker-disabled)'),
+    ).toHaveLength(0)
+  })
+  answerSave()
+}
+
 describe('leaving a form with unsaved changes', () => {
   it.each(PAGES)('asks for $name, keeps what was typed, and does not ask once it is changed back', async ({ at, label, open: ready }) => {
     const app = await open(at, label, ready)
@@ -189,6 +207,13 @@ describe('leaving a form with unsaved changes', () => {
     expect(tabHeld()).toBe(true)
   })
 
+  it('offers to save whatever it asks about', async () => {
+    const app = await open('/operations/branches/Q1', 'Tên chi nhánh')
+    await type(app, field(app, 'Tên chi nhánh'), `${field(app, 'Tên chi nhánh').value} `)
+    expect(tabHeld()).toBe(true)
+    expect((byText(app.root, 'button', 'Lưu thay đổi') as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('takes a permission given back in the matrix for no change', async () => {
     const app = await open('/admin/roles/r-1', 'Tên')
     const box = () => {
@@ -257,7 +282,8 @@ describe('leaving a form that was saved', () => {
   })
 
   it('leads on from a new product', async () => {
-    const app = await open('/admin/products/new', 'Tên sản phẩm')
+    const { promise, open: answerSave } = gate()
+    const app = await open('/admin/products/new', 'Tên sản phẩm', undefined, promise)
     await type(app, field(app, 'Tên sản phẩm'), 'Máy xay EK43')
     for (const label of ['Nhóm sản phẩm', 'Tình trạng']) {
       const select = field(app, label)
@@ -265,7 +291,7 @@ describe('leaving a form that was saved', () => {
       select.dispatchEvent(new Event('input', { bubbles: true }))
     }
     await app.stable()
-    await press(app, 'Tạo bản nháp')
+    await send(app, 'Tạo bản nháp', answerSave)
     await arrives(app, /^\/admin\/products\/p-1\?/)
     expect(asked()).toBe(false)
   })
@@ -302,25 +328,27 @@ describe('leaving a form that was saved', () => {
       next: /^\/operations\/menu$/,
     },
   ])('leads on from $at', async ({ at, values, button, next }) => {
-    const app = await open(at, values[0][0])
+    const { promise, open: answerSave } = gate()
+    const app = await open(at, values[0][0], undefined, promise)
     await findBy(app, () => {
       expect((byText(app.root, 'button', button) as HTMLButtonElement).disabled).toBe(false)
     })
     await typeAll(app, values)
-    await press(app, button)
+    await send(app, button, answerSave)
     await arrives(app, next)
     expect(asked()).toBe(false)
   })
 
   it('leads on from a new menu item', async () => {
-    const app = await open('/operations/menu/items/new', 'Tên món')
+    const { promise, open: answerSave } = gate()
+    const app = await open('/operations/menu/items/new', 'Tên món', undefined, promise)
     await choose(app, field(app, 'Danh mục'), 'c-1')
     await click(app, checkboxNamed(app.root, 'Món chỉ có một cỡ'))
     await typeAll(app, [
       ['Tên món', 'Trà đào'],
       ['Giá (VND)', '39.000'],
     ])
-    await press(app, 'Thêm món')
+    await send(app, 'Thêm món', answerSave)
     await arrives(app, /^\/operations\/menu$/)
     expect(asked()).toBe(false)
   })
@@ -335,7 +363,8 @@ describe('leaving a form that was saved', () => {
   })
 
   it('takes the document kept for the next line of a delivery for no change, and the next line for one', async () => {
-    const app = await open('/operations/stock/receive', 'Nguyên liệu')
+    const { promise, open: answerSave } = gate()
+    const app = await open('/operations/stock/receive', 'Nguyên liệu', undefined, promise)
     const line = async () => {
       await choose(app, field(app, 'Nguyên liệu'), 'g-1')
       await choose(app, field(app, 'Đơn vị'), field(app, 'Đơn vị').querySelectorAll('option')[1]?.value ?? '')
@@ -346,11 +375,12 @@ describe('leaving a form that was saved', () => {
     }
     await type(app, field(app, 'Số chứng từ'), 'PN-01')
     await line()
-    await press(app, 'Ghi nhận và nhập tiếp')
+    await send(app, 'Ghi nhận và nhập tiếp', answerSave)
     await findBy(app, () => {
       expect(field(app, 'Số lượng').value).toBe('')
     })
     expect(field(app, 'Số chứng từ').value).toBe('PN-01')
+    expect(document.activeElement).toBe(field(app, 'Nguyên liệu'))
     expect(tabHeld()).toBe(false)
 
     await line()
@@ -358,84 +388,6 @@ describe('leaving a form that was saved', () => {
     await press(app, 'Ghi nhận nhập kho')
     await arrives(app, /^\/operations\/stock\?/)
     expect(asked()).toBe(false)
-  })
-})
-
-describe('what is typed while the form is being saved', () => {
-  /** Types without waiting for the application, which does not settle while the answer is held. */
-  const typeHeld = (app: RenderedApp, label: string, value: string) => {
-    const control = field(app, label)
-    control.value = value
-    control.dispatchEvent(new window.Event('input', { bubbles: true }))
-  }
-
-  it.each<{ at: string; values: [string, string][]; button: string }>([
-    {
-      at: '/admin/users/new',
-      values: [
-        ['Tên đăng nhập', 'an.nguyen'],
-        ['Email', 'an@example.test'],
-        ['Tên hiển thị', 'An'],
-      ],
-      button: 'Tạo người dùng',
-    },
-    {
-      at: '/operations/branches/new',
-      values: [
-        ['Mã chi nhánh', 'Q1'],
-        ['Tên chi nhánh', 'Quận 1'],
-        ['Địa chỉ', '1 Lê Lợi'],
-      ],
-      button: 'Tạo chi nhánh',
-    },
-  ])('is not taken for saved on $at', async ({ at, values, button }) => {
-    const { promise, open: answerSave } = gate()
-    const [label] = values.at(-1) ?? ['']
-    const app = await open(at, label, undefined, promise)
-    await typeAll(app, values)
-    byText(app.root, 'button', button).click()
-    typeHeld(app, label, 'Khác')
-    answerSave()
-    await answer(app, 'Ở lại')
-    expect(field(app, label).value).toBe('Khác')
-  })
-
-  it('is not taken for saved on a new menu item', async () => {
-    const { promise, open: answerSave } = gate()
-    const app = await open('/operations/menu/items/new', 'Tên món', undefined, promise)
-    await choose(app, field(app, 'Danh mục'), 'c-1')
-    await click(app, checkboxNamed(app.root, 'Món chỉ có một cỡ'))
-    await typeAll(app, [
-      ['Tên món', 'Trà đào'],
-      ['Giá (VND)', '39.000'],
-    ])
-    byText(app.root, 'button', 'Thêm món').click()
-    typeHeld(app, 'Tên món', 'Trà vải')
-    answerSave()
-    await answer(app, 'Ở lại')
-    expect(field(app, 'Tên món').value).toBe('Trà vải')
-  })
-
-  it.each(['Ghi nhận và nhập tiếp', 'Ghi nhận nhập kho'])('is not taken for saved after "%s"', async (button) => {
-    const { promise, open: answerSave } = gate()
-    const app = await open('/operations/stock/receive', 'Nguyên liệu', undefined, promise)
-    await choose(app, field(app, 'Nguyên liệu'), 'g-1')
-    await choose(app, field(app, 'Đơn vị'), field(app, 'Đơn vị').querySelectorAll('option')[1]?.value ?? '')
-    await typeAll(app, [
-      ['Số lượng', '2'],
-      [/^Đơn giá/, '20'],
-      ['Số chứng từ', 'PN-01'],
-    ])
-    byText(app.root, 'button', button).click()
-    typeHeld(app, 'Số chứng từ', 'PN-02')
-    answerSave()
-    if (button === 'Ghi nhận nhập kho') await answer(app, 'Ở lại')
-    else
-      await findBy(app, () => {
-        expect(field(app, 'Số lượng').value).toBe('')
-      })
-    expect(field(app, 'Số chứng từ').value).toBe('PN-02')
-    expect(tabHeld()).toBe(true)
   })
 })
 
@@ -456,6 +408,15 @@ describe('a role assigned while the next one is being chosen', () => {
     await app.stable()
     byText(app.root, 'button', 'Gán vai trò').click()
     if (meanwhile) pick('assign-role', meanwhile)
+    else {
+      // A branch chosen and given up again is out of sight, and no difference.
+      pick('assign-scope', 'branch')
+      await whileHeld(app, () => {
+        expect(select('assign-branch').querySelector('[value="b-1"]')).not.toBeNull()
+      })
+      pick('assign-branch', 'b-1')
+      pick('assign-scope', 'global')
+    }
     answerSave()
     await findBy(app, () => {
       expect(byText(app.root, 'button', 'Gán vai trò').classList.contains('ant-btn-loading')).toBe(false)

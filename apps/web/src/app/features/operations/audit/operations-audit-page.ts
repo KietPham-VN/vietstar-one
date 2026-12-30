@@ -16,6 +16,7 @@ import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { SortHeader } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 import { injectBranches } from '../shared/operations-data'
 import { actionLabel, detailFields, detailSummary, OPERATIONS_AUDIT } from './audit-detail'
 
@@ -48,6 +49,7 @@ const ACTOR_KINDS = {
     QueryState,
     SortHeader,
     EmptyState,
+    TableScroll,
   ],
   template: `
     <vs-page-header
@@ -90,78 +92,88 @@ const ACTOR_KINDS = {
       <vs-query-state [query]="list()" [skeleton]="{ columns: 6, rows: 8 }">
         <ng-template>
           <div class="overflow-hidden rounded-md border border-border bg-surface">
-            <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-              <caption class="sr-only">
-                Nhật ký vận hành
-              </caption>
-              <thead>
-                <tr>
-                  <th vsSort="occurred_at" fallback="-occurred_at" [sort]="audit.sort()" (sortChange)="audit.go({ sort: $event })">
-                    Thời điểm
-                  </th>
-                  <th>Hành động</th>
-                  <th>Chi nhánh</th>
-                  <th>Người thực hiện</th>
-                  <th>Chi tiết</th>
-                  <th><span class="sr-only">Thao tác</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of table.data; track row.id) {
-                  <!-- Closed, a record takes two lines from 1024 px: each cell cuts its text there, and opening it shows the whole. -->
-                  @let open = opened().has(row.id);
-                  <tr class="align-top">
-                    <td><vs-date-time [value]="row.occurredAt" [timeZone]="timeZone" /></td>
-                    <td>
-                      <div class="text-label-lg lg:whitespace-nowrap">{{ row.action }}</div>
-                      <div class="flex items-start gap-1">
-                        @if (row.refused) {
-                          <nz-tag nzColor="error">Bị từ chối</nz-tag>
-                        }
-                        @if (row.name) {
-                          <div class="text-body-sm leading-5 text-muted" [class.line-clamp-1]="!open">{{ row.name }}</div>
-                        }
-                      </div>
-                    </td>
-                    <td><div [class.line-clamp-2]="!open">{{ row.branch }}</div></td>
-                    <td><div [class.line-clamp-2]="!open">{{ row.actor }}</div></td>
-                    <td [id]="'audit-detail-' + row.id">
-                      @if (open && row.fields.length === 0) {
-                        <p class="m-0 text-body-sm leading-5 text-muted">Không có thông tin nào khác.</p>
-                      } @else if (open) {
-                        <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-body-sm">
-                          @for (field of row.fields; track $index) {
-                            <dt class="text-muted">{{ field.label }}</dt>
-                            <dd class="m-0 tabular-nums">{{ field.value }}</dd>
-                          }
-                        </dl>
-                      } @else {
-                        <p class="m-0 line-clamp-2 text-body-sm leading-5 tabular-nums">
-                          @for (field of row.summary; track $index) {
-                            <span class="text-muted">{{ field.label }}:</span> {{ field.value }}{{ $last ? '' : '; ' }}
-                          }
-                        </p>
-                      }
-                    </td>
-                    <td class="text-right">
-                      <button
-                        nz-button
-                        nzType="link"
-                        nzSize="small"
-                        type="button"
-                        class="-mt-1.5"
-                        [attr.aria-expanded]="open"
-                        [attr.aria-controls]="'audit-detail-' + row.id"
-                        [attr.aria-label]="(open ? 'Thu gọn: ' : 'Chi tiết: ') + row.label"
-                        (click)="toggle(row.id)"
-                      >
-                        {{ open ? 'Thu gọn' : 'Chi tiết' }}
-                      </button>
-                    </td>
+            <vs-table-scroll>
+              <nz-table
+                #table
+                class="block min-w-180"
+                [nzData]="rows()"
+                [nzFrontPagination]="false"
+                [nzShowPagination]="false"
+                [nzNoResult]="empty"
+                nzSize="middle"
+              >
+                <caption class="sr-only">
+                  Nhật ký vận hành
+                </caption>
+                <thead>
+                  <tr>
+                    <th vsSort="occurred_at" fallback="-occurred_at" [sort]="audit.sort()" (sortChange)="audit.go({ sort: $event })">
+                      Thời điểm
+                    </th>
+                    <th>Hành động</th>
+                    <th>Chi nhánh</th>
+                    <th>Người thực hiện</th>
+                    <th>Chi tiết</th>
+                    <th><span class="sr-only">Thao tác</span></th>
                   </tr>
-                }
-              </tbody>
-            </nz-table>
+                </thead>
+                <tbody>
+                  @for (row of table.data; track row.id) {
+                    <!-- Closed, a record takes two lines from 1024 px: each cell cuts its text there, and opening it shows the whole. -->
+                    @let open = opened().has(row.id);
+                    <tr class="align-top">
+                      <td><vs-date-time [value]="row.occurredAt" [timeZone]="timeZone" /></td>
+                      <td>
+                        <div class="text-label-lg lg:whitespace-nowrap">{{ row.action }}</div>
+                        <div class="flex items-start gap-1">
+                          @if (row.refused) {
+                            <nz-tag nzColor="error">Bị từ chối</nz-tag>
+                          }
+                          @if (row.name) {
+                            <div class="text-body-sm leading-5 text-muted" [class.line-clamp-1]="!open">{{ row.name }}</div>
+                          }
+                        </div>
+                      </td>
+                      <td><div [class.line-clamp-2]="!open">{{ row.branch }}</div></td>
+                      <td><div [class.line-clamp-2]="!open">{{ row.actor }}</div></td>
+                      <td [id]="'audit-detail-' + row.id">
+                        @if (open && row.fields.length === 0) {
+                          <p class="m-0 text-body-sm leading-5 text-muted">Không có thông tin nào khác.</p>
+                        } @else if (open) {
+                          <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-body-sm">
+                            @for (field of row.fields; track $index) {
+                              <dt class="text-muted">{{ field.label }}</dt>
+                              <dd class="m-0 tabular-nums">{{ field.value }}</dd>
+                            }
+                          </dl>
+                        } @else {
+                          <p class="m-0 line-clamp-2 text-body-sm leading-5 tabular-nums">
+                            @for (field of row.summary; track $index) {
+                              <span class="text-muted">{{ field.label }}:</span> {{ field.value }}{{ $last ? '' : '; ' }}
+                            }
+                          </p>
+                        }
+                      </td>
+                      <td class="text-right">
+                        <button
+                          nz-button
+                          nzType="link"
+                          nzSize="small"
+                          type="button"
+                          class="-mt-1.5"
+                          [attr.aria-expanded]="open"
+                          [attr.aria-controls]="'audit-detail-' + row.id"
+                          [attr.aria-label]="(open ? 'Thu gọn: ' : 'Chi tiết: ') + row.label"
+                          (click)="toggle(row.id)"
+                        >
+                          {{ open ? 'Thu gọn' : 'Chi tiết' }}
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </nz-table>
+            </vs-table-scroll>
             <ng-template #empty
               ><vs-empty-state title="Không có bản ghi nào" description="Thử bỏ bớt bộ lọc hoặc chọn khoảng ngày khác."
             /></ng-template>

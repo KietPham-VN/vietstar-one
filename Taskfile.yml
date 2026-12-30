@@ -175,7 +175,7 @@ tasks:
       - test -z "$(git status --porcelain -- packages/api-client/src/gen)"
 
   verify:web:
-    desc: Frontend format, lint and type checks, unit tests, production SSR build with the bundle budget, the SSR smoke test and the layout checks of the reference gallery
+    desc: Frontend format, lint and type checks, unit tests, production SSR build with the bundle budget, the SSR smoke test and the layout checks of the reference gallery and the staff tables
     cmds:
       - bun install --frozen-lockfile --ignore-scripts
       - task: lint:web
@@ -184,7 +184,9 @@ tasks:
       - bun run --filter @vietstar/web check:bundle
       - bun run --filter @vietstar/web precompress
       - bun run --filter @vietstar/web smoke:ssr
-      - task: test:visual
+      # As task test:visual, which builds the application first.
+      - bun run --filter @vietstar/web gallery:build
+      - pwsh -NoProfile -File infra/scripts/visual-tests.ps1
 
   verify:theme:
     desc: Keycloak theme lint, format and type checks, unit tests and Angular build (task theme:build packages the JAR; it needs Java and Maven)
@@ -226,8 +228,9 @@ tasks:
       - bun run --filter @vietstar/web test
 
   test:visual:
-    desc: Layout rules and approved pictures of the reference gallery in Chromium, no stack needed (vietstar-docs:screen-patterns, "Layout checks"); pictures are compared on Linux only, in the pinned Playwright container where the distribution is not Ubuntu or Debian (VIETSTAR_VISUAL_TESTS=native|container overrides)
+    desc: Layout rules and approved pictures of the reference gallery, and the staff application's tables at phone and tablet widths, in Chromium, no stack needed (vietstar-docs:screen-patterns, "Layout checks"); pictures are compared on Linux only, in the pinned Playwright container where the distribution is not Ubuntu or Debian (VIETSTAR_VISUAL_TESTS=native|container overrides)
     cmds:
+      - bun run build:web
       - bun run --filter @vietstar/web gallery:build
       - pwsh -NoProfile -File infra/scripts/visual-tests.ps1 {{.CLI_ARGS}}
 

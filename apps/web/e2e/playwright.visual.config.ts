@@ -1,8 +1,9 @@
 import { join } from 'node:path'
 import { defineConfig } from '@playwright/test'
 
-// The layout checks of the reference gallery (vietstar-docs:screen-patterns, "Layout checks"): static files with
-// synthetic data, so nothing else runs. `bun run gallery:build && bun run test:visual`, in CI in the web job.
+// The layout checks of the reference gallery (vietstar-docs:screen-patterns, "Layout checks") and of the tables of the
+// built staff application: static files with synthetic data, so nothing else runs.
+// `bun run build && bun run gallery:build && bun run test:visual`, in CI in the web job.
 // Only `task test:visual` leaves the pictures out, on a Linux distribution without a Playwright profile and without a
 // container runtime (vietstar-docs:container-runtime, "Layout checks"). CI always compares them.
 if (process.env.CI && process.env.VISUAL_PICTURES === 'skip') throw new Error('VISUAL_PICTURES=skip is not for CI.')

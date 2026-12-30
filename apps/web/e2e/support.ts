@@ -251,9 +251,9 @@ export async function pageTo(scope: Page | Locator, row: Locator): Promise<void>
   await expect(async () => {
     for (;;) {
       if (settled) throw new Error('pageTo stopped after its deadline')
-      await expect(shown).toBeVisible()
       if ((await row.count()) > 0) return
-      if (await next.isDisabled()) throw new Error('the row is on none of the pages shown yet')
+      // A list that fits one page has no footer.
+      if ((await footer.count()) === 0 || (await next.isDisabled())) throw new Error('the row is on none of the pages shown yet')
       const before = await shown.textContent()
       await next.click()
       await expect(shown).not.toHaveText(before ?? '')

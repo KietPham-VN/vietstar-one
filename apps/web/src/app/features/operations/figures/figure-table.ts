@@ -5,6 +5,7 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { lineStatusLabel, orderNumber } from '../../../core/operations/status'
 import { branchDateTime } from '../../../core/operations/shift-time'
 import { formatVnd } from '../../../core/operations/values'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 
 /** Which transactions of the figures a table lists. */
 export type FigureKind = 'bookings' | 'served' | 'collections' | 'prepaid' | 'unpaid' | 'drawer'
@@ -67,13 +68,12 @@ export function figureRows(figures: DailyFigures, kind: FigureKind, branchCode: 
 @Component({
   selector: 'vs-figure-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NzTableModule],
+  imports: [NzTableModule, TableScroll],
   host: { class: 'block' },
   template: `
     <div [attr.data-figure-lines]="kind()">
       @if (rows().length > 0) {
-        <!-- Nothing in the table takes the focus, so the region that scrolls it does. -->
-        <div class="overflow-x-auto" role="region" tabindex="0" [attr.aria-label]="label()">
+        <vs-table-scroll>
           <nz-table #table class="block min-w-110" [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" nzSize="small">
             <caption class="sr-only">
               {{ label() }}
@@ -101,7 +101,7 @@ export function figureRows(figures: DailyFigures, kind: FigureKind, branchCode: 
               }
             </tbody>
           </nz-table>
-        </div>
+        </vs-table-scroll>
       } @else {
         <p class="m-0 px-4 py-6 text-center text-body-md text-muted">Không có giao dịch.</p>
       }

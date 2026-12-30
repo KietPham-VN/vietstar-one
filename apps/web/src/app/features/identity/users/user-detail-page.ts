@@ -38,7 +38,7 @@ export const USER_DETAIL_TABS = ['profile', 'access', 'effective'] as const
       <span
         vsLeading
         aria-hidden="true"
-        class="inline-flex size-11 items-center justify-center rounded-md bg-primary text-label-lg text-on-primary"
+        class="inline-flex size-11 shrink-0 items-center justify-center rounded-md bg-primary text-label-lg text-on-primary"
         >{{ initials() }}</span
       >
       <ng-container vsMeta>

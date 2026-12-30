@@ -24,7 +24,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core'
           <ng-content select="[vsMeta]" />
         </div>
         @if (description()) {
-          <p class="text-body-md text-muted">{{ description() }}</p>
+          <p class="text-body-md break-words text-muted">{{ description() }}</p>
         }
       </div>
     </div>

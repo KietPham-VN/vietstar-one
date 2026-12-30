@@ -26,6 +26,7 @@ import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 import { invalid, textError } from '../shared/validation'
 
 /** A table code: 1 to 10 characters, unique among the branch's tables (US-POS-038). */
@@ -61,6 +62,7 @@ const OVERRIDES = {
     Panel,
     QueryState,
     EmptyState,
+    TableScroll,
   ],
   template: `
     <vs-panel title="Bàn" description="Mã bàn không trùng trong chi nhánh. Bàn không xóa được: ngừng sử dụng khi không còn dùng.">
@@ -92,57 +94,59 @@ const OVERRIDES = {
       }
       <vs-query-state [query]="pages" [skeleton]="{ columns: 3 }">
         <ng-template>
-          <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-            <caption class="sr-only">
-              Bàn của chi nhánh
-            </caption>
-            <thead>
-              <tr>
-                <th>Mã bàn</th>
-                <th>Trạng thái</th>
-                @if (canManage()) {
-                  <th class="text-right">Thao tác</th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of table.data; track row.id) {
+          <vs-table-scroll>
+            <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
+              <caption class="sr-only">
+                Bàn của chi nhánh
+              </caption>
+              <thead>
                 <tr>
-                  <td class="font-mono text-mono-sm">{{ row.code }}</td>
-                  <td>
-                    <nz-tag [nzColor]="row.active ? 'success' : 'default'">{{ row.active ? 'Đang dùng' : 'Ngừng sử dụng' }}</nz-tag>
-                  </td>
+                  <th>Mã bàn</th>
+                  <th>Trạng thái</th>
                   @if (canManage()) {
-                    <td class="text-right">
-                      <div class="flex justify-end gap-2">
-                        <button
-                          nz-button
-                          nzSize="small"
-                          type="button"
-                          [attr.aria-label]="'Đổi mã bàn ' + row.code"
-                          [disabled]="stale()"
-                          (click)="openRename(row)"
-                        >
-                          Đổi mã
-                        </button>
-                        <button
-                          nz-button
-                          nzSize="small"
-                          type="button"
-                          [nzDanger]="row.active"
-                          [attr.aria-label]="(row.active ? 'Ngừng sử dụng bàn ' : 'Dùng lại bàn ') + row.code"
-                          [disabled]="stale()"
-                          (click)="status.reset(); confirming.set(row)"
-                        >
-                          {{ row.active ? 'Ngừng sử dụng' : 'Dùng lại' }}
-                        </button>
-                      </div>
-                    </td>
+                    <th class="text-right">Thao tác</th>
                   }
                 </tr>
-              }
-            </tbody>
-          </nz-table>
+              </thead>
+              <tbody>
+                @for (row of table.data; track row.id) {
+                  <tr>
+                    <td class="font-mono text-mono-sm">{{ row.code }}</td>
+                    <td>
+                      <nz-tag [nzColor]="row.active ? 'success' : 'default'">{{ row.active ? 'Đang dùng' : 'Ngừng sử dụng' }}</nz-tag>
+                    </td>
+                    @if (canManage()) {
+                      <td class="text-right">
+                        <div class="flex justify-end gap-2">
+                          <button
+                            nz-button
+                            nzSize="small"
+                            type="button"
+                            [attr.aria-label]="'Đổi mã bàn ' + row.code"
+                            [disabled]="stale()"
+                            (click)="openRename(row)"
+                          >
+                            Đổi mã
+                          </button>
+                          <button
+                            nz-button
+                            nzSize="small"
+                            type="button"
+                            [nzDanger]="row.active"
+                            [attr.aria-label]="(row.active ? 'Ngừng sử dụng bàn ' : 'Dùng lại bàn ') + row.code"
+                            [disabled]="stale()"
+                            (click)="status.reset(); confirming.set(row)"
+                          >
+                            {{ row.active ? 'Ngừng sử dụng' : 'Dùng lại' }}
+                          </button>
+                        </div>
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </nz-table>
+          </vs-table-scroll>
           <vs-cursor-footer [pages]="pages" [rowCount]="rows().length" [pageSize]="pageSize()" (pageSizeChange)="pageSize.set($event)" />
           <ng-template #empty>
             <vs-empty-state title="Chi nhánh chưa có bàn" [description]="canManage() ? 'Thêm bàn bằng mã bàn, ví dụ B1.' : ''" />

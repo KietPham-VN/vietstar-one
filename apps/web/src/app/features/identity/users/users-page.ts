@@ -19,10 +19,12 @@ import { DetailLink } from '../../../shared/ui/detail-link'
 import { DateTime } from '../../../shared/ui/form-field'
 import { Hint } from '../../../shared/ui/hint'
 import { ListStatus } from '../../../shared/ui/list-status'
+import { MoreFilters } from '../../../shared/ui/more-filters'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { type SortColumn, SortHeader, sortOf } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 
 const COLUMNS: readonly SortColumn[] = [
   { key: 'display_name', label: 'Tên hiển thị' },
@@ -48,10 +50,12 @@ const COLUMNS: readonly SortColumn[] = [
     DetailLink,
     Hint,
     ListStatus,
+    MoreFilters,
     PageHeader,
     QueryState,
     SortHeader,
     EmptyState,
+    TableScroll,
   ],
   template: `
     <vs-page-header title="Người dùng" description="Quản lý tài khoản nhân viên. Hệ thống không cho phép tự đăng ký.">
@@ -76,21 +80,23 @@ const COLUMNS: readonly SortColumn[] = [
               name="q"
             />
           </div>
-          <div class="space-y-1">
-            <label for="users-status" class="block text-label-md text-muted">Trạng thái</label>
-            <select
-              id="users-status"
-              class="vs-native-select w-48"
-              [ngModel]="statusFilter() ?? ''"
-              (ngModelChange)="apply({ status: $event })"
-              name="status"
-            >
-              <option value="">Tất cả</option>
-              @for (key of statusKeys; track key) {
-                <option [value]="key">{{ statusLabel(statusFilters[key]) }}</option>
-              }
-            </select>
-          </div>
+          <vs-more-filters [count]="statusFilter() ? 1 : 0">
+            <div class="space-y-1">
+              <label for="users-status" class="block text-label-md text-muted">Trạng thái</label>
+              <select
+                id="users-status"
+                class="vs-native-select w-full sm:w-48"
+                [ngModel]="statusFilter() ?? ''"
+                (ngModelChange)="apply({ status: $event })"
+                name="status"
+              >
+                <option value="">Tất cả</option>
+                @for (key of statusKeys; track key) {
+                  <option [value]="key">{{ statusLabel(statusFilters[key]) }}</option>
+                }
+              </select>
+            </div>
+          </vs-more-filters>
           <button nz-button type="submit"><svg lucideSearch class="size-4" aria-hidden="true"></svg>Tìm kiếm</button>
         </div>
         <vs-list-status
@@ -107,52 +113,62 @@ const COLUMNS: readonly SortColumn[] = [
     <vs-query-state [query]="pages" [skeleton]="{ columns: 6 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
-          <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-            <caption class="sr-only">
-              Người dùng
-            </caption>
-            <thead>
-              <tr>
-                <th vsSort="display_name" [sort]="order()" (sortChange)="apply({ sort: $event })">Người dùng</th>
-                <th>Email</th>
-                <th>Trạng thái</th>
-                <th vsSort="created_at" [sort]="order()" (sortChange)="apply({ sort: $event })">Ngày tạo</th>
-                <th vsSort="updated_at" [sort]="order()" (sortChange)="apply({ sort: $event })">Cập nhật lần cuối</th>
-                <th><span class="sr-only">Thao tác</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (user of table.data; track user.id) {
+          <vs-table-scroll>
+            <nz-table
+              #table
+              class="block min-w-180"
+              [nzData]="rows()"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
+              [nzNoResult]="empty"
+              nzSize="middle"
+            >
+              <caption class="sr-only">
+                Người dùng
+              </caption>
+              <thead>
                 <tr>
-                  <td>
-                    <div class="flex items-center gap-3">
-                      <span
-                        aria-hidden="true"
-                        class="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary text-label-md text-on-primary"
-                        >{{ initials(user.displayName || user.username) }}</span
-                      >
-                      <div class="min-w-0">
-                        <a
-                          [routerLink]="['/admin/users', user.id]"
-                          vsHint
-                          class="block truncate text-label-lg text-primary hover:underline"
-                          >{{ user.displayName || user.username }}</a
-                        >
-                        <code class="font-mono text-mono-sm text-muted">{{ user.username }}</code>
-                      </div>
-                    </div>
-                  </td>
-                  <td class="text-muted">{{ user.email }}</td>
-                  <td><nz-tag [nzColor]="statusColor(user.status)">{{ statusLabel(user.status) }}</nz-tag></td>
-                  <td><vs-date-time [value]="user.createdAt" /></td>
-                  <td><vs-date-time [value]="user.updatedAt" /></td>
-                  <td class="text-right">
-                    <vs-detail-link [link]="['/admin/users', user.id]" [name]="user.displayName || user.username" />
-                  </td>
+                  <th vsSort="display_name" [sort]="order()" (sortChange)="apply({ sort: $event })">Người dùng</th>
+                  <th>Email</th>
+                  <th>Trạng thái</th>
+                  <th vsSort="created_at" [sort]="order()" (sortChange)="apply({ sort: $event })">Ngày tạo</th>
+                  <th vsSort="updated_at" [sort]="order()" (sortChange)="apply({ sort: $event })">Cập nhật lần cuối</th>
+                  <th><span class="sr-only">Thao tác</span></th>
                 </tr>
-              }
-            </tbody>
-          </nz-table>
+              </thead>
+              <tbody>
+                @for (user of table.data; track user.id) {
+                  <tr>
+                    <td>
+                      <div class="flex items-center gap-3">
+                        <span
+                          aria-hidden="true"
+                          class="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary text-label-md text-on-primary"
+                          >{{ initials(user.displayName || user.username) }}</span
+                        >
+                        <div class="min-w-0">
+                          <a
+                            [routerLink]="['/admin/users', user.id]"
+                            vsHint
+                            class="block truncate text-label-lg text-primary hover:underline"
+                            >{{ user.displayName || user.username }}</a
+                          >
+                          <code class="font-mono text-mono-sm text-muted">{{ user.username }}</code>
+                        </div>
+                      </div>
+                    </td>
+                    <td class="text-muted">{{ user.email }}</td>
+                    <td><nz-tag [nzColor]="statusColor(user.status)">{{ statusLabel(user.status) }}</nz-tag></td>
+                    <td><vs-date-time [value]="user.createdAt" /></td>
+                    <td><vs-date-time [value]="user.updatedAt" /></td>
+                    <td class="text-right">
+                      <vs-detail-link [link]="['/admin/users', user.id]" [name]="user.displayName || user.username" />
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </nz-table>
+          </vs-table-scroll>
           <ng-template #empty><vs-empty-state title="Không tìm thấy người dùng nào." /></ng-template>
           <vs-cursor-footer [pages]="pages" [rowCount]="rows().length" [pageSize]="pageSize()" (pageSizeChange)="pageSize.set($event)" />
         </div>
