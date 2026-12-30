@@ -232,9 +232,14 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
       await route.continue()
     }
   })
+  // On a low counter screen (1366 × 768) the form scrolls; what the cashier must see does not scroll away.
+  await page.setViewportSize({ width: 1366, height: 768 })
   await cash.getByRole('button', { name: 'Xác nhận đã thu' }).click()
   // The modal hides the page's banner from assistive technology; the dialog shows the error itself.
-  await expect(cash.getByRole('alert')).toBeVisible()
+  await expect(cash.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  await expect(cash.getByText('42.000')).toBeInViewport({ ratio: 1 })
+  await check(page, 'pos-cash-failed')
+  await page.setViewportSize({ width: 1280, height: 800 })
   await cash.getByRole('button', { name: 'Hủy' }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'Mất kết nối máy chủ' })).toBeVisible()
   const recover = page.getByRole('button', { name: 'Xem lại lần thu tiền' })

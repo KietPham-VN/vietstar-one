@@ -5,7 +5,7 @@ import { OrderService } from '@vietstar/api-client/operations/orders'
 import { PaymentService } from '@vietstar/api-client/operations/payments'
 import { ShiftService } from '@vietstar/api-client/operations/shifts'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { dialogNamed, recorder, refused, renderStaff } from '../../../testing/operations-menu'
+import { dialogNamed, part, recorder, refused, renderStaff } from '../../../testing/operations-menu'
 import { byText, click, findBy, hasText, PRELOAD_TIMEOUT_MS, preloadApp, type RenderedApp } from '../../../testing/render-app'
 import { P } from '../../core/identity/permissions'
 import { QueryClient } from '../../core/query/query-client'
@@ -345,6 +345,25 @@ describe('the add-item sheet', () => {
     })
     expect(document.activeElement?.id).toBe('cash-received')
   })
+
+  it.each([Code.Internal, Code.FailedPrecondition, Code.Unavailable])(
+    'says that a cash payment failed (code %i) beside the button pressed, outside what scrolls, and keeps the amount',
+    async (code) => {
+      const { app, sent } = await counter(ORDER, ORDER, '/pos/Q1?order=o-1', refused(code))
+      await click(app, await findBy(app, () => byText(app.root, 'button', /^Thu tiền/)))
+      const dialog = await findBy(app, () => dialogNamed(app, 'Thu tiền mặt'))
+      const confirm = byText(dialog, 'button', 'Xác nhận đã thu')
+      expect(dialog.querySelector('[role="alert"]')).toBeNull()
+      await click(app, byText(dialog, 'button', '50.000'))
+      await click(app, confirm)
+      const alert = await findBy(app, () => part(dialog, '[role="alert"]'))
+      expect(sent['cash']).toHaveLength(1)
+      const actions = confirm.parentElement
+      expect([actions?.contains(alert), actions?.contains(part(dialog, '[data-testid="expected-change"]'))]).toEqual([true, true])
+      expect(part(dialog, '[data-testid="expected-change"]').textContent.trim()).toBe('16.000')
+      expect((part(dialog, '#cash-received') as HTMLInputElement).value).toBe('50.000')
+    },
+  )
 
   it('resends only the payment without an answer, with its key, for an order it could not read again', async () => {
     const answers = { fail: false }
