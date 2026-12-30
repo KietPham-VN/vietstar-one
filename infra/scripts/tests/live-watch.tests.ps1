@@ -205,6 +205,10 @@ $watches = [ordered] @{
     'A database that hangs for both slots does not end it either'                          = @(@(1..4 | ForEach-Object { @{ Answers = @{ '/api/readyz' = $noDatabase; 'previous /api/readyz' = $silence } } }) + $fine), '', 5, '1111'
     'A database that only the new slot has lost ends it'                                   = @($notReady, $notReady, $notReady, $fine), 'server not ready', 3, '000'
     'A probe that the database left and that ended once it was back is not counted, the next is' = @($lost, $notReady, $notReady, $notReady, $notReady, $fine), 'server not ready', 5, '11000'
+    'One stall is excused: a database that goes away again after a passed probe counts'    = @($lost, $lost, $fine, $lost, $lost, $lost, $fine), 'server not ready', 6, '11000'
+    'So does one that goes away again after a failed probe that found it back'            = @($lost, $notReady, $lost, $lost, $lost, $fine), 'server not ready', 5, '11000'
+    'A database away 16 s and back 4 s, repeated, ends the watch in the second round'      = @($lost, $lost, $lost, $lost, $fine, $fine, $lost, $lost, $lost, $lost, $fine), 'server not ready', 9, '1111000'
+    'The health check that is late after the one stall is excused after a passed probe too' = @($lost, $fine, $unhealthy, $unhealthy, $unhealthy, $unhealthy, $fine), '', 7, '11111'
     'A hung server is not counted while the database is away, and ends the watch after'    = @(@{ Answers = @{ '/api/healthz' = $silence; previous = $noDatabase } }, $hung, $hung, $hung, $hung, $fine), $gone, 5, '11000'
     'Nor is it excused as a late health check: the server does not say that it is ready'   = @($lost, $unhealthyHung, $unhealthyHung, $unhealthyHung, $unhealthyHung, $fine), $sick, 5, '11000'
     'A shared failure between two of its own neither counts nor starts the count again'    = @($hung, $hung, $lost, $hung, $hung, $fine), $gone, 5, '00110'
@@ -254,11 +258,24 @@ $engine = Join-Path $privateDir 'engine.ps1'
 Set-Content -LiteralPath $engine -Value "'running healthy'; exit 0"
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
 $listener.Start() # The kernel accepts; nothing ever answers.
+# The previous slot on the preview origin says that it is ready, as on a real instance. A closed port is no stand-in for
+# it: Windows takes two seconds to refuse a connection.
+$previousSlot = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+$previousSlot.Start()
+$previousPort = $previousSlot.LocalEndpoint.Port
+$answering = Start-ThreadJob -ArgumentList $previousSlot {
+    param($Listener)
+    $answer = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Length: 5`r`nConnection: close`r`n`r`nready")
+    while ($true) {
+        try { $client = $Listener.AcceptTcpClient() } catch { return } # Stopped: the tests are done.
+        try { $stream = $client.GetStream(); $null = $stream.Read([byte[]]::new(4096), 0, 4096); $stream.Write($answer, 0, $answer.Length) } catch { "gone: $_" } finally { $client.Dispose() }
+    }
+}
 try {
     Test-Case 'The probes begin with the switch, beside the caller, and a hung server ends the watch in seconds' {
         $containerExecutable = $engine
         $port = $listener.LocalEndpoint.Port
-        function Get-Settings { @{ http_port = $port; preview_port = 1; public_url = 'https://verify.example.test' } }
+        function Get-Settings { @{ http_port = $port; preview_port = $previousPort; public_url = 'https://verify.example.test' } }
         $switched = [DateTime]::UtcNow
         $watch = Start-LiveWatch 'green'
         [Threading.Thread]::Sleep(4000) # What the deploy does between the switch and its observation time.
@@ -272,19 +289,25 @@ try {
         $first = ([DateTime]::Parse($report.watch.firstProbeAt).ToUniversalTime() - $switched).TotalSeconds
         if ($first -gt 3) { throw "The first probe began $first s after the switch." }
         Assert-Equal "$($report.watch.probes) $(@($report.watch.failures).Count) $($report.steps.Count)" '3 3 0'
+        Stop-LiveWatch $report $watch # The deploy's last step, whatever the verdict was.
+        Assert-Equal "$($report.watch.probes) $(@(Get-Job -Id $watch.Job.Id -ErrorAction Ignore).Count)" '3 0'
     }
     Test-Case 'A watch that is stopped ends with the probe under way' {
         $containerExecutable = $engine
         $port = $listener.LocalEndpoint.Port
-        function Get-Settings { @{ http_port = $port; preview_port = 1; public_url = 'https://verify.example.test' } }
+        function Get-Settings { @{ http_port = $port; preview_port = $previousPort; public_url = 'https://verify.example.test' } }
         $watch = Start-LiveWatch 'green'
-        Stop-LiveWatch $watch
+        $report = @{ watch = $null }
+        Stop-LiveWatch $report $watch
+        Assert-Equal "$($report.watch.probes -le 1) $(@($report.watch.failures).Count -le 1)" 'True True'
         $null = Wait-Job $watch.Job -Timeout 10
         Assert-Equal "$($watch.Job.State) $($watch.Probes -le 1)" 'Completed True'
-        Remove-Job $watch.Job
-        Stop-LiveWatch $null
+        # Called once more when the deploy ends: the thread is over by then, and nothing of it stays in the session.
+        Stop-LiveWatch $report $watch
+        Assert-Equal @(Get-Job -Id $watch.Job.Id -ErrorAction Ignore).Count 0
+        Stop-LiveWatch $report $null
     }
-} finally { $listener.Stop(); Remove-Item -LiteralPath $privateDir -Recurse -Force }
+} finally { $listener.Stop(); $previousSlot.Stop(); $null = Wait-Job $answering -Timeout 10; Remove-Job $answering -Force; Remove-Item -LiteralPath $privateDir -Recurse -Force }
 Test-Case 'The report says which failures both slots shared' {
     . (Join-Path $PSScriptRoot '../demo/report.ps1')
     $watch = New-Watch
@@ -293,14 +316,18 @@ Test-Case 'The report says which failures both slots shared' {
     $report = @{ steps = [Collections.Generic.List[object]]::new() }
     Assert-Equal @(Complete-LiveWatch $report $watch 0 3> $null).Count 0
     Assert-Equal "$($report.steps[0].step) $($report.steps[0].status)" 'shared degraded'
-    if ($report.steps[0].detail -notlike '2 failed probe(s) of slot green from T2 to T3 were not counted*') { throw $report.steps[0].detail }
+    if ($report.steps[0].detail -notlike '2 failed probe(s) of slot green from T2 to T3 were not counted*cannot tell*PostgreSQL*new release*') { throw $report.steps[0].detail }
     foreach ($field in 'action', 'status', 'release', 'instance', 'prefix', 'revision', 'from', 'fromSlot', 'slot', 'switchedAt', 'startedAt', 'durationSeconds', 'migrations', 'backup', 'error', 'resources') { $report[$field] = $null }
     if ((Format-DeployReport $report) -notlike '*- Watch: 0 probes since *, 3 failed, 2 of them shared by both slots*') { throw (Format-DeployReport $report) }
 }
 Test-Case 'A watch that breaks is a failure, not a pass' {
     $watch = New-Watch
     $watch.Job = Start-ThreadJob { throw 'broken' }
-    Assert-Fails { Complete-LiveWatch @{} $watch 0 } '*broken*'
+    $watch.Probes = 4
+    $watch.Failures.Add(@{ at = 'T1'; shared = $false; problems = 'x' })
+    $report = @{}
+    Assert-Fails { Complete-LiveWatch $report $watch 0 } '*broken*'
+    Assert-Equal "$($report.watch.probes) $($report.watch.failures[0].problems)" '4 x'
 }
 
 # The traffic harness's own probe (traffic-fixture.ps1) asks its stand-in slots in the product's order. Its

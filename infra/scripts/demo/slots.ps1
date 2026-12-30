@@ -412,14 +412,14 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
         Invoke-Smoke -Slot $target -Fault (Get-DeployFault 'post-switch') -Scope $postScope
     } catch {
         $failure = "$_"
-        Stop-LiveWatch $watch
+        Stop-LiveWatch $Report $watch
         # Of the last smoke test, which starts empty and was of this slot: the post-switch one that
         # failed, or the candidate one that passed (nothing) when the shared services or the watch failed.
         $unsafe = @($script:smokeUnsafe)
         Add-ReportStep $Report 'observe' 'failed' $failure
         Save-FailedSlot $Report $State $target
         Undo-Switch $Report $State $target $previous $Release $Images $Kind $failure $unsafe
-    }
+    } finally { Stop-LiveWatch $Report $watch } # Also when the operator interrupts: no catch runs then.
     $standby = Get-StandbyHealth $Report
     Save-SlotStanding $State $target 'verified' $previous $standby
     $extra = @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }

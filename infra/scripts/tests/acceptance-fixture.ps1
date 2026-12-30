@@ -82,7 +82,7 @@ function Initialize-Garage($State, [string] $Container) {
 function Invoke-Backup([string] $Label = 'manual') { Invoke-Boundary "backup $Label" 'backup'; Join-Path (Join-Path $privateDir 'backups') "acceptance-$Label.tar.age" }
 function Invoke-Http { throw "acceptance tests: an HTTP request was attempted ($args)." }
 # The real watch probes from a thread that these stand-ins do not reach (live-watch.tests.ps1 runs it). The observation time is 0 here.
-function Start-LiveWatch([string] $Slot) { $fx.log.Add("watch $Slot"); @{ Slot = $Slot } }
+function Start-LiveWatch([string] $Slot) { $fx.log.Add("watch $Slot"); @{ Slot = $Slot; FirstProbeAt = $null; Probes = 0; Failures = [Collections.Generic.List[object]]::new() } }
 function Complete-LiveWatch($Report, $Watch) { $fx.log.Add("watched $($Watch.Slot)") }
 function Assert-FreePort([int] $Number) { $fx.log.Add("port $Number") }
 # The actions' waits are counted, not slept: an alias, which PowerShell resolves before the cmdlet of that name.

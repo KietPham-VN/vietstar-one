@@ -182,6 +182,7 @@ try {
     function Write-PrivateJson([string] $File, $Value) { if (Get-Fault 'save') { throw (Get-Fault 'save') }; & $writeState $File $Value }
     function Update-SharedServices {
         $script:calls.Add('shared')
+        if ($script:fail['interrupt']) { Write-Host 'interrupted here' }
         foreach ($step in 'shared', $(if (Test-Undoing) { 'worker-back' } else { 'worker-forward' })) { if ($script:fail[$step]) { throw $script:fail[$step] } }
     }
     function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault, [string] $Scope = 'full') {
@@ -197,6 +198,7 @@ try {
     function Get-ResourceSnapshot { @{} }
     function Start-LiveWatch([string] $Slot) { $script:calls.Add("watch $Slot") }
     function Complete-LiveWatch { $script:calls.Add('watched'); if ($script:fail['watch']) { $script:fail['watch'] } }
+    function Stop-LiveWatch { $script:calls.Add('watch stopped') }
     function Save-SlotLogs { }
     # A deploy of release C into blue while B is live in green; what was said, thrown and left behind.
     function Invoke-FailingDeploy([hashtable] $Fail, [string[]] $Unsafe = @()) {
@@ -327,7 +329,7 @@ try {
         $script:standbyDown = $false
         $said = "$(Publish-Slot (New-Report) $state 'release-c' $releaseC 'kc' 3> $null 6>&1)"
         if ($said -notlike '*Slot blue is live with release-c. Slot green (release-b) stays ready until *') { throw "Message: $said" }
-        Assert-Equal (@($script:calls | Where-Object { $_ -notlike 'wait *' }) -join '|') 'apply|edge green/blue|smoke candidate blue|edge blue/green|watch blue|shared|watched|smoke post-switch blue'
+        Assert-Equal (@($script:calls | Where-Object { $_ -notlike 'wait *' }) -join '|') 'apply|edge green/blue|smoke candidate blue|edge blue/green|watch blue|shared|watched|smoke post-switch blue|watch stopped'
         $saved = Get-SlotState
         Assert-Equal "$($saved.active) $($saved.slots['blue'].role) $($saved.slots['blue'].release) $($saved.slots['green'].role) $([bool] $saved.slots['green'].retainUntil)" 'blue live release-c standby True'
         Assert-Equal "$($script:edge.live)/$($script:edge.preview) $($script:history -join '|')" 'blue/green deploy release-c previous=release-b report=r1 slot=blue standby=healthy status=succeeded'
@@ -344,6 +346,19 @@ try {
         Assert-Equal "$($run.Status) $($run.Live) $($run.Slots) $($run.Edge) $($run.Removed) $($run.Recovery) $($run.Worker)" 'rolled-back green green green/green True rolled-back 2'
         Assert-Equal $run.History 'auto-rollback release-b failed=release-c report=r1 slot=green'
         if ($run.Thrown -notlike '*rolled back automatically to release-b (slot green)*worker did not become ready*') { throw "Message: $($run.Thrown)" }
+    }
+
+    Test-Case 'the watch is stopped before the way back begins, whatever failed behind the switch, and also when the operator interrupts' {
+        foreach ($fail in @{ 'worker-forward' = 'worker down' }, @{ watch = 'server not ready' }, @{ 'post-switch' = 'Injected fault: post-switch' }) {
+            $null = Invoke-FailingDeploy $fail
+            $order = @($script:calls | Where-Object { $_ -in 'watch blue', 'watch stopped', 'smoke rollback-target green' })
+            Assert-Equal ($order[0..2] -join '|') 'watch blue|watch stopped|smoke rollback-target green'
+        }
+        # Select-Object ends the pipeline as Ctrl+C does: no catch runs, finally does.
+        $state = Reset-Flow
+        $script:fail = @{ interrupt = $true }
+        try { $null = Publish-Slot (New-Report) $state 'release-c' $releaseC 'kc' 3> $null 6>&1 | Where-Object { "$_" -eq 'interrupted here' } | Select-Object -First 1 } finally { $script:fail = @{} }
+        Assert-Equal (@($script:calls | Select-Object -Last 3) -join '|') 'watch blue|shared|watch stopped'
     }
 
     Test-Case 'a failure after the switch does not roll back to a previous slot that cannot serve' {
