@@ -380,7 +380,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 95
+                "value": 125
               }
             ]
           },
@@ -523,7 +523,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 95
+                "value": 125
               }
             ]
           },
@@ -666,7 +666,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 95
+                "value": 125
               }
             ]
           },
@@ -1021,7 +1021,32 @@
           },
           "noValue": "No error in the log, or no logs"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Kind"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Errors"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -1077,10 +1102,10 @@
       "id": 115,
       "type": "timeseries",
       "title": "Failed calls browsers saw",
-      "description": "Which calls failed for users? Server faults and calls that got no answer, attempts counted singly. A method that fails here and not in Failed RPCs of the overview never reached the server: look at the edge. Empty means none, or collection is off.",
+      "description": "Which calls failed for users? Counted from the log, one line for each attempt: server faults, and calls that got no answer. A method that fails here and not in Failed RPCs of the overview never reached the server: look at the edge. Empty means none, no logs, or collection is off.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "loki",
+        "uid": "loki"
       },
       "gridPos": {
         "h": 8,
@@ -1094,7 +1119,7 @@
             "mode": "palette-classic-by-name"
           },
           "unit": "short",
-          "decimals": 1,
+          "decimals": 0,
           "min": 0,
           "custom": {
             "drawStyle": "bars",
@@ -1103,7 +1128,7 @@
               "mode": "normal"
             }
           },
-          "noValue": "No failed call measured, or collection is off"
+          "noValue": "No failed call in the log, no logs, or collection is off"
         },
         "overrides": []
       },
@@ -1121,11 +1146,11 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "loki",
+            "uid": "loki"
           },
-          "expr": "sum by (rpc_method, rpc_grpc_status_code) (increase(vietstar_client_rpc_failures_total[$__rate_interval])) > 0",
-          "legendFormat": "{{rpc_method}} {{rpc_grpc_status_code}}"
+          "expr": "sum by (method, status) (count_over_time({role=\"server\"} |= \"browser call failed\" | regexp `failed (?P<method>\\S+) (?P<status>\\w+) id` [$__auto]))",
+          "legendFormat": "{{method}} {{status}}"
         }
       ]
     },

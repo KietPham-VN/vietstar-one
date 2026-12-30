@@ -63,12 +63,12 @@ public sealed class ClientMetricsTests
     }
 
     [Fact]
-    public async Task A_failed_call_is_counted_and_logged_with_the_servers_request_id()
+    public async Task A_failed_call_is_logged_once_with_the_servers_request_id()
     {
         var id = UuidV7.New();
         var (_, measured, lines) = await SendAsync(
             $$"""{"release":"{{ClientReportGate.OwnRelease}}","calls":[{"method":"{{Ping}}","status":"Internal","requestId":"{{id}}"},{"method":"{{Ping}}","status":"Unavailable"},{"method":"{{Ping}}","status":"NotFound"}]}""");
-        Assert.Equal([$"vietstar.client.rpc.failures 1 rpc.method={Ping} rpc.grpc.status_code=Internal", $"vietstar.client.rpc.failures 1 rpc.method={Ping} rpc.grpc.status_code=Unavailable"], measured);
+        Assert.Empty(measured);
         Assert.Equal([$"browser call failed {Ping} Internal id {id} release {ClientReportGate.OwnRelease}", $"browser call failed {Ping} Unavailable id - release {ClientReportGate.OwnRelease}"], lines);
     }
 
@@ -87,7 +87,7 @@ public sealed class ClientMetricsTests
         var (status, measured, lines) = await SendAsync(
             $$"""{"release":"{{text}}","device":"{{text}}","text":"{{text}}","vitals":[{"name":"LCP","value":1,"route":"{{text}}","element":"{{text}}"},{"name":"{{text}}","value":1}],"calls":[{"method":"{{text}}","status":"Internal","requestId":"{{text}}","url":"{{text}}"},{"method":"{{Ping}}","status":"{{text}}"},null]}""");
         Assert.Equal(HttpStatusCode.NoContent, status);
-        Assert.Equal(["vietstar.client.lcp 0.001 route=other device=unknown", "vietstar.client.rpc.failures 1 rpc.method=unknown rpc.grpc.status_code=Internal"], measured);
+        Assert.Equal(["vietstar.client.lcp 0.001 route=other device=unknown"], measured);
         Assert.Equal(["browser call failed unknown Internal id - release other"], lines);
     }
 
@@ -105,12 +105,12 @@ public sealed class ClientMetricsTests
     }
 
     [Fact]
-    public async Task One_report_adds_a_few_measurements_however_many_it_holds()
+    public async Task One_report_adds_a_few_measurements_and_lines_however_many_it_holds()
     {
         var vitals = string.Join(',', Enumerable.Repeat("""{"name":"CLS","value":0,"route":"/"}""", 40));
         var calls = string.Join(',', Enumerable.Repeat("""{"method":"x","status":"Internal"}""", 40));
         var (_, measured, lines) = await SendAsync($$"""{"device":"mobile","vitals":[{{vitals}}],"calls":[{{calls}}]}""");
-        Assert.Equal(ClientMetrics.MaxVitals + ClientMetrics.MaxCalls, measured.Length);
+        Assert.Equal(ClientMetrics.MaxVitals, measured.Length);
         Assert.Equal(ClientMetrics.MaxCalls, lines.Length);
     }
 

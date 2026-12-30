@@ -41,7 +41,6 @@ internal sealed partial class ClientMetrics : IDisposable
     private readonly Histogram<double> _paint;
     private readonly Histogram<double> _interaction;
     private readonly Histogram<double> _shift;
-    private readonly Counter<long> _failures;
     private readonly ClientReportGate _gate;
 
     public ClientMetrics(WebSecurity web, IMeterFactory meters, EndpointDataSource endpoints, ILogger<ClientMetrics> logger)
@@ -61,7 +60,6 @@ internal sealed partial class ClientMetrics : IDisposable
         _paint = Vital(meter, "lcp", "s", "Largest Contentful Paint of real page views.", [0.5, 1, 1.5, 2, 2.5, 3, 4, 6, 10, 20]);
         _interaction = Vital(meter, "inp", "s", "Interaction to Next Paint of real page views.", [0.025, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1, 2, 5]);
         _shift = Vital(meter, "cls", null, "Cumulative Layout Shift of real page views.", [0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1]);
-        _failures = meter.CreateCounter<long>("vietstar.client.rpc.failures", "{call}", "Calls browsers saw fail, those that never reached the server included.");
         _gate = new ClientReportGate("metrics", PerMinute, web, meter);
     }
 
@@ -115,7 +113,7 @@ internal sealed partial class ClientMetrics : IDisposable
             return;
         }
         var method = call.Method is { } name && _methods.Value.Contains(name) ? name : "unknown";
-        _failures.Add(1, new("rpc.method", method), new("rpc.grpc.status_code", status));
+        // Counted from the log: a counter's first event is invisible to rate(), and most of these happen once.
         var requestId = Guid.TryParseExact(call.RequestId, "D", out var id) && UuidV7.IsValid(id) ? id.ToString() : "-";
         LogFailedCall(method, status, requestId, release);
     }

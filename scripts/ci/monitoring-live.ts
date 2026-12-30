@@ -90,21 +90,28 @@ async function data() {
     })
   })
   await check('every panel of the dashboards returns data', async () => {
-    // A rate needs a second visit: the first one only begins the series.
-    await until('what the browser measured', 150, async () => (await query('vietstar_client_cls_count')).length > 0)
-    await visit()
     const quiet = ['Backup age', 'Failed RPCs', 'Restarts (a deployment counts once)', ...(PUBLIC_REACHABLE ? [] : ['Certificate'])]
     const frontend = (await Bun.file(join(ROOT, 'infra/config/monitoring/grafana/frontend.json')).json()) as typeof dashboard
     const panels = [...dashboard.panels, ...frontend.panels].flatMap((panel) => ('targets' in panel && !quiet.includes(panel.title) ? [panel] : [])) as { title: string; datasource: { type: string }; targets: { expr: string }[] }[]
     const expression = (text: string) => text.replaceAll('$__rate_interval', '5m').replaceAll('$__range', '15m').replaceAll('$__auto', '15m')
     const isNumber = (answer: unknown) => !(answer as Partial<Series>).value?.includes('NaN')
-    for (const panel of panels) {
-      for (const { expr } of panel.targets) {
-        const logSource = /^(?:sum|topk)/.test(expr) ? lokiMetric : logs
-        const source = panel.datasource.type === 'prometheus' ? query : logSource
-        await until(`"${panel.title}" (${expr})`, 150, async () => (await source(expression(expr))).some(isNumber))
+    const shown = async (some: typeof panels) => {
+      for (const panel of some) {
+        for (const { expr } of panel.targets) {
+          const logSource = /^(?:sum|topk)/.test(expr) ? lokiMetric : logs
+          const source = panel.datasource.type === 'prometheus' ? query : logSource
+          await until(`"${panel.title}" (${expr})`, 150, async () => (await source(expression(expr))).some(isNumber))
+        }
       }
     }
+    // A rate needs a second visit: the first one only begins the series.
+    await until('what the browser measured', 150, async () => (await query('vietstar_client_cls_count')).length > 0)
+    // A failed call often happens once, so its panel shows the first one.
+    const once = panels.filter((panel) => panel.title === 'Failed calls browsers saw')
+    expectThat(once.length === 1, 'no panel of failed calls')
+    await shown(once)
+    await visit()
+    await shown(panels)
   })
   await check('a call the browser saw fail leads by its request ID to the line and the trace of the server', async () => {
     expectThat(/^[0-9a-f-]{36}$/.test(requestId), `no request ID: ${requestId}`)
