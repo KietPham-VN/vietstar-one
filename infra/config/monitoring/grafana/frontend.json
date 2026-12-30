@@ -1037,6 +1037,18 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "Release"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 195
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "Errors"
             },
             "properties": [
