@@ -7,7 +7,7 @@ import {
   type MessageShape,
   toBinary,
 } from '@bufbuild/protobuf'
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 /** One frame of a gRPC-Web body: a flag (0 for the message, 0x80 for the trailers), the length and the bytes. */
 export function frame(flag: number, bytes: Uint8Array): Buffer {
@@ -65,9 +65,12 @@ export async function holdRpc<O extends DescMessage>(
 /** One request the page sent, unanswered until the test answers it. */
 export interface HeldCall<I extends DescMessage, O extends DescMessage> {
   request: MessageShape<I>
-  answer: (response: MessageInitShape<O>) => Promise<void>
+  /** Whether the answer had somebody to reach: not when the page had given the request up. */
+  answer: (response: MessageInitShape<O>) => Promise<boolean>
   /** Refuses it, by default with a failure the application does not retry by itself. */
-  refuse: (status?: number) => Promise<void>
+  refuse: (status?: number) => Promise<boolean>
+  /** The browser's error once the page gave the request up, by a cancellation or by its own deadline. */
+  failure: () => string | undefined
 }
 
 /** Like `holdRpc`, but every request is held and answered on its own, so a test decides their order. */
@@ -77,14 +80,29 @@ export async function holdCalls<I extends DescMessage, O extends DescMessage>(
 ): Promise<HeldCall<I, O>[]> {
   const calls: HeldCall<I, O>[] = []
   await page.route(`**/${method.parent.typeName}/${method.name}`, (route) => {
-    // A request the page gave up meanwhile has nobody to answer.
-    const send = (body: Buffer) => route.fulfill({ contentType: 'application/grpc-web+proto', body }).catch(() => undefined)
+    // Answering a request the page gave up meanwhile raises no error by itself, so its caller is told.
+    const send = async (body: Buffer) => {
+      const taken = await route.fulfill({ contentType: 'application/grpc-web+proto', body }).then(
+        () => true,
+        () => false,
+      )
+      return taken && !route.request().failure()
+    }
     calls.push({
       // After the flag and the length of its one frame.
       request: fromBinary(method.input, route.request().postDataBuffer()?.subarray(5) ?? new Uint8Array()),
       answer: (response) => send(message(method.output, response)),
       refuse: (status = INTERNAL) => send(trailers(status)),
+      failure: () => route.request().failure()?.errorText,
     })
   })
   return calls
+}
+
+/** The `index`-th request, once the page has sent it and no other. */
+export async function call<T>(calls: readonly T[], index: number): Promise<T> {
+  await expect.poll(() => calls.length).toBe(index + 1)
+  const found = calls[index]
+  if (!found) throw new Error('no such request')
+  return found
 }
