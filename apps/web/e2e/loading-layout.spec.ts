@@ -198,7 +198,7 @@ test('what holds now keeps its place below a day with few transactions or none',
 test('the leads wait as the table or the cards they become, on both sides of 1280 px', async ({ adminPage: page }) => {
   const screen = SCREENS.find(({ name }) => name === 'leads')
   if (!screen) throw new Error('no leads screen')
-  const headers = ['Gửi lúc', 'Khách', 'Nhu cầu', 'Zalo', 'Liên hệ', 'Thông tin thêm']
+  const headers = ['Gửi lúc', 'Khách', 'Số điện thoại', 'Nhu cầu', 'Zalo', 'Liên hệ', 'Thông tin thêm']
   for (const width of WIDTHS) {
     const stacked = width < 1280
     const [leads] = await open(page, screen, width)

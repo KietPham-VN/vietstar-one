@@ -2,8 +2,6 @@
 // outside the allowed set is dropped rather than failing the page, so a stale
 // or hand-edited link still opens it.
 
-import type { ParamMap } from '@angular/router'
-
 /** A string of at most `max` code units, or undefined. */
 export function optionalString(value: unknown, max = Number.POSITIVE_INFINITY): string | undefined {
   return typeof value === 'string' && value.length <= max ? value : undefined
@@ -22,9 +20,6 @@ export function optionalEnum<const T extends string>(allowed: readonly T[], valu
   return allowed.find((candidate) => candidate === value)
 }
 
-/** Optional keys for every entry; links and navigation may leave any of them out. */
-export type OptionalSearch<T> = { [K in keyof T]?: Exclude<T[K], undefined> }
-
 /** Drops undefined and empty entries, so they never reach the address bar. */
 export function definedOnly<T extends object>(search: T): Partial<Record<keyof T, string | boolean>> {
   const result: Partial<Record<keyof T, string | boolean>> = {}
@@ -33,9 +28,4 @@ export function definedOnly<T extends object>(search: T): Partial<Record<keyof T
     if ((typeof value === 'string' && value !== '') || typeof value === 'boolean') result[key] = value
   }
   return result
-}
-
-/** A query parameter as a string, or undefined. */
-export function queryParam(params: ParamMap, name: string): string | undefined {
-  return params.get(name) ?? undefined
 }

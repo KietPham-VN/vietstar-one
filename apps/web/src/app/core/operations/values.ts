@@ -63,12 +63,12 @@ export function formatVnd(value: bigint | null | undefined): string {
 }
 
 /**
- * Parses whole VND typed with or without grouping dots (`500.000`, `500000`). Returns `null` for anything else or
- * beyond `max`.
+ * Parses whole VND typed with or without grouping dots (`500.000`, `500000`). Returns `null` for anything else, also for
+ * `0.500`, which could mean half a dong as well as five hundred, and beyond `max`.
  */
 export function parseVnd(text: string, max: bigint = MAX_CASH_VND): bigint | null {
   const trimmed = text.trim()
-  if (!/^\d{1,3}(\.\d{3})*$|^\d+$/.test(trimmed)) return null
+  if (!/^[1-9]\d{0,2}(\.\d{3})+$|^\d+$/.test(trimmed)) return null
   const value = BigInt(trimmed.replaceAll('.', ''))
   return value <= max ? value : null
 }

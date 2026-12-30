@@ -175,7 +175,7 @@ export class FigureAmount {
             <ul class="divide-y divide-border" aria-label="Tồn kho hiện tại">
               @for (b of figures()?.stockBalances; track b.ingredientId) {
                 <li class="flex items-center justify-between gap-3 px-4 py-2.5 text-body-md">
-                  <span class="min-w-0 truncate text-foreground">{{ b.ingredientName }}</span>
+                  <span class="min-w-0 break-words text-foreground">{{ b.ingredientName }}</span>
                   <span class="flex shrink-0 items-center gap-2">
                     @if (b.negative) {
                       <nz-tag nzColor="error">Âm kho</nz-tag>

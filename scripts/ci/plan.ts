@@ -1,7 +1,7 @@
 // Pure decision logic for change-aware CI: which jobs run, and why.
 // No I/O here, so plan.test.ts covers every decision.
 
-import { ALL, JOB_IDS, NOT_FORCED_ON_MAIN, ruleFor, type Category, type Job } from './rules'
+import { JOB_IDS, NOT_FORCED_ON_MAIN, ruleFor, type Category, type Job } from './rules'
 
 /** One entry of `git diff --name-status`: renames and copies keep both paths. */
 export interface Change {
@@ -80,7 +80,7 @@ function classify(paths: string[]) {
     }
   }
   if (unknown.length) {
-    for (const job of ALL) {
+    for (const job of JOB_IDS) {
       jobs[job].run = true
       jobs[job].reasons.push(`${unknown.length} unclassified file${unknown.length === 1 ? '' : 's'}: running everything`)
     }
@@ -89,7 +89,7 @@ function classify(paths: string[]) {
 }
 
 function force(jobs: Record<Job, JobDecision>, reason: string, except: readonly Job[] = []) {
-  for (const job of ALL) {
+  for (const job of JOB_IDS) {
     if (except.includes(job)) continue
     jobs[job].run = true
     jobs[job].reasons.unshift(reason)

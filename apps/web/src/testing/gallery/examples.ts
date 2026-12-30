@@ -60,9 +60,16 @@ export const EXAMPLES: readonly Example[] = [
   {
     path: 'states',
     label: 'Trạng thái dữ liệu',
-    shows: 'Tải lần đầu, làm mới, đang gửi, trống, không khớp, thử lại, bị từ chối và hết phiên.',
+    shows: 'Tải lần đầu, làm mới, đang gửi, người khác vừa sửa, trống, không khớp, thử lại, bị từ chối và hết phiên.',
     source: 'apps/web/src/testing/gallery/pages/states-page.ts',
     load: () => import('./pages/states-page').then((m) => m.StatesPage),
+  },
+  {
+    path: 'hints',
+    label: 'Gợi ý',
+    shows: 'Gợi ý cho nút chỉ có biểu tượng, chữ bị cắt và chi tiết thêm; trong bảng và hộp thoại.',
+    source: 'apps/web/src/app/shared/ui/hint.ts',
+    load: () => import('./pages/hints-page').then((m) => m.HintsPage),
   },
   {
     path: 'pos-sheet',

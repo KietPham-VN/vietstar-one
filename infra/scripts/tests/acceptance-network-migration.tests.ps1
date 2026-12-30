@@ -374,6 +374,18 @@ try {
         Assert-Done (Invoke-Migration -Confirmed) 'a migration whose engine answers in another zone'
     }
 
+    Test-Case 'an interrupted migration does not continue on data that another operation left half changed' {
+        New-InterruptedInstance
+        # A restore that was cut off, and the start after it: the data services run, nothing else does.
+        foreach ($name in @($fx.containers.Keys | Where-Object { $_ -notmatch '-(app|caddy|postgres|garage)$' })) { $fx.containers[$name].Status = 'exited' }
+        Set-ClosedState 'restore' @{ backup = 'whole.tar.age' } -Changed
+        $said = try { Assert-ClosedAllows 'network-migrate' } catch { "$_" }
+        if ($said -notlike '*network-migrate is refused and nothing was changed*demo:restore*whole.tar.age*') { throw "Not refused: $said" }
+        Clear-ClosedState
+        if (Assert-ClosedAllows 'network-migrate') { throw 'Refused without a record.' }
+        Assert-Done (Invoke-Migration -Confirmed) 'once the data is whole'
+    }
+
     Test-Case 'an instance that was not deployed yet only changes its setting' {
         Reset-Acceptance
         $settings = Get-Settings; $settings.Remove('dynamic_range'); Write-PrivateJson $settingsFile $settings

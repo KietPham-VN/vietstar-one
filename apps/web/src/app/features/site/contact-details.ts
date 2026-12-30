@@ -73,7 +73,7 @@ export function formatPhone(phone: string): string {
           <dt class="flex items-center gap-3 text-label-sm text-muted uppercase">
             <svg lucideClock [strokeWidth]="1.75"></svg>Giờ làm việc
           </dt>
-          <dd class="mt-1 text-body-md break-words whitespace-pre-line text-foreground">{{ c.businessHours }}</dd>
+          <dd class="mt-1 text-body-md break-words whitespace-pre-line text-foreground tabular-nums">{{ c.businessHours }}</dd>
         </div>
       }
     </dl>

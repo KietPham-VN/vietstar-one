@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Micro-benchmarks of CPU-bound work, run by hand with task perf:dotnet. Not a test project: CI only compiles it.</Description>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Vietstar.Catalog/Vietstar.Catalog.csproj" />
+    <PackageReference Include="BenchmarkDotNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Vietstar.Catalog.Tests/Support/TestImages.cs" Link="TestImages.cs" />
+  </ItemGroup>
+</Project>

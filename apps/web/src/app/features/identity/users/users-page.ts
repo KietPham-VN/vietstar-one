@@ -17,6 +17,7 @@ import { Can } from '../../../shared/ui/can'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DetailLink } from '../../../shared/ui/detail-link'
 import { DateTime } from '../../../shared/ui/form-field'
+import { Hint } from '../../../shared/ui/hint'
 import { ListStatus } from '../../../shared/ui/list-status'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -45,6 +46,7 @@ const COLUMNS: readonly SortColumn[] = [
     CursorFooter,
     DateTime,
     DetailLink,
+    Hint,
     ListStatus,
     PageHeader,
     QueryState,
@@ -130,9 +132,12 @@ const COLUMNS: readonly SortColumn[] = [
                         >{{ initials(user.displayName || user.username) }}</span
                       >
                       <div class="min-w-0">
-                        <a [routerLink]="['/admin/users', user.id]" class="block truncate text-label-lg text-primary hover:underline">{{
-                          user.displayName || user.username
-                        }}</a>
+                        <a
+                          [routerLink]="['/admin/users', user.id]"
+                          vsHint
+                          class="block truncate text-label-lg text-primary hover:underline"
+                          >{{ user.displayName || user.username }}</a
+                        >
                         <code class="font-mono text-mono-sm text-muted">{{ user.username }}</code>
                       </div>
                     </div>
