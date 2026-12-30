@@ -9,6 +9,10 @@ const boxOf = async (part: Locator) => {
   if (!box) throw new Error('not drawn')
   return box
 }
+const middleOf = async (part: Locator) => {
+  const { y, height } = await boxOf(part)
+  return y + height / 2
+}
 
 test('a product name of 100 characters leaves every column in sight and is there in full (#208)', async ({ page }) => {
   await openStaff(page, '/admin/products', 1366)
@@ -22,4 +26,33 @@ test('a product name of 100 characters leaves every column in sight and is there
   ])
   // On one line, as before.
   expect((await boxOf(table.getByRole('link', { name: 'Máy xay G64', exact: true }))).height).toBeLessThan(24)
+})
+
+test('the size of a photo is on one line and its buttons are beside it at 360 px (#226)', async ({ page }) => {
+  await openStaff(page, '/admin/products/p-1', 360)
+  await main(page).getByRole('tab', { name: 'Ảnh (2)' }).click()
+  const photos = main(page).locator('vs-product-photos li')
+  await expect(photos).toHaveCount(2)
+  const size = photos.first().getByText('1200 × 900 px')
+  expect(await size.evaluate((text) => text.getClientRects().length)).toBe(1)
+  const picture = await boxOf(photos.first().getByRole('img'))
+  const remove = await boxOf(photos.first().getByRole('button', { name: 'Xóa ảnh 1' }))
+  expect(remove.y).toBeGreaterThanOrEqual(picture.y)
+  expect(remove.y + remove.height).toBeLessThanOrEqual(picture.y + picture.height)
+})
+
+test('the button that removes an ingredient is beside it at 360 px (#226)', async ({ page }) => {
+  await openStaff(page, '/operations/recipes/v-1', 360)
+  const line = main(page).getByRole('group', { name: 'Dòng 2' })
+  const remove = await middleOf(line.getByRole('button', { name: 'Bỏ dòng 2' }))
+  expect(Math.abs(remove - (await middleOf(line.getByLabel('Nguyên liệu 2'))))).toBeLessThanOrEqual(1)
+})
+
+test('the initials and the warning icon keep their size at 360 px (#226)', async ({ page }) => {
+  await openStaff(page, '/admin/users/u-1', 360)
+  const { width, height } = await boxOf(main(page).locator('vs-user-header').getByText('KQ', { exact: true }))
+  expect([width, height]).toEqual([44, 44])
+  await openStaff(page, '/sessions', 360)
+  const icon = await boxOf(main(page).locator('section', { hasText: 'Đăng xuất khỏi mọi thiết bị' }).locator('svg').first())
+  expect([icon.width, icon.height]).toEqual([16, 16])
 })
