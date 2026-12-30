@@ -350,11 +350,13 @@ try {
         New-InterruptedInstance
         foreach ($to in $true, $false) {
             $record = Read-Json (Get-MigrationFile); $record['to'] = $to; Write-PrivateJson (Get-MigrationFile) $record
-            $next = "task demo:network-migrate -- -Instance $Instance$(if (-not $to) { ' -Off' }) shows the plan, and with -ConfirmNetworkReplacement as well it goes on."
+            $next = "task demo:network-migrate -- -Instance $Instance$(if (-not $to) { ' -Off' }) checks and changes nothing, and with -ConfirmNetworkReplacement as well it goes on."
             foreach ($name in 'up', 'deploy', 'rollback', 'start', 'restart') { if ((Get-Notice $name) -notlike "*did not finish. Finish it first: $next") { throw "$($name): $(Get-Notice $name)" } }
         }
         foreach ($name in 'status', 'plan', 'stop', 'network-migrate') { Assert-Equal (Get-Notice $name) '' }
         & { function Get-ClosedState { @{ changed = $true } }; Assert-Equal (Get-Notice 'start') '' }
+        # Closed with whole data: a start opens the instance, and nothing else would mention the migration.
+        & { function Get-ClosedState { @{ changed = $false } }; if (-not (Get-Notice 'start')) { throw 'A start of an instance that is closed with whole data says nothing.' } }
         foreach ($text in '', 'null', '{}', '{') {
             [IO.File]::WriteAllText((Get-MigrationFile), $text)
             if ((Get-Notice 'up') -notlike '*did not finish. Its record *cannot be read*demo-runbook#network-migration.') { throw "'$text': $(Get-Notice 'up')" }
