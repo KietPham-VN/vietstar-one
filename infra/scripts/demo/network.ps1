@@ -45,14 +45,23 @@ function Get-StateNetwork($Document) {
     @($module | ForEach-Object { $_['resources'] } | Where-Object { $_ -and $_['type'] -ceq 'docker_network' } | ForEach-Object { $_['values'] }) | Select-Object -First 1
 }
 
+# Whether a network was created with a range for the addresses the engine gives out.
+function Test-NetworkRange($Network) { [bool] @(${Network}?['ipam_config'] | Where-Object { $_ -and $_['ip_range'] }).Count }
+
 # dynamic_range for the settings init writes for the first time: on, unless the state already records a network
 # (its settings file was lost), which keeps what it has.
 function Get-InitialDynamicRange {
     $network = Get-StateNetwork (Get-WorkspaceDocument)
-    -not $network -or [bool] @($network['ipam_config'] | Where-Object { $_ -and $_['ip_range'] }).Count
+    -not $network -or (Test-NetworkRange $network)
 }
 
+# By the network where the state holds one: the setting alone can be edited, and gives an existing network no range.
 function Get-NetworkSummary($Settings) {
+    $network = try { Get-StateNetwork (Get-WorkspaceDocument) } catch { $null }
+    if ($network -and (Test-NetworkRange $network) -ne [bool] $Settings['dynamic_range']) {
+        $has, $asks = if ($Settings['dynamic_range']) { 'without', 'with' } else { 'with', 'without' }
+        return "$($Settings.subnet), $has a reserved range for containers without a fixed address, but the settings ask for one $($asks): demo:plan and demo:up refuse to replace the network"
+    }
     if ($Settings['dynamic_range']) { "$($Settings.subnet); containers without a fixed address get theirs from $(Get-DynamicRange $Settings.subnet)" }
     else { "$($Settings.subnet), without a reserved range for containers without a fixed address" }
 }

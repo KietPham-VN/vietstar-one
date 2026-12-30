@@ -173,7 +173,7 @@ try {
         $settings = Get-Settings
         Assert-Equal "$($settings.name_prefix) $($settings.instance_purpose) $($settings.public_url) $($settings.http_port) $($settings.subnet)" "$prefix demo https://demo.example.test 18090 172.31.250.0/24"
         if (-not (Test-PrivateFile $settingsFile) -or -not (Test-PrivateFile (Get-DemoRuntimeFile))) { throw 'init wrote a file that is not owner-only.' }
-        Assert-Equal ($script:log -join ', ') 'write runtime.json, backend, terraform workspace list, terraform workspace select, terraform show, write settings.tfvars.json'
+        Assert-Equal ($script:log -join ', ') 'write runtime.json, backend, terraform workspace list, terraform workspace select, terraform show, write settings.tfvars.json, terraform show'
         Assert-Initialized
     }
 
