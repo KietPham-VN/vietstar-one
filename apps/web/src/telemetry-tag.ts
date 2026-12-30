@@ -6,7 +6,7 @@
 export function telemetryTag(env: Record<string, string | undefined>): string {
   const sample = env['VIETSTAR_BROWSER_TELEMETRY_SAMPLE'] ?? ''
   if (sample === '') return ''
-  const share = /^[\d.]+$/.test(sample) ? Number(sample) : NaN
+  const share = /^[\d.]+$/.test(sample) ? Number(sample) : Number.NaN
   if (share > 0 && share <= 1) {
     const release = env['VIETSTAR_RELEASE'] ?? ''
     return `<meta name="vietstar-telemetry" content="${sample};${/^[\w.-]{1,60}$/.test(release) ? release : 'unknown'}">`

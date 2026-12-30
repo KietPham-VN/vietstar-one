@@ -130,6 +130,35 @@ describe('browser metrics', () => {
     ])
   })
 
+  it('leaves out what belongs to a page that was left before the measuring began, and measures from there on', async () => {
+    const router = TestBed.inject(Router)
+    const landed = vi.spyOn(performance, 'getEntriesByType')
+    landed.mockReturnValue([{ name: 'https://site.example.test/products/may-xay' } as PerformanceNavigationTiming])
+    await router.navigateByUrl('/products/may-xay')
+    await router.navigateByUrl('/contact')
+    const now = vi.spyOn(performance, 'now').mockReturnValue(3_000)
+    start()
+    measure('LCP', 900, 850)
+    measure('CLS', 0)
+    now.mockReturnValue(6_000)
+    measure('INP', 40, 5_000)
+    hide()
+    expect(bodies()[0]?.['vitals']).toEqual([{ name: 'INP', value: 40, route: '/contact' }])
+  })
+
+  it('keeps the first page when only its query changed before the measuring began', async () => {
+    const router = TestBed.inject(Router)
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+      { name: 'https://site.example.test/contact' } as PerformanceNavigationTiming,
+    ])
+    await router.navigateByUrl('/contact')
+    await router.navigateByUrl('/contact?topic=machines')
+    start()
+    measure('LCP', 900, 850)
+    hide()
+    expect(bodies()[0]?.['vitals']).toEqual([{ name: 'LCP', value: 900, route: '/contact' }])
+  })
+
   it.each([
     [390, 'mobile'],
     [768, 'tablet'],

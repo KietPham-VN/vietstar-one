@@ -28,6 +28,16 @@ function deviceClass(width: number): string {
 }
 
 /**
+ * Whether the page the browser opened is still the one that shows. This code loads late, and someone quick has gone on
+ * by then; which page they left is not known here, and to remember it would be work for every visit that is not measured.
+ */
+function stillOnFirstPage(router: Router): boolean {
+  if (!router.lastSuccessfulNavigation()?.previousNavigation) return true
+  const opened = performance.getEntriesByType('navigation')[0]?.name
+  return opened !== undefined && new URL(opened).pathname === router.url.split(/[?#]/)[0]
+}
+
+/**
  * Measures LCP, INP and CLS of this page view and collects its failed calls. Loaded only when an environment asks for
  * it (telemetry.ts). web-vitals is used without its attribution build, whose reports name elements and addresses.
  */
@@ -47,7 +57,7 @@ class BrowserMetrics {
 
   constructor(app: ApplicationRef) {
     const router = app.injector.get(Router)
-    this.visits = [{ at: 0, route: routeTemplate(router) }]
+    this.visits = [{ at: stillOnFirstPage(router) ? 0 : performance.now(), route: routeTemplate(router) }]
     router.events.subscribe((event) => {
       if (event instanceof NavigationEnd) this.opened(routeTemplate(router))
     })
@@ -87,7 +97,9 @@ class BrowserMetrics {
     // Without an entry (no shift, or a page restored from the browser's cache) it belongs to the page the view began on:
     // the first of the document (its time is 0), or the one that was open when the browser restored it.
     const at = entries[0]?.startTime ?? navigationStartTime
-    const route = this.visits.findLast((visit) => visit.at <= at)?.route ?? '/'
+    const route = this.visits.findLast((visit) => visit.at <= at)?.route
+    // Of a page that was left before the measuring began: no value is better than one under another page's name.
+    if (route === undefined) return
     this.vitals.push({ name, value: name === 'CLS' ? Math.round(value * 10_000) / 10_000 : Math.round(value), route })
   }
 
