@@ -157,7 +157,7 @@ export class Hint {
   private refresh(): void {
     const text = this.text()
     if (text) {
-      if (!this.overlay) this.openAndCheck()
+      if (!this.overlay) this.open()
       this.panel?.setInput('text', text)
       this.overlay?.updatePosition()
       return
@@ -168,18 +168,6 @@ export class Hint {
       this.hovered = this.host.matches(':hover')
     }
     if (!this.hovered && !this.focused) this.hide()
-  }
-
-  /**
-   * Looks once more in the next frame. A size that was read between two frames, and is back to what it was when the
-   * next one is drawn, is no change to the ResizeObserver, and the hint of a text that fits again would stay.
-   */
-  private openAndCheck(): void {
-    this.open()
-    const opened = this.overlay
-    requestAnimationFrame(() => {
-      if (opened && this.overlay === opened) this.refresh()
-    })
   }
 
   private open(): void {
@@ -233,6 +221,12 @@ export class Hint {
     }
     this.document.addEventListener('scroll', scrolled, { signal, capture: true, passive: true })
     this.document.addEventListener('pointerdown', pressed, { signal, capture: true, passive: true })
+    // Anything here may ask between two frames, at a window size that is gone when the next one is drawn. To the
+    // ResizeObserver that is no change, and what the hint did for that size would stay; the window tells of it.
+    const sized = () => {
+      this.refresh()
+    }
+    this.document.defaultView?.addEventListener('resize', sized, { signal, passive: true })
     const resized = new ResizeObserver(() => {
       this.refresh()
     })
