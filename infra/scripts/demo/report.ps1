@@ -149,6 +149,8 @@ function Remove-UnusedReleaseImages {
     $state = Get-SlotState
     foreach ($slot in $state.slots.Values) { foreach ($value in $slot.images.Values) { $null = $keep.Add($value) } }
     $null = $keep.Add($state.keycloak)
+    # The release an up is still to apply, where it stopped before its full apply.
+    foreach ($value in (Get-UnfinishedUp $state | Where-Object { $_['images'] } | ForEach-Object { $_.images.Values })) { $null = $keep.Add($value) }
     foreach ($image in @(Invoke-Docker ps --all --filter "label=io.vietstar-one.instance=$prefix" --format '{{.Image}}')) { $null = $keep.Add($image) }
     $removed = @()
     foreach ($reference in @($history | ForEach-Object { $_['images'].Values } | Select-Object -Unique)) {

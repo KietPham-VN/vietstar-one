@@ -19,9 +19,10 @@
 # Terraform only (acceptance-fixture.ps1). Judged by effects: the calls that
 # crossed that boundary, the files of the instance and the engine's objects.
 #
-# up records the slot state before it applies it (the record is what a first
-# deployment that did not finish is recognised by). The last cases fail up at
-# each step behind that record and hold what the record is acted on with:
+# up records what it is to apply before it applies it (what a first deployment
+# that did not finish is recognised by, and what a repeated up completes). The
+# last cases fail up at each step behind that record and hold what the record
+# is acted on with (what it says is acceptance-lifecycle.tests.ps1):
 # repeating up completes it; a deploy, a rollback and a cleanup stop, or move
 # traffic only behind a validation, and never replace or remove the slot that
 # serves on the strength of a record that was not applied.
@@ -31,12 +32,6 @@ param()
 
 . (Join-Path $PSScriptRoot 'acceptance-fixture.ps1')
 
-# Saved state: blue live with release A, green the standby with release B; Caddy runs and serves blue.
-function New-RunningInstance([switch] $WithoutStandby) {
-    New-DeployedInstance
-    if (-not $WithoutStandby) { Add-Slot 'green' $releaseB }
-    $fx.log.Clear(); $fx.effects.Clear()
-}
 function Set-Caddy([string] $Status) { $fx.containers["$prefix-caddy"].Status = $Status }
 
 # up must stop, and everything an operator could look at must be as it was.
@@ -71,25 +66,6 @@ function Assert-UpGoesOn([scriptblock] $Arrange) {
     if (-not ($fx.log -contains 'smoke full blue live')) { throw 'up ended without checking the instance through the live origin.' }
 }
 
-# The steps of up behind its record of the slot state, each failing once. $Reads is how many times up read the
-# routing before the record (twice where Caddy runs, never on a first deployment).
-$upSteps = [ordered] @{
-    'the storage plan' = { Set-FakeFault 'terraform plan storage' }
-    'the storage apply' = { Set-FakeFault 'terraform apply' }
-    'the wait for PostgreSQL' = { Set-FakeFault '*State.Health*-postgres' 'the engine did not answer' -Times -1 }
-    'the Garage layout' = { Set-FakeFault 'garage init*' }
-    'the migrations' = { Set-FakeFault 'engine run --rm -i*' 'the migration failed (injected)' }
-    'the full plan' = { Set-FakeFault 'terraform plan' }
-    'the full apply, before its first change' = { $fx.interrupt = @{ Apply = $fx.applies + 2; After = 0 } }
-    'the full apply, between two changes' = { $fx.interrupt = @{ Apply = $fx.applies + 2; After = 1 } }
-    'the routing after the apply' = { param($Reads) $script:routingReads = 0; $script:routingKept = $Reads; $fx.caddyRead = { $script:routingReads++; if ($script:routingReads -gt $script:routingKept) { @{ Exit = 1; Out = @(); Err = 'exec failed' } } } }
-    'the wait for the instance' = { Set-FakeFault '*State.Health*-worker' 'the engine did not answer' -Times -1 }
-    'the smoke test' = { Set-FakeFault 'smoke full*' }
-}
-# The two ups of an instance that runs: the recorded release again, and another one in place (-Force).
-$upKinds = @(@{ Name = 'the recorded release'; Asked = ''; Applied = $releaseA }, @{ Name = 'another release in place'; Asked = $releaseC; Applied = $releaseC })
-# The failure is over: what it left is what the next action finds.
-function Clear-UpFault { $fx.faults.Clear(); $fx.caddyRead = $null; $fx.interrupt = $null; $fx.log.Clear(); $fx.effects.Clear() }
 # up on blue (release A) with the standby green (release B), failing at one step.
 function New-FailedUp($Kind, [string] $Step) {
     New-RunningInstance

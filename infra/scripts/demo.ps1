@@ -280,6 +280,7 @@ function Invoke-Plan([switch] $Apply, $ImageOverride, [string[]] $Targets = @(),
         Assert-PlanSafety $plan $Allowed
         Assert-PostgresMajorPlan $plan -Allow:$script:allowPostgresMajorChange
         if ($Apply) {
+            Start-UpApply
             Invoke-Terraform apply -input=false -lock-timeout=30s -compact-warnings $file
             # A new pod means a new network namespace behind the same name and
             # address; Caddy's pooled upstream connections must not outlive it.
@@ -461,39 +462,40 @@ function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string]
 # schema exists before the server starts, then everything else in slot blue.
 # An instance from before blue-green is converted with one full apply instead
 # (the pod changes its alias, so Garage and Caddy are recreated): a short
-# interruption, the owner's decision for the real demo.
+# interruption, the owner's decision for the real demo. (Test-WholeApply,
+# demo/lifecycle.ps1).
 function Invoke-Up([string] $Release) {
     Assert-Initialized
-    $settings = Get-Settings
-    $asked, $Release = $Release, (Get-UpRelease $Release $settings['release'])
+    $asked, $Release = $Release, (Get-UpRelease $Release (Get-Settings)['release'])
     if (-not $Release) { throw 'Pass the release with -Image <repo>:sha-<commit>.' }
     # Before anything else asks the engine or writes: an engine that does not answer is said as that.
     Assert-UpRouting $asked
     $images = Get-Image $Release
-    $converting = (Test-Provisioned) -and -not (Get-SlotState)
-    if ($converting -and $Instance -eq 'default' -and -not $ConfirmSlotConversion) {
-        throw 'This DEMO predates blue-green slots. Converting it recreates Garage and Caddy once (a short interruption): repeat with -ConfirmSlotConversion (owner decision).'
-    }
+    $converting = Test-WholeApply (Get-SlotState)
     $slot = (Get-SlotState)?.active ?? 'blue'
     $slots = [ordered] @{ $slot = [ordered] @{ release = $Release; images = $images } }
-    Save-SlotState (New-UpState $slot $Release $images)
-    if (-not $converting) {
-        Write-Host 'Provisioning network, PostgreSQL and Garage ...'
-        Invoke-Plan -Apply -ImageOverride $images -Slots $slots -Targets @('module.network', 'module.postgres', 'module.garage')
+    # Each step is recorded before it begins, and what the steps applied once it was (demo/lifecycle.ps1).
+    Invoke-UpOperation $slot $Release $images {
+        if (-not $converting) {
+            Write-Host 'Provisioning network, PostgreSQL and Garage ...'
+            Invoke-Plan -Apply -ImageOverride $images -Slots $slots -Targets @('module.network', 'module.postgres', 'module.garage')
+        }
+        $state = Get-State
+        Enter-UpStep 'storage-health' 'applying'
+        Wait-Healthy @($state.containers.value.postgres, $state.containers.value.garage)
+        Initialize-Garage $state $state.containers.value.garage
+        Enter-UpStep 'migrations' 'applying' "Applying migrations with $($images.backend) ..."
+        if (-not (Test-Admin $state $images.backend @('migrate'))) { throw 'Migrations failed; the application was not started.' }
+        Enter-UpStep 'full-plan' 'applying' 'Applying the full configuration ...'
+        Invoke-Plan -Apply -ImageOverride (Get-ServiceImages $images) -Slots $slots
+        Save-UpApplied $Release (Get-ServiceImages $images)
+        Set-EdgeRouting $slot $slot
+        Enter-UpStep 'health' 'validating'
+        Wait-Healthy @((Get-InstanceContainers).Values) 300
+        Initialize-Garage $state $state.containers.value.garage
+        Enter-UpStep 'smoke-test' 'validating'
+        Invoke-Smoke
     }
-    $state = Get-State
-    Wait-Healthy @($state.containers.value.postgres, $state.containers.value.garage)
-    Initialize-Garage $state $state.containers.value.garage
-    Write-Host "Applying migrations with $($images.backend) ..."
-    if (-not (Test-Admin $state $images.backend @('migrate'))) { throw 'Migrations failed; the application was not started.' }
-    Write-Host 'Applying the full configuration ...'
-    Invoke-Plan -Apply -ImageOverride (Get-ServiceImages $images) -Slots $slots
-    Save-Release $Release (Get-ServiceImages $images)
-    Set-EdgeRouting $slot $slot
-    $containers = Get-InstanceContainers
-    Wait-Healthy @($containers.Values) 300
-    Initialize-Garage $state $containers.garage
-    Invoke-Smoke
 }
 
 function Invoke-Status {
@@ -536,7 +538,7 @@ function Invoke-Logs {
 }
 
 function Invoke-Stop {
-    $containers = Get-InstanceContainers (Get-GoneStandby)
+    $containers = Get-InstanceContainers (Get-AbsentServices)
     $null = Invoke-ExtraContainers stop @($containers.Values)
     foreach ($service in @(Get-StopOrder @($containers.Keys))) {
         Invoke-Docker stop $containers[$service] | Out-Null
@@ -546,14 +548,13 @@ function Invoke-Stop {
 
 function Invoke-Start {
     $state = Get-State
-    $containers = Get-InstanceContainers (Get-GoneStandby)
+    $containers = Get-InstanceContainers (Get-AbsentServices)
     foreach ($service in @($containers.Keys)) {
         Invoke-Docker start $containers[$service] | Out-Null
-        if ($service -eq 'garage') { Wait-Healthy @($containers.postgres, $containers.garage) }
+        if ($service -eq 'garage') { Wait-Stores $containers }
     }
-    Wait-Healthy (@($containers.Values) + @(Invoke-ExtraContainers start @($containers.Values))) 300
-    Initialize-Garage $state $containers.garage
-    Write-Host "Instance '$Instance' is running."
+    if (-not $containers.Contains('garage')) { Wait-Stores $containers }
+    Complete-Start $state $containers
 }
 
 # The first administrator (bootstrap-admin: the account and its Keycloak user),

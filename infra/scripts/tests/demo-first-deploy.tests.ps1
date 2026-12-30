@@ -238,7 +238,7 @@ try {
         $secrets = Reset-Instance
         Invoke-QuietInit; $script:log.Clear()
         Invoke-QuietDeploy
-        Assert-Equal ($script:log -join ', ') 'image, write slots.json, storage volumes, storage containers, healthy 2, garage, admin migrate, full apply, write settings.tfvars.json, routing blue blue, healthy 3, garage, smoke, history'
+        Assert-Equal ($script:log -join ', ') 'image, write slots.json, storage volumes, storage containers, write slots.json, healthy 2, garage, write slots.json, admin migrate, write slots.json, full apply, write slots.json, write settings.tfvars.json, routing blue blue, write slots.json, healthy 3, garage, write slots.json, smoke, write slots.json, history'
         Assert-Equal "$((Get-SlotState).active) $((Get-Settings).release) $((Get-Settings).images.backend)" "blue $release $release-backend"
         Assert-Equal (Get-FileState $secretsFile) $secrets
     }
@@ -273,10 +273,14 @@ try {
             $script:fault = $step
             Assert-Fails { Invoke-QuietDeploy } "interrupted at $step"
             Assert-Equal "$step -> $((Get-Settings).release)" "$step -> $release"
+            # It never passed its checks, so another deploy would keep it as the standby: only with -Force.
+            Assert-Fails { Invoke-QuietDeploy } '*first deployment that never passed its validation and smoke test. Nothing was changed. task demo:up*repeats them*-Force*'
+            $Force = $true
             Assert-Fails { Invoke-QuietDeploy } 'the blue-green path was taken'
+            $Force = $false
             $script:log.Clear()
             Invoke-QuietUp
-            Assert-Equal "$step -> $($script:log[-1]) $((Get-SlotState).active) $($script:engine['stack'])" "$step -> smoke blue blue"
+            Assert-Equal "$step -> $($script:log[-2]) $((Get-SlotState).active) $($script:engine['stack'])" "$step -> smoke blue blue"
         }
     }
 

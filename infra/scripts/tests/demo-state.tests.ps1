@@ -4,7 +4,7 @@
 # asks the engine about Caddy before it applies the saved slot state, and stops where the live slot is unknown; a
 # slot state that is lost or damaged is never read as an instance from before blue-green; a deploy never creates
 # the stack again on an instance that has deployed before; an instant rollback looks at the plan of its shared
-# step and at the schema as the live slot knows it before traffic moves; a torn history line is skipped; and the
+# step before traffic moves; a torn history line is skipped; and the
 # status shows what Caddy serves. The fixture is demo-switch-fixture.ps1. Run: task test:scripts
 [CmdletBinding()]
 param()
@@ -270,28 +270,7 @@ try {
         Assert-Equal "[$((Invoke-TestRollback).Thrown)] $(Get-Slots)" '[] blue: blue release-a live verified, green release-b standby verified'
     }
 
-    Test-Case 'a rollback classifies the migrations by the release of the live slot, not by settings an interrupted switch left behind' {
-        Reset-Instance -Standby 'release-a'
-        # The switch to release-b was killed before it recorded the release: the settings still name release-a.
-        $script:settings.release = 'release-a'; $script:settings.images = Get-Image 'release-a'
-        Set-Item function:Assert-RollbackSafe $realRollbackSafe
-        Set-Item function:Get-MigratePlan $realMigratePlan
-        function Invoke-Admin($State, [string] $Reference, [string[]] $Arguments, [switch] $Capture) {
-            $script:calls.Add("admin $Reference $Arguments")
-            $script:adminOutput = switch ("$Reference $Arguments") {
-                'release-a-backend migrate-status' { 'schema: Current; applied 1, pending [], unknown to this release [M2]' }
-                'release-b-backend migrate-plan' { '{"migrations":[{"id":"M1","phase":"expand"},{"id":"M2","phase":"expand"}]}' }
-                default { '{"migrations":[{"id":"M1","phase":"expand"}]}' }
-            }
-        }
-        $run = Invoke-TestRollback
-        Assert-Equal "[$($run.Thrown)] $(Get-Slots)" '[] blue: blue release-a live verified, green release-b standby verified'
-        Assert-Like $run.Said '*Schema: release-a does not know M2, all expansions it tolerates.*'
-        Assert-Equal "$('admin release-b-backend migrate-plan' -in $script:calls) $('admin release-a-backend migrate-plan' -in $script:calls)" 'True False'
-    }
-
     # --- The history ---
-
     Test-Case 'a torn line in the history is skipped and said once, and the next entry starts on a line of its own' {
         $historyFile = Join-Path $scratch 'deployments.jsonl'
         . (Join-Path $PSScriptRoot '../demo/history.ps1')
@@ -463,6 +442,27 @@ try {
         $started = @($script:calls | Where-Object { $_ -like 'start *' } | ForEach-Object { $_.Substring(6) })
         Assert-Equal ($started -join ' ') (@(@($ordered.Values) + "$prefix-mailpit", "$prefix-cloudflared") -join ' ')
         Assert-Equal $script:calls[-2] "healthy $(@(@($ordered.Values) + "$prefix-mailpit", "$prefix-cloudflared") -join ' ')"
+    }
+
+    # Issue #151: only an unfinished first deployment starts without a declared container.
+    Test-Case 'task demo:start of a complete instance fails on a slot container that was removed, and starts nothing' {
+        $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
+        foreach ($name in 'Invoke-Start', 'Get-InstanceContainers') {
+            . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true).Extent.Text))
+        }
+        function Get-State { @{} }
+        function Invoke-Docker {
+            if ($args[0] -eq 'start') { $script:calls.Add("start $($args[1])"); return }
+            if ("$args" -notlike 'container inspect *') { throw "unexpected engine call: $args" }
+            if ($args[-1] -like '*-green') { throw "no such container $($args[-1])" }
+            '{"io.vietstar-one.environment":"demo","io.vietstar-one.instance":"' + $prefix + '"}'
+        }
+        foreach ($standby in '', 'release-a') {
+            Reset-Instance -Standby $standby
+            $script:containers = @('blue')
+            Assert-Fails { Invoke-Start } "no such container $prefix-server-green"
+            Assert-Equal "[$($script:calls -join ',')]" '[]'
+        }
     }
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
