@@ -61,7 +61,7 @@ function Assert-Running([string[]] $Names) { foreach ($name in $Names) { if (-no
 function Invoke-Docker {
     $call = "$args".Replace("$prefix-", '')
     # PostgreSQL's address and the fixed ones (demo/network.ps1); its own cases are in demo-start-order.tests.ps1.
-    if ($call -like 'container inspect --format *IPAddress* postgres') { return '172.31.251.30' }
+    if ($call -like 'container inspect --format *IPAddress* postgres') { Step 'address'; return '172.31.251.30' }
     if ($call -match '^stop (\S+)$') { $name = $Matches[1]; Step $call { $null = $world.running.Remove($name) }; return }
     if ($call -match '^start (\S+)$') { $name = $Matches[1]; Step $call { $null = $world.running.Add($name) }; return }
     if ($call -match '^cp (.+)[\\/](database|keycloak)\.dump ') { $script:copied = $backups[$Matches[1]]; return }
