@@ -216,9 +216,14 @@ test('keyboard: skip link, collapsible sidebar and user menu', async ({ browser 
   await expect(menu).toBeFocused()
 
   await page.keyboard.press('Control+k')
-  const palette = page.getByRole('combobox', { name: 'Tìm kiếm và điều hướng' })
+  const palette = page.getByRole('combobox', { name: 'Tìm trang và thao tác' })
   await expect(palette).toBeFocused()
   await capture(page, 'light-command-palette')
+  // The field stays where it is, whatever the number of results.
+  const place = await palette.boundingBox()
+  await palette.fill('không có trang này')
+  await expect(page.getByText('Không có trang hoặc thao tác phù hợp.')).toBeVisible()
+  expect(await palette.boundingBox()).toEqual(place)
   await palette.fill('Vai trò'.slice(0, 4))
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/admin\/roles$/)

@@ -1,5 +1,6 @@
 import { Dialog, type DialogRef } from '@angular/cdk/dialog'
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal, type TemplateRef, viewChild } from '@angular/core'
+import { createGlobalPositionStrategy } from '@angular/cdk/overlay'
+import { ChangeDetectionStrategy, Component, computed, inject, Injector, input, signal, type TemplateRef, viewChild } from '@angular/core'
 import { Router } from '@angular/router'
 import { LucideDynamicIcon, LucidePlus, LucideSearch } from '@lucide/angular'
 import type { Destination } from './navigation'
@@ -19,7 +20,7 @@ function normalize(text: string): string {
 
 /**
  * Ctrl+K (or ⌘K) palette over the pages and creation actions this user may
- * open: a combobox over a listbox in a CDK dialog, operated by keyboard.
+ * open: a combobox over a listbox in a CDK dialog, operated by keyboard. It does not search records, and says so.
  */
 @Component({
   selector: 'vs-quick-search',
@@ -36,7 +37,7 @@ function normalize(text: string): string {
       <!-- The visible text is the accessible name (WCAG 2.5.3); on narrow screens it stays for assistive technology
            only, and the shortcut is announced through aria-keyshortcuts. -->
       <svg lucideSearch class="size-4" aria-hidden="true"></svg>
-      <span class="sr-only md:not-sr-only">Tìm kiếm…</span>
+      <span class="sr-only md:not-sr-only">Tìm trang, thao tác…</span>
       <kbd
         aria-hidden="true"
         class="hidden rounded-xs border border-border bg-surface-subtle px-1 font-mono text-label-sm text-muted md:inline"
@@ -45,7 +46,7 @@ function normalize(text: string): string {
     </button>
     <ng-template #panel>
       <div class="w-[min(36rem,calc(100vw-2rem))] overflow-hidden rounded-md border border-border bg-surface shadow-overlay">
-        <h2 id="quick-search-title" class="sr-only">Tìm kiếm và điều hướng</h2>
+        <h2 id="quick-search-title" class="sr-only">Tìm trang và thao tác</h2>
         <div class="flex items-center gap-2 border-b border-border px-3">
           <svg lucideSearch class="size-4 text-faint"></svg>
           <input
@@ -53,18 +54,24 @@ function normalize(text: string): string {
             type="text"
             role="combobox"
             aria-autocomplete="list"
-            aria-expanded="true"
+            [attr.aria-expanded]="results().length > 0"
             aria-controls="quick-search-list"
             aria-labelledby="quick-search-title"
             [attr.aria-activedescendant]="activeId()"
-            placeholder="Tìm trang hoặc thao tác…"
+            placeholder="Tìm trang, thao tác…"
             class="h-11 w-full bg-transparent text-body-md text-foreground outline-none"
             [value]="term()"
             (input)="setTerm(search.value)"
             (keydown)="onKey($event)"
           />
         </div>
-        <ul id="quick-search-list" role="listbox" aria-label="Kết quả" class="max-h-80 overflow-y-auto p-1">
+        <ul
+          id="quick-search-list"
+          role="listbox"
+          aria-label="Kết quả"
+          class="max-h-[min(20rem,60vh)] overflow-y-auto p-1"
+          [class.hidden]="results().length === 0"
+        >
           @for (item of results(); track item.id; let index = $index) {
             @if (index === 0 || results()[index - 1]?.group !== item.group) {
               <li role="presentation" class="px-2 pt-2 pb-1 text-label-sm text-muted uppercase">{{ item.group }}</li>
@@ -87,10 +94,17 @@ function normalize(text: string): string {
               }
               {{ item.label }}
             </li>
-          } @empty {
-            <li role="presentation" class="px-2 py-6 text-center text-body-md text-muted">Không có kết quả phù hợp.</li>
           }
         </ul>
+        <!-- Always there, so that assistive technology announces what appears in it. -->
+        <div role="status">
+          @if (results().length === 0) {
+            <div class="space-y-1 px-4 py-6 text-center">
+              <p class="text-body-md text-foreground">Không có trang hoặc thao tác phù hợp.</p>
+              <p class="text-body-sm text-muted">Sản phẩm, người dùng và các bản ghi khác được tìm trong từng danh sách.</p>
+            </div>
+          }
+        </div>
       </div>
     </ng-template>
   `,
@@ -98,6 +112,7 @@ function normalize(text: string): string {
 export class QuickSearch {
   private readonly dialog = inject(Dialog)
   private readonly router = inject(Router)
+  private readonly injector = inject(Injector)
   private readonly panel = viewChild.required<TemplateRef<unknown>>('panel')
   private ref: DialogRef | undefined
 
@@ -151,6 +166,8 @@ export class QuickSearch {
       autoFocus: 'first-tabbable',
       restoreFocus: true,
       backdropClass: 'vs-dialog-backdrop',
+      // A fixed distance from the top: in the middle, the field would move as the number of results changes.
+      positionStrategy: createGlobalPositionStrategy(this.injector).centerHorizontally().top('10vh'),
     })
     this.ref.closed.subscribe(() => (this.ref = undefined))
   }
