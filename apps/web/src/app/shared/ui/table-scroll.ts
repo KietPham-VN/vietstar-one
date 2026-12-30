@@ -19,7 +19,7 @@ const NOTHING_HIDDEN = { before: false, after: false }
   template: `
     <div
       #frame
-      class="@container overflow-x-auto focus-visible:-outline-offset-2 [&_vs-empty-state]:sticky [&_vs-empty-state]:left-4 [&_vs-empty-state]:w-[calc(100cqw-2rem)]"
+      class="@container overflow-x-auto focus-visible:-outline-offset-2 [&_vs-empty-state]:sticky [&_vs-empty-state]:left-4 [&_vs-empty-state]:w-[calc(100cqw-2rem)] [&_vs-empty-state]:px-0"
       [attr.role]="name() ? 'region' : null"
       [attr.tabindex]="name() ? 0 : null"
       [attr.aria-label]="name() || null"
