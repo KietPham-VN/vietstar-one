@@ -33,6 +33,7 @@ import { holdsSomewhere, type PermissionCode } from '../../core/identity/permiss
 import { AuthFlow } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
 import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
+import { Hint } from '../../shared/ui/hint'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { PendingLink, RouteReveal } from '../../shared/ui/route-feedback'
 import { ErrorState, LoadingState } from '../../shared/ui/states'
@@ -76,6 +77,7 @@ function leaf(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
     LucideMonitorSmartphone,
     LucideLogOut,
     LucideX,
+    Hint,
     SkipLink,
     PendingLink,
     RouteReveal,

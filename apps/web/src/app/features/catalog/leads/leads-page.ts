@@ -22,7 +22,7 @@ import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { ZALO_CHOICES } from './lead-labels'
 import { LEAD_COLUMNS, LeadsLoading } from './leads-loading'
-import { LeadContact, LeadCustomer, LeadDetails, type LeadMark, LeadNote, LeadZalo, sourceLabel } from './lead-row'
+import { LeadContact, LeadDetails, type LeadMark, LeadNote, LeadPhone, LeadZalo, sourceLabel } from './lead-row'
 
 const ZALO_LIST = ZALO_CHOICES.map((choice) => choice.code)
 const CONTACTED_LIST = ['no', 'yes'] as const
@@ -55,9 +55,9 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
     DateTime,
     ErrorAlert,
     LeadContact,
-    LeadCustomer,
     LeadDetails,
     LeadNote,
+    LeadPhone,
     LeadZalo,
     LeadsLoading,
     ListStatus,
@@ -68,7 +68,7 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
   template: `
     <vs-page-header
       title="Khách để lại số"
-      description="Yêu cầu liên hệ gửi từ website. Mở Zalo để kiểm tra số, rồi ghi lại kết quả và việc đã gọi lại."
+      description="Bấm số điện thoại để mở Zalo, sau đó cập nhật kết quả tìm kiếm và tình trạng liên hệ."
     />
     <div class="mb-3 space-y-2 rounded-md border border-border bg-surface p-3" role="search" aria-label="Lọc yêu cầu">
       <div class="flex flex-wrap items-end gap-3">
@@ -115,7 +115,10 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
             <ul aria-label="Khách để lại số">
               @for (lead of rows(); track lead.id) {
                 <li class="space-y-2 border-b border-border p-4 last:border-b-0" [attr.aria-busy]="busy().has(lead.id)">
-                  <vs-lead-customer [lead]="lead" />
+                  <div>
+                    <div class="text-label-lg break-words text-foreground">{{ lead.name }}</div>
+                    <vs-lead-phone [lead]="lead" />
+                  </div>
                   <vs-lead-note [lead]="lead" />
                   <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <vs-lead-zalo [lead]="lead" [disabled]="busy().has(lead.id)" (mark)="mark($event)" />
@@ -155,7 +158,8 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
                       <vs-date-time [value]="lead.createdAt" />
                       <div class="text-body-sm text-muted">{{ source(lead.source) }}</div>
                     </td>
-                    <td><vs-lead-customer [lead]="lead" /></td>
+                    <td class="text-label-lg break-words text-foreground">{{ lead.name }}</td>
+                    <td><vs-lead-phone [lead]="lead" /></td>
                     <td><vs-lead-note [lead]="lead" /></td>
                     <td><vs-lead-zalo [lead]="lead" [disabled]="busy().has(lead.id)" (mark)="mark($event)" /></td>
                     <td><vs-lead-contact [lead]="lead" [disabled]="busy().has(lead.id)" (mark)="mark($event)" /></td>

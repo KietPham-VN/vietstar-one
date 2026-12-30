@@ -1,7 +1,9 @@
 // NG-ZORRO styles, themed through its documented Less variables
 // (https://ng.ant.design/docs/customize-theme/en) from the shared design
 // tokens. Only the components the application uses are imported; their own
-// dependencies (the table's spinner, empty state and dropdown) come with them.
+// dependencies come with them. The table's are named here: its own list also
+// holds the pagination and the radio button, which no table shows (lists have
+// the cursor footer), 2.5 kB of the compressed stylesheet.
 //
 // Cascade: everything sits in the `zorro` cascade layer, declared between
 // Tailwind's `base` (preflight) and `utilities` layers. NG-ZORRO's component
@@ -23,7 +25,11 @@
   @import 'ng-zorro-antd/input/style/entry.less';
   @import 'ng-zorro-antd/message/style/entry.less';
   @import 'ng-zorro-antd/select/style/entry.less';
-  @import 'ng-zorro-antd/table/style/entry.less';
+  @import 'ng-zorro-antd/table/style/index.less';
+  @import 'ng-zorro-antd/table/style/patch.less';
+  @import 'ng-zorro-antd/empty/style/entry.less';
+  @import 'ng-zorro-antd/dropdown/style/entry.less';
+  @import 'ng-zorro-antd/spin/style/entry.less';
   @import 'ng-zorro-antd/tabs/style/entry.less';
   @import 'ng-zorro-antd/tag/style/entry.less';
   @import '@vietstar/design-tokens/generated/ng-zorro.less';
@@ -75,5 +81,10 @@
     color: var(--on-error);
     background: var(--on-error-container);
     border-color: var(--on-error-container);
+  }
+
+  // "Now" takes the device's time. The time picker (shared/ui/time-picker.ts) holds times of the shop's time zone.
+  .vs-time-panel .ant-picker-now {
+    display: none;
   }
 }

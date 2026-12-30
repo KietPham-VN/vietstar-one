@@ -1,6 +1,10 @@
 /*
- * The application's stylesheet: app.css without the utilities that only test code and the reference gallery
- * (src/testing) use. The gallery imports app.css itself, because an excluded folder cannot be added back.
+ * The application's stylesheet: app.css without the utilities that only the reference gallery (src/testing), the tests
+ * and the scripts use or merely mention. The gallery imports app.css itself, because an excluded folder cannot be added
+ * back.
  */
 @import './app.css';
 @source not '../testing';
+@source not '../**/*.spec.ts';
+@source not '../../e2e';
+@source not '../../scripts';

@@ -43,12 +43,13 @@ $ObserveSeconds = -1; $RetainMinutes = -1
 $dockerArgs = @(); $Action = 'up'; $Force = $false
 . (Join-Path $PSScriptRoot '../demo/runtime.ps1')
 . (Join-Path $PSScriptRoot '../demo/stack.ps1')
+. (Join-Path $PSScriptRoot '../demo/history.ps1')
 . (Join-Path $PSScriptRoot '../demo/slots.ps1')
 # What demo.ps1 loads after it once the tree has it: the checks of the saved slot state against Caddy.
 if (Test-Path -LiteralPath ($switchFile = Join-Path $PSScriptRoot '../demo/switch.ps1')) { . $switchFile }
 
 $demoAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '../demo.ps1'), [ref] $null, [ref] $null)
-foreach ($name in 'Write-PrivateJson', 'Read-Json', 'Get-Settings', 'Get-DefaultHttpsPort', 'Assert-Initialized', 'Invoke-Init', 'Save-Release', 'Invoke-Up', 'Get-DemoHistory') {
+foreach ($name in 'Write-PrivateJson', 'Read-Json', 'Get-Settings', 'Get-DefaultHttpsPort', 'Assert-Initialized', 'Invoke-Init', 'Save-Release', 'Invoke-Up') {
     $definition = $demoAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true)
     if (-not $definition) { throw "demo.ps1 has no function $name." }
     . ([scriptblock]::Create($definition.Extent.Text))
@@ -66,6 +67,12 @@ $writeJson = ${function:Write-PrivateJson}
 function Write-PrivateJson([string] $File, $Value) { Step "write $(Split-Path -Leaf $File)"; & $writeJson $File $Value }
 function Connect-StateBackend { Step 'backend' }
 function Assert-InstanceEngine { Step 'engine proof' }
+# The instance's Terraform state: nothing in it, or a network with or without a dynamic range (New-StateDocument).
+function Get-WorkspaceDocument { Step 'terraform show'; $script:document }
+function New-StateDocument([string] $Range) {
+    $network = @{ type = 'docker_network'; mode = 'managed'; values = @{ id = 'n1'; ipam_config = @(@{ subnet = '172.31.250.0/24'; gateway = '172.31.250.1'; ip_range = $Range }) } }
+    @{ values = @{ root_module = @{ resources = @(); child_modules = @(@{ address = 'module.postgres'; resources = @(@{ type = 'docker_volume'; values = @{ name = 'v' } }) }, @{ address = 'module.network'; resources = @($network) }) } } }
+}
 function Invoke-Checked([string] $Executable, [string[]] $Arguments) {
     if ($Executable -ceq $containerExecutable) { Invoke-TestEngine @Arguments; if ($LASTEXITCODE -ne 0) { throw "engine $($Arguments[0]) failed (exit $LASTEXITCODE)." }; return }
     if ($Executable -ne 'terraform') { throw "unexpected $Executable $Arguments" }
@@ -134,7 +141,7 @@ function Reset-Instance {
     if (Test-Path -LiteralPath $stateBase) { Remove-Item -LiteralPath $stateBase -Recurse -Force }
     New-PrivateDirectory $stateBase; New-PrivateDirectory $privateDir
     New-PrivateFile $secretsFile $synchronized
-    $script:fault = ''; $script:log.Clear(); $script:engine = @{}; $script:asked.Clear(); $script:containerExecutable = 'Invoke-TestEngine'
+    $script:fault = ''; $script:log.Clear(); $script:engine = @{}; $script:document = $null; $script:asked.Clear(); $script:containerExecutable = 'Invoke-TestEngine'
     $script:runtime = [pscustomobject] @{ Name = 'podman'; Detail = 'test' }
     Get-FileState $secretsFile
 }
@@ -166,7 +173,7 @@ try {
         $settings = Get-Settings
         Assert-Equal "$($settings.name_prefix) $($settings.instance_purpose) $($settings.public_url) $($settings.http_port) $($settings.subnet)" "$prefix demo https://demo.example.test 18090 172.31.250.0/24"
         if (-not (Test-PrivateFile $settingsFile) -or -not (Test-PrivateFile (Get-DemoRuntimeFile))) { throw 'init wrote a file that is not owner-only.' }
-        Assert-Equal ($script:log -join ', ') 'write runtime.json, backend, terraform workspace list, terraform workspace select, write settings.tfvars.json'
+        Assert-Equal ($script:log -join ', ') 'write runtime.json, backend, terraform workspace list, terraform workspace select, terraform show, write settings.tfvars.json, terraform show'
         Assert-Initialized
     }
 
@@ -186,7 +193,7 @@ try {
     }
 
     Test-Case 'init interrupted at any step is finished by running it again, with the same runtime and credentials' {
-        foreach ($step in 'write runtime.json', 'backend', 'terraform workspace list', 'terraform workspace select', 'write settings.tfvars.json') {
+        foreach ($step in 'write runtime.json', 'backend', 'terraform workspace list', 'terraform workspace select', 'terraform show', 'write settings.tfvars.json') {
             $secrets = Reset-Instance
             $script:fault = $step
             Assert-Fails { Invoke-QuietInit } "interrupted at $step"
@@ -195,10 +202,35 @@ try {
             $choice = (Get-DemoRuntimeChoice (Read-DemoRuntimeRecord) (Test-DemoInitialized) 'auto' $false $true) -join ','
             Assert-Equal "$step -> $choice" "$step -> $(if ($step -eq 'write runtime.json') { 'podman,docker' } else { 'podman' })"
             Invoke-QuietInit
-            Assert-Equal "$step -> $(Read-DemoRuntimeRecord)" "$step -> podman"
+            # Not deployed yet, so still a new instance: it gets the range for dynamic addresses.
+            Assert-Equal "$step -> $(Read-DemoRuntimeRecord) $((Get-Settings).dynamic_range)" "$step -> podman True"
             Assert-Equal (Get-FileState $secretsFile) $secrets
             Assert-Initialized
             if (@(Get-ChildItem -LiteralPath $privateDir -Filter '*.tmp' -Force).Count) { throw "$($step): a temporary file was left." }
+        }
+    }
+
+    # A network keeps the range it was created with, so the setting is what the network has: on for a new instance,
+    # and never written into the settings of an instance that has none.
+    Test-Case 'init reserves the dynamic range for a new instance only' {
+        $null = Reset-Instance
+        $said = "$(Invoke-Init 6>&1)"
+        if ($said -notlike '*subnet 172.31.250.0/24; containers without a fixed address get theirs from 172.31.250.128/25.*') { throw "init said: $said" }
+        Assert-Equal (Get-Settings).dynamic_range $true
+        # Settings from before the range, whether the instance was deployed or not.
+        foreach ($document in $null, (New-StateDocument '')) {
+            $settings = Get-Settings; $settings.Remove('dynamic_range'); & $writeJson $settingsFile $settings
+            $script:document = $document
+            $said = "$(Invoke-Init 6>&1)"
+            if ($said -notlike '*subnet 172.31.250.0/24, without a reserved range *') { throw "init said: $said" }
+            if ((Get-Settings).Contains('dynamic_range')) { throw 'init gave an existing instance the range.' }
+        }
+        # The settings file was lost: the network in the state decides.
+        foreach ($range in '', '172.31.250.128/25') {
+            Remove-Item -LiteralPath $settingsFile
+            $script:document = New-StateDocument $range
+            Invoke-QuietInit
+            Assert-Equal "'$range' -> $((Get-Settings).dynamic_range)" "'$range' -> $([bool] $range)"
         }
     }
 
@@ -206,7 +238,7 @@ try {
         $secrets = Reset-Instance
         Invoke-QuietInit; $script:log.Clear()
         Invoke-QuietDeploy
-        Assert-Equal ($script:log -join ', ') 'image, write slots.json, storage volumes, storage containers, healthy 2, garage, admin migrate, full apply, write settings.tfvars.json, routing blue blue, healthy 3, garage, smoke, history'
+        Assert-Equal ($script:log -join ', ') 'image, write slots.json, storage volumes, storage containers, write slots.json, healthy 2, garage, write slots.json, admin migrate, write slots.json, full apply, write slots.json, write settings.tfvars.json, routing blue blue, write slots.json, healthy 3, garage, write slots.json, smoke, write slots.json, history'
         Assert-Equal "$((Get-SlotState).active) $((Get-Settings).release) $((Get-Settings).images.backend)" "blue $release $release-backend"
         Assert-Equal (Get-FileState $secretsFile) $secrets
     }
@@ -241,10 +273,14 @@ try {
             $script:fault = $step
             Assert-Fails { Invoke-QuietDeploy } "interrupted at $step"
             Assert-Equal "$step -> $((Get-Settings).release)" "$step -> $release"
+            # It never passed its checks, so another deploy would keep it as the standby: only with -Force.
+            Assert-Fails { Invoke-QuietDeploy } '*first deployment that never passed its validation and smoke test. Nothing was changed. task demo:up*repeats them*-Force*'
+            $Force = $true
             Assert-Fails { Invoke-QuietDeploy } 'the blue-green path was taken'
+            $Force = $false
             $script:log.Clear()
             Invoke-QuietUp
-            Assert-Equal "$step -> $($script:log[-1]) $((Get-SlotState).active) $($script:engine['stack'])" "$step -> smoke blue blue"
+            Assert-Equal "$step -> $($script:log[-2]) $((Get-SlotState).active) $($script:engine['stack'])" "$step -> smoke blue blue"
         }
     }
 

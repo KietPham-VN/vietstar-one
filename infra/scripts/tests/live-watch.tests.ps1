@@ -19,6 +19,7 @@ $prefix = 'vietstar-one-demo-verify'
 $dockerArgs = @()
 # A function of this name stands in for the engine: it prints a container's status and sets the exit code.
 $containerExecutable = 'Invoke-FakeEngine'
+$scriptsDir = Join-Path $PSScriptRoot '..'
 . (Join-Path $PSScriptRoot '../demo/slots.ps1')
 . (Join-Path $PSScriptRoot '../demo/smoke.ps1')
 

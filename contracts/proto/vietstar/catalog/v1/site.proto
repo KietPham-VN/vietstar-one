@@ -17,9 +17,19 @@ message UpdateSiteContactRequest {
   string phone = 3;
   string email = 4;
   string address = 5;
+  // Free text. Ignored when business_hours_change is set. While a weekly
+  // schedule is stored it must be the text SiteContact returned: ABORTED
+  // otherwise, so a client that does not know the schedule cannot replace it.
   string business_hours = 6;
   string map_url = 7;
   string zalo_phone = 8;
+  // Absent keeps a stored schedule.
+  oneof business_hours_change {
+    // Replaces the schedule, or the free text, with this week.
+    BusinessSchedule set_business_schedule = 9;
+    // Removes the schedule and the free text; must be true.
+    bool clear_business_hours = 10;
+  }
 }
 
 message UpdateSiteContactResponse {
