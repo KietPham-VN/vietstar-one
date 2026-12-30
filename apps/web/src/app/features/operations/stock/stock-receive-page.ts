@@ -1,15 +1,27 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  type ElementRef,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { timestampFromDate } from '@bufbuild/protobuf/wkt'
+import { Code } from '@connectrpc/connect'
 import { Router, RouterLink } from '@angular/router'
 import { InventoryService } from '@vietstar/api-client/operations/inventory'
 import { NzAlertModule } from 'ng-zorro-antd/alert'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
-import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { fingerprintOf, IdempotencyKeys } from '../../../core/forms/idempotency'
 import { receiveTimeText } from '../../../core/operations/receive-time'
-import { baseUnitLabel, parseQuantity, parseUnitCost } from '../../../core/operations/values'
+import { baseUnitLabel, formatMilli, parseQuantity, parseUnitCost } from '../../../core/operations/values'
 import { P } from '../../../core/identity/permissions'
 import { workingBranch } from '../../../core/operations/working-branch'
 import { injectMutation, injectQuery } from '../../../core/query/query'
@@ -24,9 +36,12 @@ import { injectBranches } from '../shared/operations-data'
 import { optionalTextError, QUANTITY_ERROR } from '../shared/validation'
 import { localInputValue, receiptBaseMilli, receiptSummary, receiptUnits } from './receipt-unit'
 
+const UNANSWERED = 'Máy chủ chưa trả lời, nên chưa rõ hàng đã được ghi nhận hay chưa. Gửi lại đúng nội dung này sẽ không bị ghi trùng.'
+
 /**
  * Records a delivery into a branch's stock (ReceiveStock), in the unit and at the price on the supplier's document: a
- * standard unit or a pack unit of the ingredient, whose quantity counts packs and whose cost is per pack.
+ * standard unit or a pack unit of the ingredient, whose quantity counts packs and whose cost is per pack. One receipt
+ * is one ingredient; the next one of the same document can follow at once, with what the document says kept.
  */
 @Component({
   selector: 'vs-stock-receive-page',
@@ -68,10 +83,10 @@ import { localInputValue, receiptBaseMilli, receiptSummary, receiptUnits } from 
           <vs-empty-state title="Chưa nhập kho được" description="Cần có ít nhất một nguyên liệu đang dùng." />
         } @else {
           <vs-panel title="Phiếu nhập" class="max-w-3xl">
-            <form novalidate (submit)="$event.preventDefault(); save()">
+            <form novalidate (submit)="$event.preventDefault(); save('leave')">
               <div class="space-y-4 p-4">
                 @if (receive.error()) {
-                  <vs-error-alert [error]="receive.error()" />
+                  <vs-error-alert [error]="receive.error()" [overrides]="overrides" />
                 }
                 <div class="grid gap-4 sm:grid-cols-2">
                   <vs-form-field label="Chi nhánh" for="receipt-branch" [required]="true" [error]="shown()['branch']">
@@ -92,6 +107,7 @@ import { localInputValue, receiptBaseMilli, receiptSummary, receiptUnits } from 
                   </vs-form-field>
                   <vs-form-field label="Nguyên liệu" for="receipt-ingredient" [required]="true" [error]="shown()['ingredient']">
                     <select
+                      #ingredientField
                       id="receipt-ingredient"
                       name="ingredient"
                       class="vs-native-select w-full"
@@ -209,9 +225,14 @@ import { localInputValue, receiptBaseMilli, receiptSummary, receiptUnits } from 
                   </vs-form-field>
                 </div>
               </div>
-              <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
+              <div class="flex flex-wrap justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
                 <a nz-button routerLink="/operations/stock" [queryParams]="{ branch: branchCode() }">Hủy</a>
-                <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">Ghi nhận nhập kho</button>
+                <button nz-button type="button" [disabled]="saving() === 'leave'" [nzLoading]="saving() === 'stay'" (click)="save('stay')">
+                  Ghi nhận và nhập tiếp
+                </button>
+                <button nz-button nzType="primary" type="submit" [disabled]="saving() === 'stay'" [nzLoading]="saving() === 'leave'">
+                  Ghi nhận nhập kho
+                </button>
               </div>
             </form>
           </vs-panel>
@@ -224,7 +245,10 @@ export class StockReceivePage {
   private readonly router = inject(Router)
   private readonly queryClient = inject(QueryClient)
   private readonly notify = inject(NzMessageService)
-  private readonly idempotency = new IdempotencyKey()
+  /** A receipt without an answer stays one receipt when it is sent again, also after other lines of the document. */
+  private readonly attempts = new IdempotencyKeys()
+  private readonly ingredientField = viewChild<ElementRef<HTMLSelectElement>>('ingredientField')
+  protected readonly overrides = { [Code.Unavailable]: UNANSWERED, [Code.DeadlineExceeded]: UNANSWERED }
   /** The `branch` query parameter: the branch to receive at. */
   readonly branch = input<string>()
 
@@ -263,7 +287,8 @@ export class StockReceivePage {
   )
   protected readonly reference = signal('')
   protected readonly note = signal('')
-  protected readonly saving = signal(false)
+  /** Where the receipt being sent leads: to the stock, or to the next line here. */
+  protected readonly saving = signal<'leave' | 'stay' | undefined>(undefined)
   private readonly submitted = signal(false)
 
   private readonly ingredient = computed(() => this.ingredients().find((i) => i.id === this.ingredientId()))
@@ -325,7 +350,7 @@ export class StockReceivePage {
     this.cost.set('')
   }
 
-  protected async save(): Promise<void> {
+  protected async save(then: 'leave' | 'stay'): Promise<void> {
     this.submitted.set(true)
     this.now.set(localInputValue(new Date()))
     this.clock.set(Date.now())
@@ -345,16 +370,31 @@ export class StockReceivePage {
     }
     // The branch the receipt is for, even if the picker changes while it is sent.
     const branchCode = this.branchCode()
-    this.saving.set(true)
+    const line = `${this.ingredient()?.name ?? ''}, ${formatMilli(input.quantity.milli)} ${unit.label}`
+    this.saving.set(then)
     try {
-      await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.receive.mutate({ ...input, idempotencyKey }))
+      await this.attempts.run(fingerprintOf(input), (idempotencyKey) => this.receive.mutate({ ...input, idempotencyKey }))
       this.queryClient.invalidate(InventoryService)
+      if (then === 'stay') {
+        this.notify.success(`Đã ghi nhận nhập kho: ${line}.`)
+        this.startNextLine()
+        return
+      }
       this.notify.success('Đã ghi nhận nhập kho.')
       await this.router.navigate(['/operations/stock'], { queryParams: { branch: branchCode } })
     } catch {
       // The error alert shows the server's answer.
     } finally {
-      this.saving.set(false)
+      this.saving.set(undefined)
     }
+  }
+
+  /** The branch, the time, the reference and the note belong to the document and stay for its next ingredient. */
+  private startNextLine(): void {
+    this.setIngredient('')
+    this.quantity.set('')
+    this.costCleared.set(false)
+    this.submitted.set(false)
+    this.ingredientField()?.nativeElement.focus()
   }
 }
