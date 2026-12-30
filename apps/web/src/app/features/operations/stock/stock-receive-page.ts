@@ -15,6 +15,7 @@ import { workingBranch } from '../../../core/operations/working-branch'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ErrorAlert } from '../../../shared/ui/alerts'
+import { DateTimePicker, readDateTime } from '../../../shared/ui/date-time-picker'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { combineQueries, QueryState } from '../../../shared/ui/query-state'
@@ -36,6 +37,7 @@ import { localInputValue, receiptBaseMilli, receiptSummary, receiptUnits } from 
     NzAlertModule,
     NzButtonModule,
     NzInputModule,
+    DateTimePicker,
     ErrorAlert,
     FormFieldFrame,
     PageHeader,
@@ -174,16 +176,13 @@ import { localInputValue, receiptBaseMilli, receiptSummary, receiptUnits } from 
                     </vs-form-field>
                   </fieldset>
                   <vs-form-field label="Thời điểm nhận hàng" for="receipt-at" [required]="true" [error]="shown()['at']" [hint]="timeText()">
-                    <input
-                      nz-input
-                      id="receipt-at"
-                      name="at"
-                      type="datetime-local"
+                    <vs-date-time-picker
+                      controlId="receipt-at"
+                      timeLabel="Giờ nhận hàng"
                       [max]="now()"
-                      [ngModel]="receivedAt()"
-                      (ngModelChange)="receivedAt.set($event)"
-                      [attr.aria-invalid]="!!shown()['at']"
-                      [attr.aria-describedby]="describedBy('receipt-at', shown()['at'], timeText())"
+                      [(value)]="receivedAt"
+                      [invalid]="!!shown()['at']"
+                      [describedBy]="describedBy('receipt-at', shown()['at'], timeText())"
                     />
                   </vs-form-field>
                   <vs-form-field label="Số chứng từ" for="receipt-reference" [error]="shown()['reference']">
@@ -257,8 +256,11 @@ export class StockReceivePage {
   /** The time the future-time check compares with, refreshed on each submit (`Date.now()` alone is not a signal). */
   private readonly clock = signal(Date.now())
   protected readonly receivedAt = signal(this.now())
-  /** The receiving time in the branch's zone, next to the native field that shows the browser's own. */
-  protected readonly timeText = computed(() => receiveTimeText(this.receivedAt(), this.receivingBranch()?.timeZone))
+  private readonly receivedInstant = computed(() => readDateTime(this.receivedAt()))
+  /** The receiving time in the branch's zone, below the fields that take the device's own. */
+  protected readonly timeText = computed(() =>
+    this.receivedInstant() ? receiveTimeText(this.receivedAt(), this.receivingBranch()?.timeZone) : undefined,
+  )
   protected readonly reference = signal('')
   protected readonly note = signal('')
   protected readonly saving = signal(false)
@@ -291,8 +293,8 @@ export class StockReceivePage {
     if (milli === null) errors['quantity'] = QUANTITY_ERROR
     else if (unit && receiptBaseMilli(milli, unit) === null) errors['quantity'] = 'Số lượng quy về đơn vị cơ bản có quá 3 chữ số thập phân.'
     if (unit && parseUnitCost(this.cost()) === null) errors['cost'] = 'Nhập đơn giá từ 0, ví dụ 250.000 hoặc 12,5.'
-    const at = new Date(this.receivedAt())
-    if (Number.isNaN(at.getTime())) errors['at'] = 'Chọn thời điểm nhận hàng.'
+    const at = this.receivedInstant()
+    if (!at) errors['at'] = 'Nhập ngày và giờ nhận hàng, ví dụ 24/12/2026 và 17:58.'
     else if (at.getTime() > this.clock() + 60_000) errors['at'] = 'Thời điểm nhận hàng không được ở tương lai.'
     const reference = optionalTextError(this.reference(), 60)
     if (reference) errors['reference'] = reference
@@ -328,7 +330,8 @@ export class StockReceivePage {
     this.now.set(localInputValue(new Date()))
     this.clock.set(Date.now())
     const unit = this.selectedUnit()
-    if (!unit || Object.keys(this.errors()).length > 0 || this.saving()) return
+    const at = this.receivedInstant()
+    if (!unit || !at || Object.keys(this.errors()).length > 0 || this.saving()) return
     const input = {
       branchId: this.branchId(),
       ingredientId: this.ingredientId(),
@@ -336,7 +339,7 @@ export class StockReceivePage {
       unit: unit.unit,
       packUnitId: unit.pack?.id ?? '',
       unitCost: { microVnd: parseUnitCost(this.cost()) ?? 0n },
-      receivedAt: timestampFromDate(new Date(this.receivedAt())),
+      receivedAt: timestampFromDate(at),
       reference: this.reference().trim(),
       note: this.note().trim(),
     }

@@ -331,6 +331,19 @@ test('stock is received in packs, and a takeaway sale consumes the packaging', a
     await page.getByLabel(`Đơn giá (VND / ${unit})`).fill(cost)
     await page.getByLabel('Số chứng từ').fill(`PN-${suffix}`)
     if (preview) await expect(page.getByText(preview)).toBeVisible()
+    if (ingredient === BEANS) {
+      // The moment is typed, the day as dd/mm/yyyy and the time in 24 hours; Enter in it does not record the receipt.
+      const now = new Date()
+      const two = (part: number) => String(part).padStart(2, '0')
+      const day = `${two(now.getDate())}/${two(now.getMonth() + 1)}/${String(now.getFullYear())}`
+      const time = [two(now.getHours()), two(now.getMinutes())]
+      await page.getByLabel('Thời điểm nhận hàng').fill(day)
+      await page.getByLabel('Giờ nhận hàng').fill(time.join(''))
+      await page.keyboard.press('Enter')
+      await expect(page.getByLabel('Giờ nhận hàng')).toHaveValue(time.join(':'))
+      await expect(page.getByLabel('Thời điểm nhận hàng')).toHaveValue(day)
+      await expect(page).toHaveURL(/\/stock\/receive/)
+    }
     if (ingredient === CUPS) await check(page, 'recipes-stock-receive-pack')
     await page.getByRole('button', { name: 'Ghi nhận nhập kho' }).click()
     await expect(page.getByText('Đã ghi nhận nhập kho.')).toBeVisible()

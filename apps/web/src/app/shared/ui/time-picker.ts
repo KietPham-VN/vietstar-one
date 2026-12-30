@@ -1,18 +1,8 @@
-import {
-  afterNextRender,
-  afterRenderEffect,
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  Injector,
-  input,
-  output,
-} from '@angular/core'
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, inject, Injector, input, output } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { NzTimePickerModule } from 'ng-zorro-antd/time-picker'
 import { dateToTime, parseTime, timeToDate } from '../../core/format/time-of-day'
+import { describePickerField } from './picker-field'
 
 /**
  * A wall-clock time (`HH:mm`), typed or chosen in NG-ZORRO's time picker, which works on the `Date` of the device; here a
@@ -70,15 +60,7 @@ export class TimePicker {
   private readonly injector = inject(Injector)
 
   constructor() {
-    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
-    // The picker has no inputs for its text field's attributes.
-    afterRenderEffect(() => {
-      const field = host.querySelector('input')
-      field?.setAttribute('aria-invalid', String(this.invalid()))
-      const description = this.describedBy()
-      if (description) field?.setAttribute('aria-describedby', description)
-      else field?.removeAttribute('aria-describedby')
-    })
+    describePickerField(this.invalid, this.describedBy)
   }
 
   /** The panel's columns scroll, but the picker gives them neither a tab stop nor a name. */
