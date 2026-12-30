@@ -141,23 +141,36 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
                     </span>
                   </button>
                 } @else {
-                  <div class="flex flex-1 flex-col justify-between gap-2 rounded-md border border-border bg-surface p-3">
+                  <div
+                    class="relative flex flex-1 flex-col justify-between gap-2 rounded-md border border-border bg-surface p-3 has-[[data-item]:enabled:active]:bg-surface-subtle has-[[data-item]:enabled:hover]:border-border-strong"
+                  >
                     <span class="flex flex-wrap items-center justify-between gap-2">
-                      <span class="text-label-lg">{{ item.name }}</span>
+                      <!-- The whole tile answers a tap: outside the sizes it opens the sheet, where the size is chosen. -->
+                      <button
+                        type="button"
+                        data-item
+                        class="text-left text-label-lg after:absolute after:inset-0 after:rounded-md disabled:opacity-45"
+                        [disabled]="item.soldOut"
+                        [attr.aria-label]="item.name + ', chọn cỡ'"
+                        (click)="choose(item)"
+                      >
+                        {{ item.name }}
+                      </button>
                       @if (item.soldOut) {
                         <vs-pos-tag text="Hết hàng" tone="warning" icon="alert" />
                       }
                     </span>
-                    <div class="flex flex-wrap gap-pos-gap">
+                    <div class="relative z-1 grid grid-cols-[repeat(auto-fit,minmax(4.25rem,1fr))] gap-pos-gap">
                       @for (variant of item.variants; track variant.variantId) {
                         <button
                           type="button"
-                          class="vs-button vs-button-secondary vs-button-sm min-w-[5.5rem] px-3 tabular-nums"
+                          class="vs-button vs-button-secondary h-auto min-h-control flex-col gap-0 px-1 py-1 text-body-sm tabular-nums"
                           [disabled]="item.soldOut"
                           [attr.aria-label]="item.name + ' cỡ ' + variant.name + ', ' + vnd(variant.priceVnd) + ' đồng'"
                           (click)="choose(item, variant.variantId)"
                         >
-                          <span class="font-semibold">{{ variant.name }}</span>&nbsp;{{ vnd(variant.priceVnd) }}
+                          <span class="font-semibold">{{ variant.name }}</span>
+                          <span>{{ vnd(variant.priceVnd) }}</span>
                         </button>
                       }
                     </div>
