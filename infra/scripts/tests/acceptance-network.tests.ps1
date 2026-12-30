@@ -62,5 +62,23 @@ try {
         Set-RangeSetting $null
         if ((Invoke-DemoAction 'status').Said -notlike '*, without a reserved range for containers without a fixed address*') { throw 'The status does not name the layout.' }
     }
+
+    # The network stays where a migration fails before it is replaced; the engine then goes on from the last address it
+    # gave, and PostgreSQL, created before Caddy, can get Caddy's.
+    Test-Case 'a failed migration brings the instance back also where PostgreSQL was given the fixed address of Caddy' {
+        $address = (Get-Settings).subnet -replace '\.\d+/24$', '.10'
+        foreach ($restarts in $true, $false) {
+            New-OldInstance
+            $fx.given = @{ "$prefix-postgres" = $address }
+            $fx.interrupt = @{ Apply = $fx.applies + 1; After = 7 }
+            if (-not $restarts) { Set-FakeFault "* restart $prefix-postgres" 'the engine refuses' }
+            $ConfirmNetworkReplacement = $true
+            $run = Invoke-DemoAction 'network-migrate'
+            $created = @($fx.effects | Where-Object { $_ -match '(create|replace) .*-postgres$' }).Count
+            $down = @((Get-ContainerNames).Values | Where-Object { -not $fx.containers.Contains($_) -or $fx.containers[$_].Status -ne 'running' })
+            $expected = if ($restarts) { '*is back on a network without a dynamic range*' } else { '*failed as well: *Its volumes were not touched*continues from what is there*' }
+            if ($run.Thrown -notlike $expected -or ("restart $prefix-postgres" -cin $fx.effects) -ne $restarts -or -not $created -or [bool] $down.Count -eq $restarts) { throw "restarts: $restarts, PostgreSQL created $created times, down: $($down -join ', '): $($run.Thrown) $($run.Said)" }
+        }
+    }
 } finally { Complete-Acceptance }
 Complete-TestRun

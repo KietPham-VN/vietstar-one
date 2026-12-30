@@ -23,7 +23,7 @@ function New-FakeWorld {
         missingImages = [Collections.Generic.List[string]]::new(); tfState = [ordered] @{}; plans = @{}
         workspaces = [Collections.Generic.List[string]]::new(); log = [Collections.Generic.List[string]]::new()
         effects = [Collections.Generic.List[string]]::new(); faults = [Collections.Generic.List[hashtable]]::new()
-        caddyRead = $null; interrupt = $null; networkRange = $false; networkId = ''; volumeBirth = @{}; cluster = '7400000000000000001'; applies = 0; serial = 0
+        caddyRead = $null; interrupt = $null; networkRange = $false; given = @{}; networkId = ''; volumeBirth = @{}; cluster = '7400000000000000001'; applies = 0; serial = 0
     }
 }
 
@@ -55,7 +55,9 @@ function Add-FakeContainer([string] $Name, [string] $Image, [string] $Status = '
     $pod = if ($Name -cmatch "^$prefix-(garage|server-\w+)$") { $fx.containers["$prefix-app"]?.Id }
     $fx.containers[$Name] = @{ Id = ('{0:x}' -f $fx.serial).PadLeft(64, 'c'); Name = $Name; Image = $Image; Status = $Status
         Labels = @{ 'io.vietstar-one.environment' = 'demo'; 'io.vietstar-one.instance' = $prefix; 'io.vietstar-one.purpose' = 'verify'; 'io.vietstar-one.managed-by' = 'terraform' }
-        Networks = @(if (-not $pod) { "$prefix-network" }); NetworkMode = $(if ($pod) { "container:$pod" } else { 'bridge' }) }
+        Networks = @(if (-not $pod) { "$prefix-network" }); NetworkMode = $(if ($pod) { "container:$pod" } else { 'bridge' })
+        # The address the engine gives, where a test names one ($fx.given), until the next start.
+        Address = "$($fx.given[$Name])" }
 }
 # What an engine answers when a container is removed that others are joined to; nothing when none is.
 function Get-FakeDependents([string] $Name) {
@@ -75,7 +77,7 @@ function Get-FakeInspect($Container) {
             Dead = $false; OOMKilled = $false; ExitCode = 0; Health = $(if ($status -eq 'running') { @{ Status = $health } }) }
         Config = @{ Labels = $Container.Labels; Image = $Container.Image; Env = @('VIETSTAR_ENVIRONMENT=production'); Cmd = @(); Entrypoint = @() }
         HostConfig = @{ Memory = 268435456; NetworkMode = $Container.NetworkMode; PidMode = ''; IpcMode = ''; UTSMode = '' }; Mounts = @()
-        NetworkSettings = @{ Networks = $(if ($Container.Networks) { $Container.Networks | ForEach-Object -Begin { $all = @{} } -Process { $all[$_] = @{} } -End { $all } }) } }
+        NetworkSettings = @{ Networks = $(if ($Container.Networks) { $Container.Networks | ForEach-Object -Begin { $all = @{} } -Process { $all[$_] = @{ IPAddress = "$($Container.Address)" } } -End { $all } }) } }
 }
 # A volume and a network as inspect shows them, by name or, for the network, by its identity.
 function Get-FakeObject([string] $Kind, [string] $Name) {
@@ -228,7 +230,7 @@ function docker {
         'pull' { Complete-Fake 0 @() }
         'logs' { Complete-Fake 0 @("2026-01-01T00:00:00Z a line of $($rest[-1])") }
         'stats' { Complete-Fake 0 @($fx.containers.Values | Where-Object { $_.Name -in $rest } | ForEach-Object { Expand-FakeTemplate ($rest[[array]::IndexOf($rest, '--format') + 1]) (Get-FakeRow $_) }) }
-        { $_ -in 'start', 'restart', 'unpause' } { foreach ($name in $rest) { $fx.containers[$name].Status = 'running'; $fx.effects.Add("$verb $name") }; Complete-Fake 0 @() }
+        { $_ -in 'start', 'restart', 'unpause' } { foreach ($name in $rest) { $fx.containers[$name].Status = 'running'; if ($verb -eq 'restart') { $fx.containers[$name].Address = '' }; $fx.effects.Add("$verb $name") }; Complete-Fake 0 @() }
         { $_ -in 'stop', 'kill', 'pause' } { foreach ($name in @($rest | Where-Object { $fx.containers.Contains($_) })) { $fx.containers[$name].Status = if ($verb -eq 'pause') { 'paused' } else { 'exited' }; $fx.effects.Add("$verb $name") }; Complete-Fake 0 @() }
         'rm' {
             foreach ($name in @($rest | Where-Object { -not $_.StartsWith('-') })) {

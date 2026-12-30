@@ -127,6 +127,21 @@ function Remove-UnrecordedObjects($Record) {
     }
 }
 
+# Without a range the engine can give one of the instance's containers the address that Caddy or the pod asks for by
+# name, while that one is away: on a network that stays, it goes on from the last address it gave. A restart asks for
+# another one. Returns the containers that were restarted.
+function Clear-FixedAddresses {
+    $fixed = Get-FixedAddresses
+    foreach ($container in @((Get-RemovalInventory)['Containers'] | Where-Object { $_ -and (Test-LeftBehind $_ -Container) })) {
+        $name = Get-ContainerName $container
+        $taken = @(if ($container['Networks']) { $container['Networks'].Values | ForEach-Object { "$($_['IPAddress'])" } }) | Where-Object { $fixed.Contains($_) -and $fixed[$_] -cne $name } | Select-Object -First 1
+        if (-not $taken) { continue }
+        Write-Host "$name was given $taken, the fixed address of $($fixed[$taken]): restarting it for another one."
+        Invoke-Docker restart $name | Out-Null
+        $name
+    }
+}
+
 function Get-PlanChanges($Plan) { @($Plan['resource_changes'] | Where-Object { $_ -and (($_.change.actions -join ',') -notin 'no-op', 'read') }) }
 
 # Plans the instance on a network of that layout into $File: the network and, when it is replaced, every container
@@ -188,8 +203,17 @@ function Set-InstanceNetwork([bool] $Range, $Record) {
         Start-Outage $Record
         Stop-PresentContainers
         if ($removed) { Assert-NoForeignAttachment (Get-CurrentForeign) }
-        Invoke-Terraform apply -input=false -lock-timeout=30s -compact-warnings $file
+        try { Invoke-Terraform apply -input=false -lock-timeout=30s -compact-warnings $file }
+        catch {
+            $failure = $_
+            $freed = @(if (-not $Range) { try { Clear-FixedAddresses } catch { Write-Warning "Whether a container holds the address of another one is not known: $($_.Exception.Message)" } })
+            if (-not $freed.Count) { throw $failure }
+            # Once more, for what the taken address kept from being created.
+            if (@(Get-PlanChanges (New-NetworkPlan $file $Range) | Where-Object { $_.address -ceq $networkAddress }).Count) { throw $failure }
+            Invoke-Terraform apply -input=false -lock-timeout=30s -compact-warnings $file
+        }
     }
+    if (-not $Range) { $null = Clear-FixedAddresses }
     $names = Get-ContainerNames
     foreach ($service in Get-ServiceOrder) { if ((Get-ContainerState $names[$service]) -cne 'running') { Invoke-Docker start $names[$service] | Out-Null } }
     $containers = Get-InstanceContainers

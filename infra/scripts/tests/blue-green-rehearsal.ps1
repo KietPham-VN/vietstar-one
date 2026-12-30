@@ -214,6 +214,9 @@ try {
     }
     $first = (Get-Slots).active
     $second = if ($first -eq 'blue') { 'green' } else { 'blue' }
+    # An instance kept with -Keep can stand on the network without the range, from a run that failed between the two
+    # migrations below, which begin with the range.
+    if ($existing -and (Invoke-Demo 'network-migrate' @('-ConfirmNetworkReplacement')) -ne 0) { throw 'the kept instance could not be moved onto the range' }
 
     Test-Case 'the engine gives dynamic addresses from the reserved range only, and a second plan is empty' {
         Test-DynamicRange
