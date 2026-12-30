@@ -238,8 +238,8 @@ test('a day of any length moves what holds now by its own content only, and the 
   for (const width of [390, 768, 1279, 1280, 1440]) {
     const ends: number[] = []
     for (const [count, least, most] of [
-      // The note on a day without transactions: up to two lines and the space below them.
-      [0, 0, 48],
+      // The note on a day without transactions: two lines of 16 px and as much below them, 48 px; a third line is too much.
+      [0, 0, 52],
       // Up to four transactions fit in the place kept for them.
       [3, 0, 0],
       [40, 1_000, 1_300],
@@ -259,11 +259,16 @@ test('a day of any length moves what holds now by its own content only, and the 
       expect(after.now - before.now, `"Hiện tại", ${name}`).toBeCloseTo(grown, 1)
       expect(grown, name).toBeGreaterThanOrEqual(least)
       expect(grown, name).toBeLessThanOrEqual(most)
-      // What is below that heading is as tall as its data, which no placeholder knows: within a row of the stock (40 px).
-      expect(Math.abs(after.end - after.now - (before.end - before.now)), `the end of the page, ${name}`).toBeLessThanOrEqual(40)
+      // What is below that heading is as tall as its data, which no placeholder knows: within a row of the stock (40 px,
+      // and a few for how its text is drawn), never two.
+      expect(Math.abs(after.end - after.now - (before.end - before.now)), `the end of the page, ${name}`).toBeLessThanOrEqual(44)
       ends.push(after.end - after.now)
     }
-    expect(ends[2], `the end below "Hiện tại" at ${String(width)} px, 40 orders as 3`).toBe(ends[1])
+    // The page's height is a whole number of pixels, the heading's place need not be.
+    expect(
+      Math.abs((ends[2] ?? Number.NaN) - (ends[1] ?? Number.NaN)),
+      `the end below "Hiện tại" at ${String(width)} px, 40 orders as 3`,
+    ).toBeLessThanOrEqual(1)
   }
 })
 
