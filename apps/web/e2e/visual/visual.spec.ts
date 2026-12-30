@@ -223,6 +223,40 @@ test('text has no margin of its own, so a heading has the same room above and be
   expect((zalo?.y ?? 0) - (note ? note.y + note.height : 0)).toBe(8)
 })
 
+test('a wrong value has a red border until it is right, and the focus still shows', async ({ page }) => {
+  await open(page, '/staff-form', 1363)
+  const look = (field: Locator) =>
+    field.evaluate((element) => {
+      const { borderColor, boxShadow, outlineStyle } = getComputedStyle(element)
+      return { border: borderColor, ring: `${boxShadow} ${outlineStyle}` }
+    })
+  const fields = { input: page.getByLabel('Tên sản phẩm'), select: page.getByLabel('Nhóm sản phẩm'), textarea: page.getByLabel('Tóm tắt') }
+  const right = { input: await look(fields.input), select: await look(fields.select), textarea: await look(fields.textarea) }
+  const error = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'))
+    probe.style.color = 'var(--error)'
+    const { color } = getComputedStyle(probe)
+    probe.remove()
+    return color
+  })
+  await fields.textarea.fill('a'.repeat(301))
+  await page.getByRole('button', { name: 'Tạo sản phẩm' }).click()
+  for (const [name, field] of Object.entries(fields)) {
+    await expect(field, name).toHaveAttribute('aria-invalid', 'true')
+    await expect(field, name).toHaveCSS('border-top-color', error)
+    await field.focus()
+    await expect.poll(async () => (await look(field)).ring, `${name}: the focus shows`).not.toBe(right[name as keyof typeof right].ring)
+    await expect(field, name).toHaveCSS('border-top-color', error)
+  }
+  await fields.input.fill('Máy xay')
+  await fields.select.selectOption({ index: 1 })
+  await fields.textarea.fill('')
+  await page.getByRole('heading', { level: 1 }).click()
+  for (const [name, field] of Object.entries(fields)) {
+    await expect.poll(() => look(field), name).toEqual(right[name as keyof typeof right])
+  }
+})
+
 test('with reduced motion only what names a transition has one', async ({ page }) => {
   await open(page, '/pos-sheet', 1024)
   const plain = await page.evaluate(() => {
