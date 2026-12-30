@@ -46,7 +46,16 @@ beforeEach(() => {
   screen(false)
 })
 
+const COLUMNS = ['Gửi lúc', 'Khách', 'Số điện thoại', 'Nhu cầu', 'Zalo', 'Liên hệ', 'Thông tin thêm']
 const zaloOf = (root: ParentNode, name: string) => fieldByLabel(root, `Zalo của ${name}`) as HTMLSelectElement
+/** The only link of `scope`: the number, which opens Zalo. */
+function phoneLink(scope: ParentNode, phone: string, name: string): HTMLElement {
+  expect([...scope.querySelectorAll('a')].map((link) => link.textContent.trim())).toEqual([phone])
+  const link = byText(scope, 'a', `${phone}, mở Zalo của ${name} (mở trong thẻ mới)`)
+  expect(link.getAttribute('href')).toBe(`https://zalo.me/${phone}`)
+  expect([link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['_blank', 'noopener noreferrer'])
+  return link
+}
 const contactOf = (root: ParentNode, name: string) => fieldByLabel(root, `Đã liên hệ: ${name}`) as HTMLInputElement
 
 function lead(id: string, name: string, overrides: Partial<Lead> = {}): Lead {
@@ -65,7 +74,7 @@ function lead(id: string, name: string, overrides: Partial<Lead> = {}): Lead {
 }
 
 describe('leads page', () => {
-  it('lists leads with a Zalo link and records the staff member’s marks', async () => {
+  it('lists leads with the number as the Zalo link and records the staff member’s marks', async () => {
     const updates: UpdateLeadRequest[] = []
     let rows = [lead('l-1', 'Nguyễn Văn An')]
     const app = await renderStaff('/admin/leads', { global: [P.leadsRead, P.leadsManage] }, (router) =>
@@ -80,14 +89,15 @@ describe('leads page', () => {
       }),
     )
     const table = await findBy(app, () => tableByCaption(app.root, 'Khách để lại số'))
+    expect(texts(table, 'thead th')).toEqual(COLUMNS)
     // The scrolling table renders a measurement row first.
     const row = rowTexts(table).find((text) => text.includes('Nguyễn Văn An'))
-    expect(row).toContain('Trang chủ')
-    expect(row).toContain('Máy pha hai group')
-    const zalo = byText(app.root, 'a', 'Mở Zalo của Nguyễn Văn An (mở trong thẻ mới)')
-    expect(zalo.getAttribute('href')).toBe('https://zalo.me/0901234567')
-    expect(zalo.getAttribute('target')).toBe('_blank')
-    expect(zalo.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(row).toContain('Trang chủ | Nguyễn Văn An | 0901234567 | Máy pha hai group | ')
+    // Opening Zalo records nothing.
+    await click(app, phoneLink(table, '0901234567', 'Nguyễn Văn An'))
+    expect(updates).toEqual([])
+    expect(zaloOf(app.root, 'Nguyễn Văn An').value).toBe(String(ZaloStatus.UNCHECKED))
+    expect(contactOf(app.root, 'Nguyễn Văn An').checked).toBe(false)
     // Erasing needs its own permission.
     expect(app.root.querySelector('button[aria-label^="Xóa thông tin"]')).toBeNull()
 
@@ -160,7 +170,11 @@ describe('leads page', () => {
     )
     const cards = await findBy(app, () => byText(app.root, 'ul', 'Khách để lại số'))
     expect(cards.children).toHaveLength(2)
-    expect(byText(cards, 'a', 'Gọi Vũ Hà: 0901234567').getAttribute('href')).toBe('tel:0901234567')
+    for (const [index, name] of ['Vũ Hà', 'Đỗ Minh'].entries()) {
+      const card = cards.children[index]
+      if (!card) throw new Error('no such card')
+      phoneLink(card, '0901234567', name)
+    }
     const more = byText(cards, 'button', 'Xem thêm nhu cầu của Vũ Hà')
     expect(more.getAttribute('aria-expanded')).toBe('false')
     await click(app, more)
@@ -187,7 +201,7 @@ describe('leads page', () => {
     const filter = fieldByLabel(app.root, 'Zalo') as HTMLSelectElement
     expect(filter.disabled).toBe(false)
     const headers = texts(app.root, 'vs-loading-frame thead th')
-    expect(headers).toHaveLength(6)
+    expect(headers).toEqual(COLUMNS)
     held.open()
     const retry = await findBy(app, () => byText(app.root, 'button', 'Thử lại'))
     expect(hasText(app.root, 'Chưa có khách nào để lại số')).toBe(false)
@@ -438,6 +452,41 @@ describe('leads page', () => {
     expect(contactOf(app.root, 'Hai').checked).toBe(true)
     expect(hasText(app.root, 'Trang 2')).toBe(true)
     expect(new Set(requests.map(({ zalo }) => zalo))).toEqual(new Set([ZaloStatus.UNCHECKED]))
+  })
+
+  it.each([false, true])('opens the number of its own row after a filter and another page (cards: %s)', async (narrow) => {
+    screen(narrow)
+    // Customers of one name: only the number tells them apart.
+    const answers: Record<string, [string, string]> = {
+      '': ['0900000001', '0900000002'],
+      two: ['0900000003', '0900000004'],
+      filtered: ['0900000002', '0900000005'],
+      'filtered-two': ['0900000006', '0900000007'],
+    }
+    const app = await renderStaff('/admin/leads', { global: [P.leadsRead] }, (router) =>
+      router.service(LeadService, {
+        listLeads: ({ contacted, pageToken }) => {
+          const page = [contacted === ContactedFilter.UNSPECIFIED ? '' : 'filtered', pageToken].filter(Boolean).join('-')
+          const numbers = answers[page] ?? []
+          return { leads: numbers.map((phone) => lead(`l-${phone}`, 'Trần Bình', { phone })), nextPageToken: pageToken ? '' : 'two' }
+        },
+      }),
+    )
+    const shows = (page: string) =>
+      findBy(app, () => {
+        const rows = [...app.root.querySelectorAll(narrow ? '[aria-label="Khách để lại số"] > li' : 'tbody tr')].filter((row) =>
+          row.textContent.includes('Trần Bình'),
+        )
+        expect(rows).toHaveLength(2)
+        for (const [index, row] of rows.entries()) phoneLink(row, answers[page]?.[index] ?? '', 'Trần Bình')
+      })
+    await shows('')
+    await click(app, byText(app.root, 'nav button', 'Sau'))
+    await shows('two')
+    await choose(app, fieldByLabel(app.root, 'Liên hệ'), 'no')
+    await shows('filtered')
+    await click(app, byText(app.root, 'nav button', 'Sau'))
+    await shows('filtered-two')
   })
 
   it('shows the permission-denied state without the read permission', async () => {
