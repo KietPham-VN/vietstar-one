@@ -12,7 +12,8 @@ import { PosSession } from './pos-session'
 /**
  * The POS frame (DESIGN.md "POS screens", W8 §3): no sidebar, a 48 px bar with the branch, the signed-in employee, the
  * open shift with the day it started, and the way back, in the POS scale. Below 1024 px the branch, employee and shift
- * take a line of their own above the bar. Below 768 px it says the screen is too small.
+ * take a line of their own above the bar. Long names wrap and the bar grows: a hint on them would need a mouse. Below
+ * 768 px it says the screen is too small.
  */
 @Component({
   selector: 'vs-pos-frame',
@@ -27,25 +28,25 @@ import { PosSession } from './pos-session'
       class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2 focus:text-label-lg focus:shadow-overlay"
       >Chuyển đến nội dung chính</a
     >
-    <header class="flex shrink-0 flex-wrap items-center gap-x-4 border-b border-border bg-surface px-4 lg:h-12 lg:flex-nowrap">
+    <header class="flex shrink-0 flex-wrap items-center gap-x-4 border-b border-border bg-surface px-4 lg:min-h-12 lg:flex-nowrap">
       <div
-        class="flex w-full min-w-0 items-center gap-x-4 pt-1.5 text-body-sm lg:w-auto lg:flex-1 lg:flex-col lg:items-start lg:pt-0"
+        class="flex w-full min-w-0 items-center gap-x-4 pt-1.5 text-body-sm lg:w-auto lg:flex-1 lg:flex-col lg:items-start lg:py-0.5"
         data-testid="pos-identity"
       >
-        <p class="m-0 flex max-w-full min-w-0 gap-x-2">
-          <span class="flex min-w-0 text-label-sm text-foreground">
+        <p class="m-0 flex max-w-full min-w-0 flex-wrap gap-x-2">
+          <span class="min-w-0 text-label-sm break-words text-foreground">
             @if (session.branch(); as branch) {
-              <span class="truncate">{{ branch.name }}</span><span class="shrink-0">&nbsp;({{ branch.code }})</span>
+              {{ branch.name }}&nbsp;({{ branch.code }})
             } @else {
               Quầy POS
             }
           </span>
           @if (session.userName(); as name) {
-            <span class="truncate text-muted"><span class="sr-only">Nhân viên: </span>{{ name }}</span>
+            <span class="min-w-0 break-words text-muted"><span class="sr-only">Nhân viên: </span>{{ name }}</span>
           }
         </p>
         @if (shiftText(); as text) {
-          <p class="m-0 max-w-full shrink-0 truncate text-muted tabular-nums" data-testid="pos-shift">{{ text }}</p>
+          <p class="m-0 max-w-full shrink-0 text-muted tabular-nums" data-testid="pos-shift">{{ text }}</p>
         }
       </div>
       @if (session.branch(); as branch) {
@@ -88,7 +89,7 @@ import { PosSession } from './pos-session'
       }
       <span class="flex-1 lg:hidden"></span>
       <span class="text-body-sm text-muted tabular-nums" aria-label="Giờ hiện tại">{{ clockNow() }}</span>
-      <a class="vs-button vs-button-ghost vs-button-sm my-0.5" routerLink="/dashboard" vsPendingLink
+      <a class="vs-button vs-button-ghost vs-button-sm my-0.5 lg:my-0" routerLink="/dashboard" vsPendingLink
         ><svg lucideLogOut aria-hidden="true"></svg>Thoát POS</a
       >
     </header>

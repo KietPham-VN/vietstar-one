@@ -9,6 +9,7 @@ import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { enteredUnitLabel, enteredUnitsFor } from '../../../core/operations/values'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
+import { Hint } from '../../../shared/ui/hint'
 import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draft'
 
 /**
@@ -18,7 +19,7 @@ import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draf
 @Component({
   selector: 'vs-recipe-lines-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LucidePlus, LucideX, NzButtonModule, NzCheckboxModule, NzInputModule, FormFieldFrame],
+  imports: [FormsModule, LucidePlus, LucideX, NzButtonModule, NzCheckboxModule, NzInputModule, FormFieldFrame, Hint],
   host: { class: 'block space-y-3' },
   template: `
     @for (line of lines(); track line.key; let i = $index) {
@@ -94,7 +95,7 @@ import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draf
           }
         </fieldset>
         @if (lines().length > 1) {
-          <button nz-button nzType="text" type="button" class="mt-6" [attr.aria-label]="'Bỏ dòng ' + (i + 1)" (click)="remove(i)">
+          <button nz-button nzType="text" type="button" class="mt-6" vsHint [attr.aria-label]="'Bỏ dòng ' + (i + 1)" (click)="remove(i)">
             <svg lucideX class="size-4" aria-hidden="true"></svg>
           </button>
         }

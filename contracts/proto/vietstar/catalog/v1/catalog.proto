@@ -94,12 +94,47 @@ message ProductSummary {
   int32 image_count = 15;
 }
 
+enum Weekday {
+  WEEKDAY_UNSPECIFIED = 0;
+  WEEKDAY_MONDAY = 1;
+  WEEKDAY_TUESDAY = 2;
+  WEEKDAY_WEDNESDAY = 3;
+  WEEKDAY_THURSDAY = 4;
+  WEEKDAY_FRIDAY = 5;
+  WEEKDAY_SATURDAY = 6;
+  WEEKDAY_SUNDAY = 7;
+}
+
+// Opening hours within one day. Both are wall-clock times of the schedule's
+// time zone, 24-hour "HH:mm"; opens_at is earlier than closes_at.
+message OpeningInterval {
+  string opens_at = 1;
+  string closes_at = 2;
+}
+
+message BusinessDay {
+  Weekday weekday = 1;
+  bool open = 2;
+  // One to six when open, in order and not overlapping (one may start when
+  // the one before ends); none when closed.
+  repeated OpeningInterval intervals = 3;
+}
+
+// The regular week: every weekday once, Monday first.
+message BusinessSchedule {
+  // IANA name; only "Asia/Ho_Chi_Minh" is accepted.
+  string time_zone = 1;
+  repeated BusinessDay days = 2;
+}
+
 // The contact details shown on the public website; any field may be empty.
 message SiteContact {
   string company_name = 1;
   string phone = 2;
   string email = 3;
   string address = 4;
+  // The opening hours to display, one line per group of days. Derived from
+  // business_schedule when there is one, otherwise the text staff entered.
   string business_hours = 5;
   // An https:// link to a map, or empty.
   string map_url = 6;
@@ -108,6 +143,8 @@ message SiteContact {
   google.protobuf.Timestamp updated_at = 8;
   // The number registered with Zalo, or empty.
   string zalo_phone = 9;
+  // Absent when no weekly schedule is set; business_hours may still hold text.
+  BusinessSchedule business_schedule = 10;
 }
 
 // The website form a visitor used to leave their number.

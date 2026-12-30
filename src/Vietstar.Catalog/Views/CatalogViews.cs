@@ -54,6 +54,7 @@ public sealed record ProductSummary(
 
 public sealed record ProductPage(IReadOnlyList<ProductSummary> Products, string? NextCursor);
 
+/// <summary>The website's contact details. <c>BusinessHours</c> is the text to display: the schedule's own when there is one.</summary>
 public sealed record SiteContactView(
     string CompanyName,
     string Phone,
@@ -63,10 +64,11 @@ public sealed record SiteContactView(
     string MapUrl,
     string ZaloPhone,
     long Version,
-    DateTimeOffset? UpdatedAt)
+    DateTimeOffset? UpdatedAt,
+    BusinessSchedule? BusinessSchedule)
 {
     /// <summary>Before the details are first saved: every field empty, version 0.</summary>
-    public static readonly SiteContactView Empty = new("", "", "", "", "", "", "", 0, null);
+    public static readonly SiteContactView Empty = new("", "", "", "", "", "", "", 0, null, null);
 }
 
 /// <summary>Result of an image upload: the product and the image the call stored.</summary>

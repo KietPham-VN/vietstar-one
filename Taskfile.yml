@@ -268,6 +268,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/backup-lib.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/setup.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/container-runtime.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/docker-desktop.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/visual-tests.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-runtime.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-first-deploy.tests.ps1
@@ -351,6 +352,14 @@ tasks:
       - bun scripts/fitness/duplicates.ts
       - bun scripts/fitness/images.ts
 
+  check:dead-code:
+    desc: Unused files, exports and npm packages, and packages used but not listed, in the TypeScript packages and scripts (Knip, knip.jsonc; the files of infra/scripts count as used, since PowerShell and containers start them); check:architecture does it for the .NET packages
+    cmds:
+      # Knip reads the tools' own configuration, so it needs both sets of packages; the theme is not in the Bun workspace.
+      - bun install --frozen-lockfile --ignore-scripts
+      - cd apps/keycloak-theme && bun install --frozen-lockfile --ignore-scripts
+      - bun run --bun knip --no-progress --treat-config-hints-as-errors
+
   ci:plan:
     desc: Preview which CI jobs this branch's changes run, and why (task ci:plan -- --base origin/main --head HEAD)
     cmds:
@@ -360,6 +369,11 @@ tasks:
     desc: Measure a named candidate instance - transfer sizes, latency under load, container CPU and memory, idle database activity (vietstar-docs:application-development, Performance baseline), on the container runtime that holds it. Never the shared candidate, DEV or DEMO
     cmds:
       - node scripts/perf/baseline.ts
+
+  perf:dotnet:
+    desc: Micro-benchmarks of CPU-bound .NET work (tests/Vietstar.Benchmarks, BenchmarkDotNet), e.g. task perf:dotnet -- --filter '*Image*' --job short. Compare two runs on the same idle machine; not a CI gate, its numbers depend on the machine
+    cmds:
+      - dotnet run -c Release --project tests/Vietstar.Benchmarks -- --artifacts artifacts/benchmarks {{.CLI_ARGS | default "--filter '*'"}}
 
   test:ci:
     desc: Lint the workflows (actionlint), audit their security (zizmor; online audits with GH_TOKEN), lint the CI step scripts (ShellCheck), and test the CI change detection and status decisions, the performance harness's statistics and the blue-green traffic harness's classification and verdicts

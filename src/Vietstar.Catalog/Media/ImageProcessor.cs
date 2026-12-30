@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Security.Cryptography;
 using ImageMagick;
 using Vietstar.SharedKernel;
@@ -65,18 +66,15 @@ public static class ImageProcessor
             using (var info = new MagickImage())
             {
                 info.Ping(source, settings);
-                if (info.Width == 0 || info.Height == 0 || info.Width > MaxDimension || info.Height > MaxDimension
-                    || (ulong)info.Width * info.Height > MaxPixels)
+                if (info.Width > MaxDimension || info.Height > MaxDimension || (ulong)info.Width * info.Height > MaxPixels
+                    || Math.Min(info.Width, info.Height) < MinDimension)
                 {
                     throw Invalid();
                 }
+                DecodeReduced(settings, info.Width, info.Height);
             }
             using var image = new MagickImage(source, settings);
             image.AutoOrient();
-            if (Math.Min(image.Width, image.Height) < MinDimension)
-            {
-                throw Invalid();
-            }
             Normalize(image);
             // The thumbnail is derived from the display rendition, not from the full-size image again.
             Fit(image, DisplayEdge);
@@ -112,6 +110,20 @@ public static class ImageProcessor
             return MagickFormat.WebP;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Lets the JPEG decoder leave out detail the display rendition cannot show: it halves the image, once or several
+    /// times, while it decodes, and never below the rendition's size. A phone's photograph then takes a quarter of the
+    /// pixels and a third less time (tests/Vietstar.Benchmarks). Other formats ignore the setting.
+    /// </summary>
+    private static void DecodeReduced(MagickReadSettings settings, uint width, uint height)
+    {
+        var factor = BitOperations.RoundUpToPowerOf2((Math.Max(width, height) / DisplayEdge) + 1) / 2;
+        if (factor > 1)
+        {
+            settings.SetDefine(MagickFormat.Jpeg, "size", new MagickGeometry(width / factor, height / factor).ToString());
+        }
     }
 
     /// <summary>8-bit sRGB without transparency (composited onto white), profiles or comments.</summary>
