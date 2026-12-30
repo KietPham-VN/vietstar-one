@@ -16,7 +16,7 @@ describe('failed calls', () => {
   )
 
   it('have no request ID when the server was never reached', () => {
-    expect(failedCall(REQUEST, ConnectError.from(new TypeError('Failed to fetch')))).toEqual({ method: NAME, status: 'Unknown' })
+    expect(failedCall(REQUEST, new TypeError('Failed to fetch'))).toEqual({ method: NAME, status: 'Unknown' })
   })
 
   it.each([Code.Canceled, Code.InvalidArgument, Code.NotFound, Code.PermissionDenied, Code.Unauthenticated, Code.Aborted])(

@@ -5,10 +5,8 @@ import { create } from '@bufbuild/protobuf'
 import { Code, ConnectError, type UnaryRequest, type UnaryResponse } from '@connectrpc/connect'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CsrfToken } from '../api/csrf'
-import { createAppInterceptors } from '../api/transport'
 import type { ReportFailedCall } from './browser-metrics'
-import { startTelemetry } from './telemetry'
+import { failedCallInterceptor, startTelemetry } from './telemetry'
 import { telemetrySettings } from './telemetry-settings'
 
 const loaded = { started: 0, calls: [] as unknown[] }
@@ -35,10 +33,7 @@ function tag(content: string): void {
 function call(answer: () => Promise<UnaryResponse>) {
   const method = PublicCatalogService.method.listPublishedProducts
   const request = { stream: false, service: PublicCatalogService, method, message: create(method.input) } as unknown as UnaryRequest
-  const session = { unauthenticated: vi.fn(), used: vi.fn() }
-  const [outcome] = createAppInterceptors(new CsrfToken(), session)
-  if (!outcome) throw new Error('no interceptor')
-  return outcome(answer)(request)
+  return failedCallInterceptor(answer)(request)
 }
 
 describe('browser telemetry', () => {

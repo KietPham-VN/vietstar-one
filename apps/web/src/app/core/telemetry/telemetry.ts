@@ -1,4 +1,5 @@
 import type { ApplicationRef } from '@angular/core'
+import type { Interceptor } from '@connectrpc/connect'
 import type { ReportFailedCall } from './browser-metrics'
 import { telemetrySettings } from './telemetry-settings'
 
@@ -25,6 +26,11 @@ export function startTelemetry(app: ApplicationRef, load: Load = () => import('.
 }
 
 /** Hands over a call that failed; whether it counts, and what is told of it, is decided in the other chunk. */
-export const callFailed: ReportFailedCall = (request, error) => {
-  void measuring?.then((report) => report?.(request, error))
+export const failedCallInterceptor: Interceptor = (next) => async (request) => {
+  try {
+    return await next(request)
+  } catch (error) {
+    void measuring?.then((report) => report?.(request, error))
+    throw error
+  }
 }
