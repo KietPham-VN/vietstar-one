@@ -40,6 +40,7 @@ import { Hint } from '../../shared/ui/hint'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { PendingLink, RouteReveal } from '../../shared/ui/route-feedback'
 import { ErrorState, LoadingState } from '../../shared/ui/states'
+import { MenuScroll } from './menu-scroll'
 import { breadcrumbTrail, NAV_SECTIONS, QUICK_ACTIONS, visible } from './navigation'
 import { QuickSearch } from './quick-search'
 
@@ -87,6 +88,7 @@ function leaf(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
     RouteReveal,
     ErrorState,
     LoadingState,
+    MenuScroll,
     QuickSearch,
   ],
   templateUrl: './app-shell.html',

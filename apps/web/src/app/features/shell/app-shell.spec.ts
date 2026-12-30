@@ -36,6 +36,19 @@ async function appWith(path: string, codes: string[], scopeKind?: ScopeKind) {
 }
 
 describe('AppShell navigation', () => {
+  it('shows below the menu that it goes on, and hides the sign from assistive technology', async () => {
+    const app = await appWith('/dashboard', Object.values(P))
+    const nav = byText(app.root, 'nav', 'Điều hướng chính')
+    const sign = app.root.querySelector('[data-testid="menu-more"]')
+    expect(sign?.getAttribute('aria-hidden')).toBe('true')
+    // jsdom has no layout: nothing is below until the menu is said to be higher than its frame.
+    expect(sign?.classList.contains('invisible')).toBe(true)
+    Object.defineProperty(nav, 'scrollHeight', { value: 400 })
+    nav.dispatchEvent(new Event('scroll'))
+    await app.stable()
+    expect(sign?.classList.contains('invisible')).toBe(false)
+  })
+
   it('hides the Users nav item without identity.users.read', async () => {
     const app = await appWith('/dashboard', [])
     await findBy(app, () => {

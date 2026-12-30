@@ -2,6 +2,7 @@ import {
   LucideBookOpenText,
   LucideBoxes,
   LucideChartColumn,
+  LucideClipboardList,
   LucideContact,
   LucidePhoneIncoming,
   LucideCupSoda,
@@ -105,7 +106,7 @@ const stock = {
 const operationsAudit = {
   to: '/operations/audit',
   label: 'Nhật ký vận hành',
-  icon: LucideRotateCcwClock,
+  icon: LucideClipboardList,
   permission: P.operationsAuditRead,
   hint: 'Ai đã thay đổi gì tại chi nhánh nào.',
 }

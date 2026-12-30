@@ -60,6 +60,11 @@ describe('breadcrumbTrail', () => {
 })
 
 describe('navigation table', () => {
+  it('gives every page an icon of its own', () => {
+    const icons = NAV_SECTIONS.flatMap((section) => section.items).map((item) => item.icon)
+    expect(new Set(icons).size).toBe(icons.length)
+  })
+
   const none = () => false
   const holding =
     (...codes: PermissionCode[]) =>
