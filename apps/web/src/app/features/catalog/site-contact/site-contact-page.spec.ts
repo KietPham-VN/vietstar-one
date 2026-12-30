@@ -62,13 +62,21 @@ const savedSchedule = ({ businessHoursChange: change }: UpdateSiteContactRequest
       }
     : undefined
 
-async function open(contact: Contact, answer: () => Promise<void> | void = () => undefined) {
+type Answer = () => Promise<void> | void
+
+/** `answer` and `read` run before the server answers a save and a read of the details. */
+async function open(contact: Contact, answer: Answer = () => undefined, read: Answer = () => undefined) {
   let stored = { version: 3n, ...contact }
   const requests: UpdateSiteContactRequest[] = []
   const app = await renderApp('/admin/site', (router) => {
     router.service(AuthService, { getCurrentUser: () => currentUser([P.siteUpdate]) })
     router.service(SystemService, { ping: () => ({ message: 'pong', version: '0.1.0' }) })
-    router.service(PublicCatalogService, { getSiteContact: () => ({ contact: stored }) })
+    router.service(PublicCatalogService, {
+      getSiteContact: async () => {
+        await read()
+        return { contact: stored }
+      },
+    })
     router.service(SiteSettingsService, {
       updateSiteContact: async (request) => {
         requests.push(request)
@@ -86,7 +94,11 @@ async function open(contact: Contact, answer: () => Promise<void> | void = () =>
     })
   })
   await findBy(app, () => byText(app.root, 'h3', 'Giờ làm việc'))
-  return { app, requests }
+  /** Someone else saves another address. */
+  const saveElsewhere = (address: string) => {
+    stored = { ...stored, address, version: stored.version + 1n }
+  }
+  return { app, requests, saveElsewhere }
 }
 
 const day = (app: RenderedApp, name: string): HTMLElement => {
@@ -124,6 +136,21 @@ async function saveAgain(app: RenderedApp, requests: UpdateSiteContactRequest[],
   expect(texts(app.root, 'vs-changed-elsewhere-alert')).toEqual([''])
   expect(app.root.querySelector('vs-error-alert')).toBeNull()
 }
+/** Changes the address and presses the button while answers are held, when the application does not settle. */
+async function saveWhileHeld(app: RenderedApp, requests: UpdateSiteContactRequest[], address: string): Promise<void> {
+  const sent = requests.length
+  typeWhileHeld(app, address)
+  button(app.root, 'Lưu').click()
+  await whileHeld(app, () => {
+    expect(requests).toHaveLength(sent + 1)
+  })
+}
+function typeWhileHeld(app: RenderedApp, address: string): void {
+  const field = fieldByLabel(app.root, 'Địa chỉ') as HTMLTextAreaElement
+  field.value = address
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+}
+const saving = (app: RenderedApp) => button(app.root, 'Lưu').classList.contains('ant-btn-loading')
 const shown = (app: RenderedApp, name: string) =>
   [...day(app, name).querySelectorAll('input')].filter((input) => input.type === 'text').map((input) => input.value)
 const sentDays = (request: UpdateSiteContactRequest | undefined) => {
@@ -253,15 +280,58 @@ describe('opening hours of the website', () => {
     await whileHeld(app, () => {
       expect(requests).toHaveLength(1)
     })
-    const address = fieldByLabel(app.root, 'Địa chỉ') as HTMLTextAreaElement
-    address.value = 'Gõ trong lúc lưu'
-    address.dispatchEvent(new Event('input', { bubbles: true }))
+    typeWhileHeld(app, 'Gõ trong lúc lưu')
     held.open()
     await findBy(app, () => {
-      expect(button(app.root, 'Lưu').classList.contains('ant-btn-loading')).toBe(false)
+      expect(saving(app)).toBe(false)
     })
-    expect(address.value).toBe('Gõ trong lúc lưu')
+    expect(fieldByLabel(app.root, 'Địa chỉ')).toHaveProperty('value', 'Gõ trong lúc lưu')
     await saveAgain(app, requests, 'Gõ trong lúc lưu, xong')
+  })
+
+  it("keeps the draft when someone else's change is read while it is being saved", async () => {
+    const [reload, second] = [gate(), gate()]
+    const answers = [undefined, second.promise]
+    const reads = [undefined, reload.promise]
+    const { app, requests, saveElsewhere } = await open(
+      { businessHours: 'x' },
+      () => answers.shift(),
+      () => reads.shift(),
+    )
+    await saveWhileHeld(app, requests, 'Lần lưu đầu')
+    await whileHeld(app, () => {
+      expect(saving(app)).toBe(false)
+    })
+    saveElsewhere('Của người khác')
+    await saveWhileHeld(app, requests, 'Bản nháp')
+    expect(requests[1]?.expectedVersion).toBe(4n)
+    reload.open()
+    await whileHeld(app, () => {
+      expect(texts(app.root, 'vs-changed-elsewhere-alert')).not.toEqual([''])
+    })
+    second.open()
+    await findBy(app, () => {
+      expect(app.root.querySelector('vs-error-alert')).not.toBeNull()
+    })
+    expect(fieldByLabel(app.root, 'Địa chỉ')).toHaveProperty('value', 'Bản nháp')
+  })
+
+  it('shows what was saved without waiting for the reload', async () => {
+    const reload = gate()
+    const reads = [undefined, reload.promise]
+    const { app, requests } = await open({ businessHours: 'Giờ cũ' }, undefined, () => reads.shift())
+    await click(app, button(app.root, 'Thay bằng lịch theo tuần'))
+    await choose(app, 'Thứ hai', 'Nghỉ')
+    await click(app, button(day(app, 'Thứ hai'), 'Áp dụng cho cả tuần, từ Thứ hai'))
+    expect(hasText(app.root, 'Giờ cũ')).toBe(true)
+    await saveWhileHeld(app, requests, 'Địa chỉ mới')
+    await whileHeld(app, () => {
+      expect(saving(app)).toBe(false)
+    })
+    expect(hasText(app.root, 'Giờ cũ')).toBe(false)
+    expect(allByText(app.root, 'button', 'Giữ giờ đang hiển thị')).toHaveLength(0)
+    reload.open()
+    await app.stable()
   })
 
   it('changes nothing when overwriting is canceled, and keeps the source when a copy is edited', async () => {
