@@ -36,11 +36,12 @@ export function dateToDay(date: Date | null): string {
   host: { '(keyup.enter)': 'clearIfEmptied($event)', '(focusout)': 'clearIfEmptied($event)' },
   template: `
     <nz-date-picker
-      class="w-44 tabular-nums"
+      class="h-control w-44 tabular-nums"
       nzFormat="dd/MM/yyyy"
       nzPlaceHolder="Chọn ngày"
       [nzId]="controlId()"
       [nzAllowClear]="clearable()"
+      [nzDisabled]="disabled()"
       [nzDisabledDate]="outside()"
       [ngModel]="date()"
       (ngModelChange)="pick($event)"
@@ -55,6 +56,7 @@ export class DayPicker {
   /** The first and last days that can be chosen; empty for no limit. */
   readonly min = input('')
   readonly max = input('')
+  readonly disabled = input(false)
   /** Whether the day can be emptied. */
   readonly clearable = input(false, { transform: booleanAttribute })
   /** The newly chosen day; empty when cleared. */

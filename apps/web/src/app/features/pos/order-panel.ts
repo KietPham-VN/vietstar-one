@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, output, signal, viewChild } from '@angular/core'
 import { LucideBanknote, LucideChevronDown, LucideChevronUp } from '@lucide/angular'
-import { type Order, type OrderLine, PaymentStatus } from '@vietstar/api-client/operations/orders'
+import { type Order, PaymentStatus } from '@vietstar/api-client/operations/orders'
 import { orderNumber } from '../../core/operations/status'
 import { formatVnd } from '../../core/operations/values'
 import { keepFocusOf, OutdatedNotice } from '../../shared/ui/states'
-import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
+import { modifierNames } from './modifier-choice'
+import { PaymentTag, PreparationTag } from './pos-tags'
 
 /**
  * The order being taken: its ticket, the two status tags, its lines and the server's total. From 1024 px it is a
@@ -13,7 +14,7 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
 @Component({
   selector: 'vs-order-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LucideBanknote, LucideChevronDown, LucideChevronUp, OutdatedNotice, PaymentTag, PosTag, PreparationTag],
+  imports: [LucideBanknote, LucideChevronDown, LucideChevronUp, OutdatedNotice, PaymentTag, PreparationTag],
   host: { class: 'flex min-h-0 flex-col bg-surface' },
   template: `
     <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
@@ -22,11 +23,11 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
           <h2 class="text-headline-md">{{ order() ? 'Vé ' + order()?.ticket : 'Đơn mới' }}</h2>
           @if (order(); as o) {
             <code class="font-mono text-label-sm text-muted">{{ code(o.number) }}</code>
+            <span class="text-body-sm text-muted">Mang đi</span>
           }
         </div>
         @if (order(); as o) {
           <div class="flex flex-wrap gap-2">
-            <vs-pos-tag text="Mang đi" />
             <vs-payment-tag [status]="o.paymentStatus" />
             <vs-preparation-tag [status]="o.fulfillmentStatus" />
           </div>
@@ -114,6 +115,7 @@ export class OrderPanel {
 
   protected readonly expanded = signal(false)
   protected readonly vnd = formatVnd
+  protected readonly modifierNames = modifierNames
   protected readonly count = computed(() => (this.order()?.lines ?? []).reduce((sum, line) => sum + line.quantity, 0))
   protected readonly paid = computed(() => this.order()?.paymentStatus === PaymentStatus.PAID)
   protected readonly payable = computed(() => !!this.order() && !this.paid() && (this.order()?.lines.length ?? 0) > 0)
@@ -123,10 +125,6 @@ export class OrderPanel {
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef)
     keepFocusOf(this.notice, this.outdated, () => host.nativeElement)
-  }
-
-  protected modifierNames(line: OrderLine): string {
-    return line.modifiers.map((modifier) => modifier.name).join(', ')
   }
 
   protected code(number: bigint): string {

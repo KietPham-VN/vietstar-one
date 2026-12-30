@@ -1,5 +1,6 @@
 import type { Timestamp } from '@bufbuild/protobuf/wkt'
 import { LineStatus, type Order, type PaymentStatus } from '@vietstar/api-client/operations/orders'
+import { modifierNames } from './modifier-choice'
 
 /** One card of the preparation list: an order line still to prepare or serve. */
 export interface PrepCard {
@@ -8,6 +9,8 @@ export interface PrepCard {
   ticket: number
   item: string
   variant: string
+  /** The names of the modifiers the customer chose; empty without any. */
+  modifiers: string
   quantity: number
   note: string
   status: LineStatus
@@ -29,6 +32,7 @@ function cardsOf(order: Order): PrepCard[] {
       ticket: order.ticket,
       item: line.itemName,
       variant: line.variantName,
+      modifiers: modifierNames(line),
       quantity: line.quantity,
       note: line.note,
       status: line.status,

@@ -101,23 +101,23 @@ import { PosSession } from './pos-session'
             }
           </div>
           <vs-number-pad label="số tiền khách đưa" [disabled]="collect.isPending()" (pressed)="digits.set(press(digits(), $event))" />
-          <div class="flex items-baseline justify-between border-t border-border pt-3">
-            <span class="text-label-lg">Tiền thối dự kiến</span>
-            <span class="text-headline-md tabular-nums">{{ change() === null ? '—' : vnd(change()) }}</span>
-          </div>
-          <p id="cash-change-hint" class="text-body-sm text-muted">
-            Tiền thối dự kiến để đối chiếu; số tiền thu và tiền thối do máy chủ xác nhận. Đơn chỉ được ghi nhận đã thanh toán sau khi máy
-            chủ xác nhận.
-          </p>
-          @if (collect.error()) {
-            <vs-error-alert [error]="collect.error()" [overrides]="overrides" />
-          }
         </form>
       }
       <ng-container vsDialogActions>
         @if (paid()) {
           <button id="cash-done" type="button" class="vs-button vs-button-primary" (click)="dialog.close()">Xong, sang đơn mới</button>
         } @else {
+          <!-- Here rather than in the form, which scrolls on a low screen: the change and a failure stay beside the button. -->
+          <div class="flex w-full items-center justify-between gap-3">
+            <div>
+              <p class="m-0 text-label-lg">Tiền thối dự kiến</p>
+              <p id="cash-change-hint" class="m-0 text-body-sm text-muted">Chỉ để đối chiếu: máy chủ xác nhận số tiền thu và tiền thối.</p>
+            </div>
+            <span class="text-headline-md tabular-nums" data-testid="expected-change">{{ change() === null ? '—' : vnd(change()) }}</span>
+          </div>
+          @if (collect.error()) {
+            <vs-error-alert class="w-full" [error]="collect.error()" [overrides]="overrides" />
+          }
           <button type="button" class="vs-button vs-button-secondary" (click)="dialog.close()">Hủy</button>
           <button
             type="submit"
