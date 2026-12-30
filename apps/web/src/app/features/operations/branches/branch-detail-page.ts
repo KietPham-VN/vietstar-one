@@ -12,6 +12,7 @@ import { P, type PermissionCode } from '../../../core/identity/permissions'
 import { formatVnd } from '../../../core/operations/values'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
+import { showRecordName } from '../../../core/routing/record-name'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { BackLink } from '../../../shared/ui/back-link'
@@ -224,6 +225,10 @@ export class BranchDetailPage {
         }
       })
   })
+
+  constructor() {
+    showRecordName(() => this.branch()?.name)
+  }
 
   private holdsHere(code: PermissionCode): boolean {
     const branch = this.branch()

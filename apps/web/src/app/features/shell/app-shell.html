@@ -44,11 +44,20 @@
       <div class="flex min-w-0 flex-1 items-center gap-3">
         <nav aria-label="Đường dẫn" class="min-w-0 flex-1">
           <ol class="m-0 flex min-w-0 items-center gap-1.5 text-body-sm text-muted">
-            @for (crumb of crumbs(); track $index; let last = $last) {
-            <li class="flex min-w-0 items-center gap-1.5">
-              @if (crumb.to && !last) {
-              <a [routerLink]="crumb.to" vsHint class="truncate hover:text-foreground hover:underline">{{ crumb.label }}</a>
-              <span aria-hidden="true">/</span>
+            <!-- When they do not fit, the record's name is cut before the levels above it; a phone has room for the
+                 way up only. -->
+            @for (crumb of crumbs(); track $index; let last = $last; let first = $first) {
+            <li
+              class="flex min-w-0 items-center gap-1.5"
+              [class]="last ? 'shrink-[99]' : ''"
+              [class.max-md:hidden]="!crumb.parent && !(first && last)"
+            >
+              @if (crumb.link; as link) {
+              <a [routerLink]="link" vsHint class="flex min-w-0 items-center gap-1.5 hover:text-foreground hover:underline max-md:py-3">
+                <svg lucideArrowLeft class="size-4 shrink-0 md:hidden" aria-hidden="true"></svg>
+                <span class="truncate">{{ crumb.label }}</span>
+              </a>
+              <span aria-hidden="true" class="max-md:hidden">/</span>
               } @else {
               <span vsHint class="truncate text-foreground" aria-current="page">{{ crumb.label }}</span>
               }

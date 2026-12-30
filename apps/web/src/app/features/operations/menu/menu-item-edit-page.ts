@@ -4,6 +4,7 @@ import { type MenuItem, MenuService } from '@vietstar/api-client/operations/menu
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { P } from '../../../core/identity/permissions'
 import { injectQuery } from '../../../core/query/query'
+import { showRecordName } from '../../../core/routing/record-name'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
 import { BackLink } from '../../../shared/ui/back-link'
@@ -165,6 +166,10 @@ export class MenuItemEditPage {
   protected readonly shown = computed(() => (this.submitted() ? this.errors() : {}))
   /** Against the values last accepted: the item shown may be stale when the read after a save failed. */
   protected readonly dirty = this.baseline.dirty
+
+  constructor() {
+    showRecordName(() => this.item()?.name)
+  }
 
   protected readonly applyStatus = async (active: boolean): Promise<boolean> => {
     const item = this.item()

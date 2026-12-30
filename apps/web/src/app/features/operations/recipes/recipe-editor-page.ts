@@ -6,6 +6,7 @@ import { MenuService } from '@vietstar/api-client/operations/menu'
 import { type RecipeSubject, RecipeService } from '@vietstar/api-client/operations/recipes'
 import { hasGlobalPermission, P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
+import { showRecordName } from '../../../core/routing/record-name'
 import { CurrentUser } from '../../../core/session/current-user'
 import { DateTime } from '../../../shared/ui/form-field'
 import { BackLink } from '../../../shared/ui/back-link'
@@ -19,6 +20,8 @@ import { RecipeLines, RecipeVersions } from './recipe-version'
 
 /** What the page says about its subject: a size of an item, or a modifier. */
 interface Target {
+  /** The size or the modifier by name, for the breadcrumb. */
+  name: string
   title: string
   /** Shown while the subject has no company recipe. */
   none: string
@@ -40,13 +43,17 @@ function findTarget(menu: GetMenuResponse | undefined, variantId: string | undef
   if (modifierId) {
     for (const group of menu?.modifierGroups ?? []) {
       const modifier = group.modifiers.find((m) => m.id === modifierId)
-      if (modifier) return { title: `Công thức tùy chọn: ${group.name} · ${modifier.name}`, none: MODIFIER_TEXT.none }
+      if (!modifier) continue
+      const name = `${group.name} · ${modifier.name}`
+      return { name, title: `Công thức tùy chọn: ${name}`, none: MODIFIER_TEXT.none }
     }
     return undefined
   }
   for (const item of menu?.items ?? []) {
     const variant = item.variants.find((v) => v.id === variantId)
-    if (variant) return { title: `Công thức: ${[item.name, variant.name].filter(Boolean).join(' · ')}`, none: VARIANT_TEXT.none }
+    if (!variant) continue
+    const name = [item.name, variant.name].filter(Boolean).join(' · ')
+    return { name, title: `Công thức: ${name}`, none: VARIANT_TEXT.none }
   }
   return undefined
 }
@@ -182,6 +189,10 @@ export class RecipeEditorPage {
     return history ? (history.effective ?? null) : undefined
   })
   protected readonly versions = computed(() => this.history.data()?.versions ?? [])
+
+  constructor() {
+    showRecordName(() => this.target()?.name)
+  }
 
   protected readonly send: SendRecipe = async (lines, idempotencyKey) => {
     const modifierId = this.modifierId()

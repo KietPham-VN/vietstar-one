@@ -18,6 +18,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop'
 import { type ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import {
+  LucideArrowLeft,
   LucideChevronDown,
   LucideDynamicIcon,
   LucideLogOut,
@@ -31,6 +32,7 @@ import { filter, map } from 'rxjs'
 import { initials } from '../../core/format/format'
 import { holdsSomewhere, type PermissionCode } from '../../core/identity/permissions'
 import { ListAddresses } from '../../core/routing/list-address'
+import { RecordName } from '../../core/routing/record-name'
 import { AuthFlow } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
 import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
@@ -73,6 +75,7 @@ function leaf(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
     NzButtonModule,
     LucideDynamicIcon,
     LucidePanelLeft,
+    LucideArrowLeft,
     LucideChevronDown,
     LucideUserRound,
     LucideMonitorSmartphone,
@@ -94,6 +97,9 @@ export class AppShell {
   private readonly injector = inject(Injector)
   private readonly currentUser = inject(CurrentUser)
   private readonly auth = inject(AuthFlow)
+  /** Created with the shell, so every list is remembered as it was left, whatever page leads back to it. */
+  private readonly lists = inject(ListAddresses)
+  private readonly record = inject(RecordName).shown
   private readonly drawerTemplate = viewChild.required<TemplateRef<unknown>>('drawer')
   private drawer: DialogRef | undefined
 
@@ -125,7 +131,15 @@ export class AppShell {
     this.navigation()
     return this.router.url.split(/[?#]/, 1)[0] ?? '/'
   })
-  protected readonly crumbs = computed(() => breadcrumbTrail(this.pathname()))
+  /** The trail with where each level leads: a list as it was left. A phone shows the level above the page only. */
+  protected readonly crumbs = computed(() => {
+    const trail = breadcrumbTrail(this.pathname(), this.record())
+    return trail.map(({ label, to }, index) => ({
+      label,
+      link: to && index < trail.length - 1 ? this.router.parseUrl(this.lists.last(to)) : undefined,
+      parent: index === trail.length - 2,
+    }))
+  })
   protected readonly desktop = toSignal(
     inject(BreakpointObserver)
       .observe('(min-width: 1024px)')
@@ -142,8 +156,6 @@ export class AppShell {
   })
 
   constructor() {
-    // From the first page on: a list is remembered as it was left, whatever page leads back to it.
-    inject(ListAddresses)
     rematchOnPermissionChange()
     effect(() => {
       if (this.desktop()) this.closeDrawer()

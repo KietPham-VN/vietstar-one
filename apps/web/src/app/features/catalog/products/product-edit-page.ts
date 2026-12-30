@@ -13,6 +13,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag'
 import { statusLabel } from '../../../core/catalog/catalog'
 import { P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
+import { showRecordName } from '../../../core/routing/record-name'
 import { optionalBoolean, optionalEnum } from '../../../core/routing/search-params'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
@@ -251,6 +252,10 @@ export class ProductEditPage {
   protected readonly isCreated = computed(() => optionalBoolean(this.created()) === true)
   protected readonly activeTab = computed(() => optionalEnum(PRODUCT_EDITOR_TABS, this.tab()) ?? 'details')
   protected readonly query = injectQuery(() => ({ method: ProductService.method.getProduct, input: { productId: this.productId() } }))
+
+  constructor() {
+    showRecordName(() => this.query.data()?.product?.name)
+  }
 
   /** A mutation's response: the next change carries its version at once. */
   set(product: Product): void {

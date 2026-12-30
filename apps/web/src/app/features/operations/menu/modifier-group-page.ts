@@ -6,6 +6,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { P } from '../../../core/identity/permissions'
 import { injectQuery } from '../../../core/query/query'
+import { showRecordName } from '../../../core/routing/record-name'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
@@ -234,6 +235,10 @@ export class ModifierGroupPage {
   protected readonly shown = computed(() => (this.submitted() ? this.errors() : {}))
   /** A new group can always be sent; an edited one against the values last accepted. */
   protected readonly dirty = computed(() => !this.group() || this.baseline.dirty())
+
+  constructor() {
+    showRecordName(() => this.group()?.name)
+  }
 
   protected readonly applyStatus = async (active: boolean): Promise<boolean> => {
     const group = this.group()

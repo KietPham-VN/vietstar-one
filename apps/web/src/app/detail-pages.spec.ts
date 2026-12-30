@@ -26,7 +26,8 @@ import {
 import { P } from './core/identity/permissions'
 
 // What every page below a list has in common: the way back, first on the page and to the list as it was left, and its
-// title and that way back from the first moment, while the record loads and when it does not come.
+// title and that way back from the first moment, while the record loads and when it does not come. The breadcrumb ends with
+// the record's name.
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
@@ -145,46 +146,86 @@ const skeletonColumns = (root: ParentNode) =>
   [...root.querySelectorAll('vs-table-skeleton .h-table-header')].map((header) => header.childElementCount)
 
 const DETAIL_PAGES = [
-  { path: '/admin/users/u-2', waits: 'Chi tiết người dùng', shows: USER.displayName, tables: 0 },
-  { path: '/admin/roles/r-1', waits: 'Chi tiết vai trò', shows: ROLE.name, tables: 1 },
-  { path: '/admin/products/p-1', waits: 'Chi tiết sản phẩm', shows: PRODUCT.name, tables: 0 },
-  { path: '/operations/branches/Q1', waits: 'Chi tiết chi nhánh', shows: Q1.name, tables: 1 },
-  { path: '/operations/branches/Q1/menu', waits: 'Thực đơn chi nhánh Q1', shows: 'Thực đơn chi nhánh Q1', tables: 2 },
-  { path: '/operations/menu/items/i-1', waits: 'Chi tiết món', shows: 'Cà phê sữa', tables: 0 },
-  { path: '/operations/menu/modifier-groups/g-1', waits: 'Chi tiết nhóm tùy chọn', shows: 'Topping', tables: 0 },
-  { path: '/operations/recipes/v-1', waits: 'Công thức của cỡ món', shows: 'Công thức: Cà phê sữa · M', tables: 1 },
+  { path: '/admin/users/u-2', waits: 'Chi tiết người dùng', shows: USER.displayName, crumb: USER.displayName, tables: 0 },
+  { path: '/admin/roles/r-1', waits: 'Chi tiết vai trò', shows: ROLE.name, crumb: ROLE.name, tables: 1 },
+  { path: '/admin/products/p-1', waits: 'Chi tiết sản phẩm', shows: PRODUCT.name, crumb: PRODUCT.name, tables: 0 },
+  { path: '/operations/branches/Q1', waits: 'Chi tiết chi nhánh', shows: Q1.name, crumb: Q1.name, tables: 1 },
+  {
+    path: '/operations/branches/Q1/menu',
+    waits: 'Thực đơn chi nhánh Q1',
+    shows: 'Thực đơn chi nhánh Q1',
+    crumb: 'Thực đơn chi nhánh',
+    tables: 2,
+  },
+  { path: '/operations/menu/items/i-1', waits: 'Chi tiết món', shows: 'Cà phê sữa', crumb: 'Cà phê sữa', tables: 0 },
+  { path: '/operations/menu/modifier-groups/g-1', waits: 'Chi tiết nhóm tùy chọn', shows: 'Topping', crumb: 'Topping', tables: 0 },
+  {
+    path: '/operations/recipes/v-1',
+    waits: 'Công thức của cỡ món',
+    shows: 'Công thức: Cà phê sữa · M',
+    crumb: 'Cà phê sữa · M',
+    tables: 1,
+  },
   {
     path: '/operations/recipes/modifiers/m-1',
     waits: 'Công thức của tùy chọn',
     shows: 'Công thức tùy chọn: Topping · Trân châu',
+    crumb: 'Topping · Trân châu',
     tables: 1,
   },
 ]
 
-describe('a detail page whose record is not there', () => {
-  it.each(DETAIL_PAGES)('$path has its title, the way back and its own shape while it loads', async ({ path, waits, shows, tables }) => {
-    const held = gate()
-    const app = await open('/dashboard', () => held.promise)
-    await openHeld(app, path, waiting(app))
-    expect(title(app)).toBe(waits)
-    expect(backLinks(app)).toHaveLength(1)
-    const frame = app.root.querySelector('main vs-loading-frame')
-    if (!frame) throw new Error('no placeholders')
-    expect(app.root.querySelector('main .vs-spinner')).toBeNull()
-    const [grids, columns] = [gridsOf(frame), skeletonColumns(frame)]
-    expect(columns).toHaveLength(tables)
+const crumbs = (app: RenderedApp) =>
+  [...app.root.querySelectorAll('nav[aria-label="Đường dẫn"] li')].map((level) => level.textContent.replace('/', '').trim())
 
-    held.open()
+describe('the breadcrumb', () => {
+  it('names the record while its page is open, and no longer', async () => {
+    const app = await open('/admin/users/u-2')
     await findBy(app, () => {
-      expect(title(app)).toBe(shows)
-      expect(app.root.querySelector('main vs-loading-frame')).toBeNull()
+      expect(crumbs(app)).toEqual(['Tổng quan', 'Người dùng', USER.displayName])
     })
-    expect(backLinks(app)).toHaveLength(1)
-    // The same columns as the page that took its place.
-    expect([...gridsOf(app.root)]).toEqual(expect.arrayContaining([...grids]))
-    const headers = [...app.root.querySelectorAll('main thead tr:last-child')].map((row) => row.childElementCount)
-    for (const count of columns) expect(headers).toContain(count)
+    await go(app, '/admin/users/new')
+    expect(crumbs(app)).toEqual(['Tổng quan', 'Người dùng', 'Thêm người dùng'])
+    await go(app, '/operations/branches/Q1/menu')
+    expect(crumbs(app)).toEqual(['Tổng quan', 'Chi nhánh', 'Chi nhánh Q1', 'Thực đơn chi nhánh'])
+    expect(byText(app.root, 'nav a', 'Chi nhánh Q1').getAttribute('href')).toBe('/operations/branches/Q1')
   })
+
+  it('leads back to the list as it was left', async () => {
+    const app = await open('/admin/roles?q=ca')
+    await go(app, '/admin/roles/r-1')
+    expect(byText(app.root, 'nav[aria-label="Đường dẫn"] a', 'Vai trò & phân quyền').getAttribute('href')).toBe('/admin/roles?q=ca')
+  })
+})
+
+describe('a detail page whose record is not there', () => {
+  it.each(DETAIL_PAGES)(
+    '$path has its title, the way back and its own shape while it loads',
+    async ({ path, waits, shows, crumb, tables }) => {
+      const held = gate()
+      const app = await open('/dashboard', () => held.promise)
+      await openHeld(app, path, waiting(app))
+      expect(title(app)).toBe(waits)
+      expect(backLinks(app)).toHaveLength(1)
+      const frame = app.root.querySelector('main vs-loading-frame')
+      if (!frame) throw new Error('no placeholders')
+      expect(app.root.querySelector('main .vs-spinner')).toBeNull()
+      const [grids, columns] = [gridsOf(frame), skeletonColumns(frame)]
+      expect(columns).toHaveLength(tables)
+
+      held.open()
+      await findBy(app, () => {
+        expect(title(app)).toBe(shows)
+        expect(app.root.querySelector('main vs-loading-frame')).toBeNull()
+      })
+      expect(backLinks(app)).toHaveLength(1)
+      expect(crumbs(app).at(-1)).toBe(crumb)
+      // The same columns as the page that took its place.
+      expect([...gridsOf(app.root)]).toEqual(expect.arrayContaining([...grids]))
+      const headers = [...app.root.querySelectorAll('main thead tr:last-child')].map((row) => row.childElementCount)
+      for (const count of columns) expect(headers).toContain(count)
+    },
+  )
 
   it.each(DETAIL_PAGES)('$path keeps its title and the way back when it cannot be loaded', async ({ path, waits }) => {
     const app = await open(path, () => Promise.reject(new ConnectError('broken', Code.Internal)))

@@ -12,6 +12,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag'
 import { userStatusColor, userStatusLabel } from '../../../core/identity/labels'
 import { P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
+import { showRecordName } from '../../../core/routing/record-name'
 import { optionalBoolean, optionalEnum } from '../../../core/routing/search-params'
 import { BackLink } from '../../../shared/ui/back-link'
 import { Can } from '../../../shared/ui/can'
@@ -205,6 +206,10 @@ export class UserDetailPage {
   )
   protected readonly userQuery = injectQuery(() => ({ method: UserService.method.getUser, input: { userId: this.userId() } }))
   protected readonly user = computed(() => this.userQuery.data()?.user)
+
+  constructor() {
+    showRecordName(() => this.user()?.displayName || this.user()?.username)
+  }
 
   protected selectTab(index: number): void {
     if (index === this.tabIndex()) return

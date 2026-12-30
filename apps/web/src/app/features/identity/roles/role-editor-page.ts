@@ -21,6 +21,7 @@ import { P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { injectListAddress } from '../../../core/routing/list-address'
+import { showRecordName } from '../../../core/routing/record-name'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
 import { BackLink } from '../../../shared/ui/back-link'
@@ -373,4 +374,11 @@ export class RoleEditorPage {
     const roleId = this.roleId()
     return roleId ? { method: RoleService.method.getRole, input: { roleId } } : null
   })
+
+  constructor() {
+    showRecordName(() => {
+      const role = this.roleQuery.data()?.role
+      return role && roleNameLabel(role.name)
+    })
+  }
 }
