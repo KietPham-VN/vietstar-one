@@ -148,7 +148,8 @@ function Get-PlanChanges($Plan) { @($Plan['resource_changes'] | Where-Object { $
 
 # Plans the instance on a network of that layout into $File: the network and, when it is replaced, every container
 # that exists, which Terraform by itself would leave on the old one (they name the network, and its name stays).
-# Returns the plan, which may contain nothing else.
+# Returns the plan, which may contain nothing else than what a container is made from: a checkout updated since an
+# interrupted run can have another image pin, and that run must still be able to end. A new migration is refused then.
 function New-NetworkPlan([string] $File, [bool] $Range) {
     $options = @('plan', '-input=false', '-lock-timeout=30s', "-out=$File") + (Get-TerraformVarArgs) + "-var=dynamic_range=$("$Range".ToLowerInvariant())"
     $plan = New-Plan $File $options
@@ -156,7 +157,7 @@ function New-NetworkPlan([string] $File, [bool] $Range) {
         $existing = @($plan['resource_changes'] | Where-Object { $_ -and $_.type -ceq 'docker_container' -and $_.change.before })
         $plan = New-Plan $File ($options + @($existing | ForEach-Object { "-replace=$($_.address)" }))
     }
-    Assert-PlanSafety $plan @("^$([regex]::Escape($networkAddress))$", '(^|\.)docker_container\.') -ReplaceNetwork
+    Assert-PlanSafety $plan @("^$([regex]::Escape($networkAddress))$", '(^|\.)(docker_container|docker_image|terraform_data)\.') -ReplaceNetwork
     Assert-PostgresMajorPlan $plan
     $plan
 }

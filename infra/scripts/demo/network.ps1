@@ -61,13 +61,17 @@ function Get-MigrationFile { Join-Path $privateDir 'network-migration.json' }
 
 function Get-MigrationCommand([bool] $Range) { "task demo:network-migrate -- -Instance $Instance$(if (-not $Range) { ' -Off' })" }
 
-# Until the migration is finished nobody has compared the volumes and the database cluster with its record, and only
-# its own command creates again what the interrupted apply removed. A start may bring the instance back, so it goes on.
-function Assert-MigrationAllows([string] $Name) {
-    if ($Name -notin 'up', 'deploy', 'rollback', 'start', 'restart' -or -not (Test-Path -LiteralPath (Get-MigrationFile))) { return }
-    $unfinished = "the network is $(Get-NetworkSummary (Get-Settings))"
-    if ($Name -in 'start', 'restart') { Write-Warning "$unfinished. That finishes it, whether the instance starts or not." }
-    else { throw "demo:$Name is refused and nothing was changed: $unfinished." }
+# Said before an action that could be taken for the way on: until the migration's own command has ended it, nobody has
+# compared the volumes and the database cluster with its record. No refusal: one of these can be the only way out.
+# Data that is closed half changed comes first, and its own message names the repair.
+function Show-UnfinishedMigration([string] $Name) {
+    if ($Name -notin 'up', 'deploy', 'rollback', 'start', 'restart' -or -not (Test-Path -LiteralPath (Get-MigrationFile)) -or (Get-ClosedState)) { return }
+    $next = try {
+        $record = Read-Json (Get-MigrationFile)
+        if (-not $record.Contains('to')) { throw 'it names no direction' }
+        "Finish it first: $(Get-MigrationCommand $record['to']) shows the plan, and with -ConfirmNetworkReplacement as well it goes on."
+    } catch { "Its record $(Get-MigrationFile) cannot be read; how to go on without it: vietstar-docs:demo-runbook#network-migration." }
+    Write-Warning "A network migration of instance '$Instance' did not finish. $next"
 }
 
 # By the network where the state holds one: the setting alone can be edited, and gives an existing network no range.
