@@ -81,10 +81,12 @@ class BrowserMetrics {
   }
 
   /** web-vitals reports again when a page that was hidden goes on; a histogram counts each page view once. */
-  private add({ id, name, value, entries }: Metric): void {
+  private add({ id, name, value, entries, navigationType }: Metric): void {
     if (this.measured.has(id)) return
     this.measured.add(id)
-    const at = entries[0]?.startTime ?? 0
+    // Without an entry (no shift, or a page restored from the browser's cache) it belongs to the page the view began on:
+    // the first of the document, or the one that was restored, which is open now.
+    const at = entries[0]?.startTime ?? (navigationType === 'back-forward-cache' ? Infinity : 0)
     const route = (this.visits.findLast((visit) => visit.at <= at) ?? this.visits[0])?.route ?? '/'
     this.vitals.push({ name, value: name === 'CLS' ? Math.round(value * 10_000) / 10_000 : Math.round(value), route })
   }

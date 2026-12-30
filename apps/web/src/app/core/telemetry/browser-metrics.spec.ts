@@ -52,11 +52,12 @@ describe('browser metrics', () => {
 
   const start = () => startMeasuring(TestBed.inject(ApplicationRef))
 
-  function measure(name: Metric['name'], value: number, startTime?: number, id: string = name): void {
+  function measure(name: Metric['name'], value: number, startTime?: number, id: string = name, navigationType = 'navigate'): void {
     vitals.report[0]?.({
       id,
       name,
       value,
+      navigationType,
       entries: startTime === undefined ? [] : [{ startTime, name: 'https://site.example.test/?q=0912345678' }],
     })
   }
@@ -83,7 +84,7 @@ describe('browser metrics', () => {
     hide()
 
     expect(fetch.mock.calls[0]?.[0]).toBe('/api/client-metrics')
-    expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', credentials: 'omit', keepalive: true })
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true })
     expect(bodies()).toEqual([
       {
         release: 'sha-1a2b3c4',
@@ -108,6 +109,20 @@ describe('browser metrics', () => {
     measure('CLS', 0.03, undefined, 'restored')
     hide()
     expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('counts a metric without an entry for the page the view began on, which is the open one after a restore', async () => {
+    const router = TestBed.inject(Router)
+    await router.navigateByUrl('/products/may-xay')
+    start()
+    await router.navigateByUrl('/contact')
+    measure('CLS', 0)
+    measure('LCP', 12, undefined, 'restored', 'back-forward-cache')
+    hide()
+    expect(bodies()[0]?.['vitals']).toEqual([
+      { name: 'CLS', value: 0, route: '/products/:slug' },
+      { name: 'LCP', value: 12, route: '/contact' },
+    ])
   })
 
   it.each([

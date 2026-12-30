@@ -57,7 +57,7 @@ describe('error reporting', () => {
 
     const { url, init, body } = sent()
     expect(url).toBe('/api/client-errors')
-    expect(init).toMatchObject({ method: 'POST', credentials: 'omit', keepalive: true })
+    expect(init).toMatchObject({ method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true })
     expect(JSON.parse(body)).toEqual({
       name: 'TypeError',
       code: 'NG0100',
