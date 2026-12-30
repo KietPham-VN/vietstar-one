@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { RouterLink } from '@angular/router'
-import { NzButtonModule } from 'ng-zorro-antd/button'
+import { Router } from '@angular/router'
 import { permissionLabel } from '../../../core/identity/labels'
 import { P, type PermissionCode } from '../../../core/identity/permissions'
 import { CurrentUser } from '../../../core/session/current-user'
+import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState, PermissionDeniedState } from '../../../shared/ui/states'
@@ -19,8 +19,9 @@ import { BranchMenuItems } from './branch-menu-items'
 @Component({
   selector: 'vs-branch-menu-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NzButtonModule, PageHeader, QueryState, EmptyState, PermissionDeniedState, BranchMenuItems, BranchModifiersPanel],
+  imports: [BackLink, PageHeader, QueryState, EmptyState, PermissionDeniedState, BranchMenuItems, BranchModifiersPanel],
   template: `
+    <vs-back-link [to]="branchPath()" [label]="'Chi nhánh ' + code()" />
     <vs-query-state [query]="branches.query">
       <ng-template>
         @if (branch(); as branch) {
@@ -30,9 +31,7 @@ import { BranchMenuItems } from './branch-menu-items'
             <vs-page-header
               [title]="'Thực đơn chi nhánh ' + branch.code"
               description="Giá bán là giá riêng của chi nhánh nếu có, nếu không là giá mặc định. Món hết hàng vẫn hiện tại POS nhưng không thêm được vào đơn."
-            >
-              <a vsActions nz-button [routerLink]="['/operations/branches', branch.code]">Về chi nhánh</a>
-            </vs-page-header>
+            />
             <div class="flex flex-col gap-4">
               <vs-branch-menu-items [branchId]="branch.id" [canManage]="canManage()" />
               <vs-branch-modifiers-panel [branchId]="branch.id" [canManage]="canManage()" />
@@ -48,6 +47,8 @@ import { BranchMenuItems } from './branch-menu-items'
 export class BranchMenuPage {
   private readonly currentUser = inject(CurrentUser)
   readonly code = input.required<string>()
+  private readonly router = inject(Router)
+  protected readonly branchPath = computed(() => this.router.createUrlTree(['/operations/branches', this.code()]).toString())
   protected readonly menuRead = permissionLabel(P.menuRead)
   protected readonly branches = injectBranches()
   protected readonly branch = computed(() => this.branches.branches().find((branch) => branch.code === this.code()))

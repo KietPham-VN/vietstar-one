@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { form, FormField, readonly, submit, validate } from '@angular/forms/signals'
 import { Router, RouterLink } from '@angular/router'
 import { Code } from '@connectrpc/connect'
-import { LucideArrowLeft, LucideLock, LucideTrash } from '@lucide/angular'
+import { LucideLock, LucideTrash } from '@lucide/angular'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { type Role, RoleService } from '@vietstar/api-client/identity/roles'
@@ -20,8 +20,10 @@ import { permissionLabel, roleDescriptionLabel, roleNameLabel } from '../../../c
 import { P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
+import { injectListAddress } from '../../../core/routing/list-address'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
+import { BackLink } from '../../../shared/ui/back-link'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
@@ -177,7 +179,7 @@ const shownDescription = (role: Role) => (role.system ? roleDescriptionLabel(rol
       </section>
       @if (!readOnly()) {
         <div class="flex justify-end gap-2">
-          <a nz-button routerLink="/admin/roles">Hủy</a>
+          <a nz-button [routerLink]="list()">Hủy</a>
           <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()" [disabled]="!catalog.data()">
             {{ role() ? 'Lưu' : 'Tạo vai trò' }}
           </button>
@@ -203,6 +205,7 @@ export class RoleForm {
   readonly role = input<Role>()
   private readonly current = inject(CurrentUser)
   private readonly router = inject(Router)
+  protected readonly list = injectListAddress(() => '/admin/roles')
   private readonly queryClient = inject(QueryClient)
   private readonly notify = inject(NzMessageService)
   private readonly idempotency = new IdempotencyKey()
@@ -325,7 +328,7 @@ export class RoleForm {
     }
     this.deleting.close()
     this.refresh()
-    await this.router.navigate(['/admin/roles'])
+    await this.router.navigateByUrl(this.list())
   }
 }
 
@@ -333,14 +336,9 @@ export class RoleForm {
 @Component({
   selector: 'vs-role-editor-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LucideArrowLeft, PageHeader, QueryState, RoleForm],
+  imports: [BackLink, PageHeader, QueryState, RoleForm],
   template: `
-    <div class="mb-3">
-      <a routerLink="/admin/roles" class="inline-flex items-center gap-1.5 text-label-md text-muted hover:text-foreground">
-        <svg lucideArrowLeft class="size-3.5" aria-hidden="true"></svg>
-        Danh sách vai trò
-      </a>
-    </div>
+    <vs-back-link to="/admin/roles" label="Vai trò &amp; phân quyền" />
     @if (roleId(); as roleId) {
       <vs-query-state [query]="roleQuery">
         <ng-template>

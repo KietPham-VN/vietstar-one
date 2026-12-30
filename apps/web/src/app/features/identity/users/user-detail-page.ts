@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { Router, RouterLink } from '@angular/router'
-import { LucideArrowLeft, LucideKeyRound, LucideLogOut, LucideShieldCheck, LucideUserRound, LucideUserX } from '@lucide/angular'
+import { Router } from '@angular/router'
+import { LucideKeyRound, LucideLogOut, LucideShieldCheck, LucideUserRound, LucideUserX } from '@lucide/angular'
 import { type User, UserStatus } from '@vietstar/api-client/identity'
 import { SessionService } from '@vietstar/api-client/identity/sessions'
 import { UserService } from '@vietstar/api-client/identity/users'
@@ -13,6 +13,7 @@ import { userStatusColor, userStatusLabel } from '../../../core/identity/labels'
 import { P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { optionalBoolean, optionalEnum } from '../../../core/routing/search-params'
+import { BackLink } from '../../../shared/ui/back-link'
 import { Can } from '../../../shared/ui/can'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { PageHeader } from '../../../shared/ui/page-header'
@@ -29,25 +30,8 @@ export const USER_DETAIL_TABS = ['profile', 'access', 'effective'] as const
 @Component({
   selector: 'vs-user-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    RouterLink,
-    LucideArrowLeft,
-    LucideLogOut,
-    LucideUserRound,
-    LucideUserX,
-    NzButtonModule,
-    NzTagModule,
-    Can,
-    ConfirmDialog,
-    PageHeader,
-  ],
+  imports: [LucideLogOut, LucideUserRound, LucideUserX, NzButtonModule, NzTagModule, Can, ConfirmDialog, PageHeader],
   template: `
-    <div class="mb-3">
-      <a routerLink="/admin/users" class="inline-flex items-center gap-1.5 text-label-md text-muted hover:text-foreground">
-        <svg lucideArrowLeft class="size-3.5" aria-hidden="true"></svg>
-        Danh sách người dùng
-      </a>
-    </div>
     <vs-page-header [title]="name()" [description]="user().email">
       <span
         vsLeading
@@ -149,6 +133,7 @@ export class UserHeader {
     LucideUserRound,
     NzAlertModule,
     NzTabsModule,
+    BackLink,
     QueryState,
     UserHeader,
     UserProfile,
@@ -156,6 +141,7 @@ export class UserHeader {
     UserEffective,
   ],
   template: `
+    <vs-back-link to="/admin/users" label="Người dùng" />
     <vs-query-state [query]="userQuery">
       <ng-template>
         @if (user(); as user) {

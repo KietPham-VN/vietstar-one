@@ -30,6 +30,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { filter, map } from 'rxjs'
 import { initials } from '../../core/format/format'
 import { holdsSomewhere, type PermissionCode } from '../../core/identity/permissions'
+import { ListAddresses } from '../../core/routing/list-address'
 import { AuthFlow } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
 import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
@@ -141,6 +142,8 @@ export class AppShell {
   })
 
   constructor() {
+    // From the first page on: a list is remembered as it was left, whatever page leads back to it.
+    inject(ListAddresses)
     rematchOnPermissionChange()
     effect(() => {
       if (this.desktop()) this.closeDrawer()

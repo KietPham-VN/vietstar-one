@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, forwardRef, inject, input } from '@angular/core'
-import { Router, RouterLink } from '@angular/router'
+import { Router } from '@angular/router'
 import { Code } from '@connectrpc/connect'
-import { LucideArchive, LucideArrowLeft, LucideExternalLink, LucideEye, LucideEyeOff, LucideRotateCcw } from '@lucide/angular'
+import { LucideArchive, LucideExternalLink, LucideEye, LucideEyeOff, LucideRotateCcw } from '@lucide/angular'
 import { type Product, ProductStatus } from '@vietstar/api-client/catalog'
 import { create } from '@bufbuild/protobuf'
 import { GetProductResponseSchema, ProductService } from '@vietstar/api-client/catalog/products'
@@ -16,6 +16,7 @@ import { injectMutation, injectQuery } from '../../../core/query/query'
 import { optionalBoolean, optionalEnum } from '../../../core/routing/search-params'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
+import { BackLink } from '../../../shared/ui/back-link'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -33,9 +34,7 @@ export const PRODUCT_EDITOR_TABS = ['details', 'photos', 'preview'] as const
   selector: 'vs-product-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    RouterLink,
     LucideArchive,
-    LucideArrowLeft,
     LucideExternalLink,
     LucideEye,
     LucideEyeOff,
@@ -52,13 +51,6 @@ export const PRODUCT_EDITOR_TABS = ['details', 'photos', 'preview'] as const
     ProductPhotos,
   ],
   template: `
-    <a
-      routerLink="/admin/products"
-      class="mb-3 inline-flex items-center gap-1.5 text-label-lg text-primary underline-offset-2 hover:underline"
-    >
-      <svg lucideArrowLeft class="size-4" aria-hidden="true"></svg>
-      Sản phẩm
-    </a>
     <vs-page-header [title]="product().name">
       <ng-container vsMeta>
         <nz-tag [nzColor]="statusColor(product().status)">{{ statusText(product().status) }}</nz-tag>
@@ -231,9 +223,10 @@ export class ProductEditor {
 @Component({
   selector: 'vs-product-edit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [QueryState, ProductEditor],
+  imports: [BackLink, QueryState, ProductEditor],
   providers: [{ provide: EDITED_PRODUCT, useExisting: forwardRef(() => ProductEditPage) }],
   template: `
+    <vs-back-link to="/admin/products" label="Sản phẩm" />
     <vs-query-state [query]="query">
       <ng-template>
         @if (query.data()?.product; as product) {

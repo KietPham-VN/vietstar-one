@@ -9,6 +9,7 @@ import { injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
+import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -72,6 +73,7 @@ export function modifierGroupErrors(draft: GroupDraft): Record<string, string> {
     ChangedElsewhereAlert,
     ErrorAlert,
     FormFieldFrame,
+    BackLink,
     PageHeader,
     Panel,
     QueryState,
@@ -81,6 +83,7 @@ export function modifierGroupErrors(draft: GroupDraft): Record<string, string> {
     StatusToggle,
   ],
   template: `
+    <vs-back-link to="/operations/menu" label="Thực đơn" />
     <vs-query-state [query]="menu">
       <ng-template>
         @if (groupId() && !group()) {

@@ -14,6 +14,7 @@ import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
+import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { combineQueries, QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -43,6 +44,7 @@ interface ItemRow {
     NzTableModule,
     NzTagModule,
     ErrorAlert,
+    BackLink,
     PageHeader,
     Panel,
     QueryState,
@@ -51,6 +53,7 @@ interface ItemRow {
     BranchTables,
   ],
   template: `
+    <vs-back-link to="/operations/branches" label="Chi nhánh" />
     <vs-query-state [query]="branches.query">
       <ng-template>
         @if (branch(); as branch) {

@@ -1,14 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
-import { ActivatedRoute, RouterLink } from '@angular/router'
+import { ActivatedRoute } from '@angular/router'
 import type { GetMenuResponse } from '@vietstar/api-client/operations/menu'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { type RecipeSubject, RecipeService } from '@vietstar/api-client/operations/recipes'
-import { NzButtonModule } from 'ng-zorro-antd/button'
 import { hasGlobalPermission, P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { DateTime } from '../../../shared/ui/form-field'
+import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { combineQueries, QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -58,9 +58,8 @@ function findTarget(menu: GetMenuResponse | undefined, variantId: string | undef
   selector: 'vs-recipe-editor-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    RouterLink,
-    NzButtonModule,
     DateTime,
+    BackLink,
     PageHeader,
     Panel,
     QueryState,
@@ -71,12 +70,11 @@ function findTarget(menu: GetMenuResponse | undefined, variantId: string | undef
     RecipeVersions,
   ],
   template: `
+    <vs-back-link to="/operations/recipes" label="Công thức" />
     <vs-query-state [query]="loading">
       <ng-template>
         @if (target(); as t) {
-          <vs-page-header [title]="t.title" [description]="t.description">
-            <a vsActions nz-button routerLink="/operations/recipes">Quay lại</a>
-          </vs-page-header>
+          <vs-page-header [title]="t.title" [description]="t.description" />
           <div class="space-y-4">
             <vs-panel [title]="current() ? 'Phiên bản hiện hành ' + current()?.version : 'Chưa có công thức'">
               @if (current(); as recipe) {

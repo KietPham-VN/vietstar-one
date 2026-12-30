@@ -95,7 +95,7 @@ describe('BranchMenuPage', () => {
     expect(rowTexts(tableByCaption(app.root, 'Tùy chọn tại chi nhánh'))).toEqual([
       'Topping | Trân châu | 5.000 | Hết hàng Có hàng lại Trân châu',
     ])
-    expect(byText(app.root, 'a', 'Về chi nhánh').getAttribute('href')).toBe('/operations/branches/Q1')
+    expect(byText(app.root, 'a', 'Quay lại Chi nhánh Q1').getAttribute('href')).toBe('/operations/branches/Q1')
   })
 
   it('sets a branch price, refusing an invalid one, and returns a size to its default price', async () => {

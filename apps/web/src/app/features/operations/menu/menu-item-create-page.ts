@@ -5,6 +5,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
 import { injectQuery } from '../../../core/query/query'
 import { ErrorAlert } from '../../../shared/ui/alerts'
+import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -18,8 +19,9 @@ export { menuItemErrors } from './menu-item-fields'
 @Component({
   selector: 'vs-menu-item-create-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NzButtonModule, NzCheckboxModule, ErrorAlert, PageHeader, Panel, QueryState, EmptyState, MenuItemFields],
+  imports: [RouterLink, NzButtonModule, NzCheckboxModule, ErrorAlert, BackLink, PageHeader, Panel, QueryState, EmptyState, MenuItemFields],
   template: `
+    <vs-back-link to="/operations/menu" label="Thực đơn" />
     <vs-page-header
       title="Thêm món"
       description="Món thuộc thực đơn chung. Món bán được tại chi nhánh khi mọi cỡ đã có công thức. Tên, cỡ và giá sửa được tại trang của món."
