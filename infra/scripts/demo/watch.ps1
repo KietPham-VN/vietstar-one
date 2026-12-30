@@ -25,11 +25,11 @@ function Start-LiveWatch([string] $Slot) {
             Until = [DateTime]::MaxValue; FirstProbeAt = $null; Probes = 0; Failures = [Collections.Generic.List[object]]::new()
         })
     $names = @{ prefix = $prefix; containerExecutable = $containerExecutable; dockerArgs = $dockerArgs }
-    $watch.Job = Start-ThreadJob -ArgumentList $PSScriptRoot, $watch, $names {
-        param($Demo, $Watch, $Names)
+    $watch.Job = Start-ThreadJob -ArgumentList $scriptsDir, $watch, $names {
+        param($scriptsDir, $Watch, $Names)
         Set-StrictMode -Version Latest
         $ErrorActionPreference = 'Stop'
-        foreach ($part in '../lib/common', 'smoke', 'watch') { . (Join-Path $Demo "$part.ps1") }
+        foreach ($part in 'lib/common', 'demo/smoke', 'demo/watch') { . (Join-Path $scriptsDir "$part.ps1") }
         foreach ($name in $Names.Keys) { Set-Variable -Name $name -Value $Names[$name] }
         Watch-LiveSlot $Watch
     }
