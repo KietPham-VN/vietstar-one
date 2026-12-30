@@ -308,7 +308,8 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'windows-scripts')
     runs-on: windows-2025
-    timeout-minutes: 15
+    # The suites run one after another: 13 to 15 minutes on 2026-12-30.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
