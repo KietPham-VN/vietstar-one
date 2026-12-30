@@ -202,7 +202,7 @@
       "id": 103,
       "type": "stat",
       "title": "Page views measured",
-      "description": "On how many page views the numbers below rest, in the selected time. A 75th percentile of a handful of views says little. The first view of each page after a server start is not counted.",
+      "description": "On how many page views the numbers below rest, in the selected time. A 75th percentile of a handful of views says little. The first view of each page after a server start is not counted. Vitals of a page that was left before the measuring code had loaded are missing, more often on slow devices, so the percentiles can look a little too good.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

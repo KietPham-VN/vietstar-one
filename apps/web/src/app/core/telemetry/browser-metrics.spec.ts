@@ -140,23 +140,26 @@ describe('browser metrics', () => {
     start()
     measure('LCP', 900, 850)
     measure('CLS', 0)
+    measure('INP', 24, 800)
     now.mockReturnValue(6_000)
     measure('INP', 40, 5_000)
     hide()
     expect(bodies()[0]?.['vitals']).toEqual([{ name: 'INP', value: 40, route: '/contact' }])
   })
 
-  it('keeps the first page when only its query changed before the measuring began', async () => {
+  it('keeps the first page when only its query changed before the measuring began, also with other escapes in its path', async () => {
     const router = TestBed.inject(Router)
+    const opened = '/products/%6day-xay'
     vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
-      { name: 'https://site.example.test/contact' } as PerformanceNavigationTiming,
+      { name: `https://site.example.test${opened}` } as PerformanceNavigationTiming,
     ])
-    await router.navigateByUrl('/contact')
-    await router.navigateByUrl('/contact?topic=machines')
+    await router.navigateByUrl(opened)
+    await router.navigateByUrl(`${opened}?topic=machines`)
+    vi.spyOn(performance, 'now').mockReturnValue(3_000)
     start()
     measure('LCP', 900, 850)
     hide()
-    expect(bodies()[0]?.['vitals']).toEqual([{ name: 'LCP', value: 900, route: '/contact' }])
+    expect(bodies()[0]?.['vitals']).toEqual([{ name: 'LCP', value: 900, route: '/products/:slug' }])
   })
 
   it.each([

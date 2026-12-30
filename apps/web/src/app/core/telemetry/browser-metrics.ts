@@ -34,7 +34,8 @@ function deviceClass(width: number): string {
 function stillOnFirstPage(router: Router): boolean {
   if (!router.lastSuccessfulNavigation()?.previousNavigation) return true
   const opened = performance.getEntriesByType('navigation')[0]?.name
-  return opened !== undefined && new URL(opened).pathname === router.url.split(/[?#]/)[0]
+  // Through the router, which may write the same path with other escapes than the browser.
+  return opened !== undefined && router.serializeUrl(router.parseUrl(new URL(opened).pathname)) === router.url.split(/[?#]/)[0]
 }
 
 /**
@@ -93,13 +94,13 @@ class BrowserMetrics {
   /** web-vitals reports again when a page that was hidden goes on; a histogram counts each page view once. */
   private add({ id, name, value, entries, navigationStartTime = 0 }: Metric): void {
     if (this.measured.has(id)) return
-    this.measured.add(id)
     // Without an entry (no shift, or a page restored from the browser's cache) it belongs to the page the view began on:
     // the first of the document (its time is 0), or the one that was open when the browser restored it.
     const at = entries[0]?.startTime ?? navigationStartTime
     const route = this.visits.findLast((visit) => visit.at <= at)?.route
     // Of a page that was left before the measuring began: no value is better than one under another page's name.
     if (route === undefined) return
+    this.measured.add(id)
     this.vitals.push({ name, value: name === 'CLS' ? Math.round(value * 10_000) / 10_000 : Math.round(value), route })
   }
 
