@@ -1,6 +1,6 @@
 /**
  * Short, human-readable device summary from a User-Agent string, e.g.
- * "Edge 131 · Windows". Display only: the raw value stays available as a tooltip.
+ * "Edge 131 · Windows". Display only: the sessions page shows the raw value on demand.
  */
 export function describeUserAgent(userAgent: string): { browser: string; os: string } | null {
   if (!userAgent) return null
