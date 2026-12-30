@@ -2,8 +2,7 @@
 // the words and the links.
 import { create } from '@bufbuild/protobuf'
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core'
-import { RouterLink } from '@angular/router'
-import { LucideArchive, LucideArrowLeft } from '@lucide/angular'
+import { LucideArchive } from '@lucide/angular'
 import { type Product, ProductStatus } from '@vietstar/api-client/catalog'
 import { GetProductResponseSchema, ProductService } from '@vietstar/api-client/catalog/products'
 import { NzButtonModule } from 'ng-zorro-antd/button'
@@ -12,6 +11,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag'
 import { categoryLabel, statusLabel } from '../../../app/core/catalog/catalog'
 import { formatVnd } from '../../../app/core/operations/values'
 import { injectMutation, injectQuery } from '../../../app/core/query/query'
+import { BackLink } from '../../../app/shared/ui/back-link'
 import { ConfirmDialog, ConfirmTarget } from '../../../app/shared/ui/confirm-dialog'
 import { DateTime } from '../../../app/shared/ui/form-field'
 import { PageHeader, Panel } from '../../../app/shared/ui/page-header'
@@ -20,22 +20,10 @@ import { QueryState } from '../../../app/shared/ui/query-state'
 @Component({
   selector: 'vs-staff-detail-starter',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    RouterLink,
-    LucideArchive,
-    LucideArrowLeft,
-    NzButtonModule,
-    NzTagModule,
-    ConfirmDialog,
-    DateTime,
-    PageHeader,
-    Panel,
-    QueryState,
-  ],
+  imports: [LucideArchive, NzButtonModule, NzTagModule, BackLink, ConfirmDialog, DateTime, PageHeader, Panel, QueryState],
   template: `
-    <a routerLink="/staff-list" class="mb-section inline-flex items-center gap-1.5 text-label-lg text-primary hover:underline">
-      <svg lucideArrowLeft class="size-4" aria-hidden="true"></svg>Sản phẩm
-    </a>
+    <!-- Outside what loads: there while the record is on its way and when it does not come. -->
+    <vs-back-link to="/staff-list" label="Sản phẩm" />
     <vs-query-state [query]="query">
       <ng-template>
         @if (product(); as current) {

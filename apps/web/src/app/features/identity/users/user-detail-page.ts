@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { Router, RouterLink } from '@angular/router'
-import { LucideArrowLeft, LucideKeyRound, LucideLogOut, LucideShieldCheck, LucideUserRound, LucideUserX } from '@lucide/angular'
+import { Router } from '@angular/router'
+import { LucideKeyRound, LucideLogOut, LucideShieldCheck, LucideUserRound, LucideUserX } from '@lucide/angular'
 import { type User, UserStatus } from '@vietstar/api-client/identity'
 import { SessionService } from '@vietstar/api-client/identity/sessions'
 import { UserService } from '@vietstar/api-client/identity/users'
@@ -12,10 +12,13 @@ import { NzTagModule } from 'ng-zorro-antd/tag'
 import { userStatusColor, userStatusLabel } from '../../../core/identity/labels'
 import { P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
+import { showRecordName } from '../../../core/routing/record-name'
 import { optionalBoolean, optionalEnum } from '../../../core/routing/search-params'
+import { BackLink } from '../../../shared/ui/back-link'
 import { Can } from '../../../shared/ui/can'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { PageHeader } from '../../../shared/ui/page-header'
+import { PanelPlaceholder, TabsPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { QueryState } from '../../../shared/ui/query-state'
 import { injectRefreshAccess } from '../shared/access'
 import { AccessLookups } from '../shared/access-lookups'
@@ -29,25 +32,8 @@ export const USER_DETAIL_TABS = ['profile', 'access', 'effective'] as const
 @Component({
   selector: 'vs-user-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    RouterLink,
-    LucideArrowLeft,
-    LucideLogOut,
-    LucideUserRound,
-    LucideUserX,
-    NzButtonModule,
-    NzTagModule,
-    Can,
-    ConfirmDialog,
-    PageHeader,
-  ],
+  imports: [LucideLogOut, LucideUserRound, LucideUserX, NzButtonModule, NzTagModule, Can, ConfirmDialog, PageHeader],
   template: `
-    <div class="mb-3">
-      <a routerLink="/admin/users" class="inline-flex items-center gap-1.5 text-label-md text-muted hover:text-foreground">
-        <svg lucideArrowLeft class="size-3.5" aria-hidden="true"></svg>
-        Danh sách người dùng
-      </a>
-    </div>
     <vs-page-header [title]="name()" [description]="user().email">
       <span
         vsLeading
@@ -149,17 +135,26 @@ export class UserHeader {
     LucideUserRound,
     NzAlertModule,
     NzTabsModule,
+    BackLink,
+    PageHeader,
+    PanelPlaceholder,
     QueryState,
+    TabsPlaceholder,
     UserHeader,
     UserProfile,
     UserAccess,
     UserEffective,
   ],
   template: `
-    <vs-query-state [query]="userQuery">
+    <vs-back-link to="/admin/users" label="Người dùng" />
+    @if (user(); as user) {
+      <vs-user-header [user]="user" />
+    } @else {
+      <vs-page-header title="Chi tiết người dùng" />
+    }
+    <vs-query-state [query]="userQuery" [loading]="shape" loadingLabel="Đang tải người dùng…">
       <ng-template>
         @if (user(); as user) {
-          <vs-user-header [user]="user" />
           @if (isCreated()) {
             <nz-alert
               class="mb-4 block"
@@ -190,6 +185,14 @@ export class UserHeader {
         }
       </ng-template>
     </vs-query-state>
+    <ng-template #shape>
+      <vs-tabs-placeholder>
+        <div class="grid gap-4 lg:grid-cols-[1fr_380px]">
+          <vs-panel-placeholder layout="sm:grid-cols-2" />
+          <vs-panel-placeholder [fields]="3" />
+        </div>
+      </vs-tabs-placeholder>
+    </ng-template>
   `,
 })
 export class UserDetailPage {
@@ -203,6 +206,10 @@ export class UserDetailPage {
   )
   protected readonly userQuery = injectQuery(() => ({ method: UserService.method.getUser, input: { userId: this.userId() } }))
   protected readonly user = computed(() => this.userQuery.data()?.user)
+
+  constructor() {
+    showRecordName(() => this.user()?.displayName || this.user()?.username)
+  }
 
   protected selectTab(index: number): void {
     if (index === this.tabIndex()) return

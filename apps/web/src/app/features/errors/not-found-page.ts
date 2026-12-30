@@ -1,18 +1,20 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
+import { ChangeDetectionStrategy, Component, inject, RESPONSE_INIT } from '@angular/core'
 import { RouterLink } from '@angular/router'
-import { RESPONSE_INIT } from '@angular/core'
 import { EmptyState } from '../../shared/ui/states'
 
+/** A wrong address of the website, inside its frame: header, menu and contact details stay. The server answers 404. */
 @Component({
   selector: 'vs-not-found-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, EmptyState],
   template: `
-    <main id="main" class="flex min-h-svh items-center justify-center bg-background p-8">
-      <vs-empty-state title="Không tìm thấy trang" description="Trang bạn tìm không tồn tại hoặc đã bị di chuyển.">
-        <a routerLink="/" class="vs-button vs-button-secondary vs-button-sm">Trang chủ</a>
-      </vs-empty-state>
-    </main>
+    <h1 class="text-headline-lg text-foreground">Không tìm thấy trang</h1>
+    <vs-empty-state title="Địa chỉ này không có trang nào" description="Trang có thể đã được chuyển đi hoặc địa chỉ bị gõ sai.">
+      <div class="flex flex-wrap justify-center gap-3">
+        <a routerLink="/products" class="vs-button vs-button-primary">Xem sản phẩm</a>
+        <a routerLink="/contact" class="vs-button vs-button-secondary">Liên hệ Vietstar</a>
+      </div>
+    </vs-empty-state>
   `,
 })
 export class NotFoundPage {

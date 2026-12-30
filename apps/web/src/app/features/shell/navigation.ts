@@ -3,20 +3,21 @@ import {
   LucideBoxes,
   LucideChartColumn,
   LucideContact,
-  LucidePhoneIncoming,
   LucideCupSoda,
-  LucideShoppingCart,
-  LucideStore,
-  LucideWheat,
+  LucideFileText,
   LucideGlobe,
-  LucideRotateCcwClock,
-  type LucideIcon,
   LucideLayoutDashboard,
   LucideMonitorSmartphone,
   LucidePackage,
+  LucidePhoneIncoming,
+  LucideRotateCcwClock,
   LucideShieldCheck,
+  LucideShoppingCart,
+  LucideStore,
   LucideUserRound,
   LucideUsers,
+  LucideWheat,
+  type LucideIcon,
 } from '@lucide/angular'
 import { P, type PermissionCode } from '../../core/identity/permissions'
 import { canOpenStaffPath } from '../../core/routing/staff-routes'
@@ -105,7 +106,7 @@ const stock = {
 const operationsAudit = {
   to: '/operations/audit',
   label: 'Nhật ký vận hành',
-  icon: LucideRotateCcwClock,
+  icon: LucideFileText,
   permission: P.operationsAuditRead,
   hint: 'Ai đã thay đổi gì tại chi nhánh nào.',
 }
@@ -180,59 +181,66 @@ export function visible<T extends { to?: string; permission?: PermissionCode }>(
 
 export interface Crumb {
   label: string
-  /** The section a detail page belongs to; the last crumb has none. */
+  /** The page above; the last crumb, the page itself, has none. */
   to?: string
 }
 
-const HOME: Crumb = { label: 'Trang chủ', to: '/dashboard' }
-const PAGES: Readonly<Record<string, string>> = {
-  '/profile': 'Hồ sơ của tôi',
-  '/sessions': 'Phiên đăng nhập',
-  '/admin/audit': 'Nhật ký kiểm tra',
-  '/admin/site': 'Thông tin liên hệ',
-  '/admin/leads': 'Khách để lại số',
-  '/operations/ingredients': 'Nguyên liệu',
-  '/operations/figures': 'Doanh thu trong ngày',
-  '/operations/audit': 'Nhật ký vận hành',
-}
-/** A section's list page, its create page and its detail pages; `details` names detail pages under a sub-path. */
+const HOME: Crumb = { label: dashboard.label, to: dashboard.to }
+
+/**
+ * A list and the pages below it, by the rest of their path (`:id` stands for a record). What names a page that shows a
+ * record holds until the record's own name is known.
+ */
 interface Section {
   to: string
   label: string
-  create: string
-  detail: string
-  createPath?: string
-  details?: Readonly<Record<string, string>>
+  pages?: Readonly<Record<string, string>>
 }
 
 const SECTIONS: readonly Section[] = [
-  { to: '/admin/users', label: 'Người dùng', create: 'Thêm người dùng', detail: 'Chi tiết người dùng' },
-  { to: '/admin/roles', label: 'Vai trò & phân quyền', create: 'Thêm vai trò', detail: 'Ma trận phân quyền' },
-  { to: '/admin/products', label: 'Sản phẩm', create: 'Thêm sản phẩm', detail: 'Thông tin' },
-  { to: '/operations/branches', label: 'Chi nhánh', create: 'Thêm chi nhánh', detail: 'Chi tiết chi nhánh' },
-  { to: '/operations/menu', label: 'Thực đơn', create: 'Thêm món', detail: 'Thực đơn', createPath: '/operations/menu/items/new' },
+  { ...users, pages: { new: 'Thêm người dùng', ':id': 'Chi tiết người dùng' } },
+  { ...roles, pages: { new: 'Thêm vai trò', ':id': 'Chi tiết vai trò' } },
+  { ...products, pages: { new: 'Thêm sản phẩm', ':id': 'Chi tiết sản phẩm' } },
+  { ...branches, pages: { new: 'Thêm chi nhánh', ':id': 'Chi tiết chi nhánh', ':id/menu': 'Thực đơn chi nhánh' } },
   {
-    to: '/operations/recipes',
-    label: 'Công thức',
-    create: 'Công thức',
-    detail: 'Công thức của cỡ món',
-    details: { '/operations/recipes/modifiers/': 'Công thức của tùy chọn' },
+    ...menu,
+    pages: {
+      'items/new': 'Thêm món',
+      'items/:id': 'Chi tiết món',
+      'modifier-groups/new': 'Thêm nhóm tùy chọn',
+      'modifier-groups/:id': 'Chi tiết nhóm tùy chọn',
+    },
   },
-  { to: '/operations/stock', label: 'Tồn kho', create: 'Nhập kho', detail: 'Tồn kho', createPath: '/operations/stock/receive' },
+  { ...recipes, pages: { ':id': 'Công thức của cỡ món', 'modifiers/:id': 'Công thức của tùy chọn' } },
+  { ...stock, pages: { receive: 'Nhập kho' } },
+  ...[profile, sessions, leads, site, audit, operationsAudit, ingredients, figures],
 ]
 
-/** The breadcrumb trail for a staff path; create and detail pages show their section. */
-export function breadcrumbTrail(pathname: string): Crumb[] {
-  if (pathname === '/dashboard') return [{ label: 'Tổng quan' }]
-  const page = PAGES[pathname]
-  if (page) return [HOME, { label: page }]
-  for (const section of SECTIONS) {
-    if (pathname === section.to) return [HOME, { label: section.label }]
-    const parent: Crumb = { label: section.label, to: section.to }
-    if (pathname === (section.createPath ?? `${section.to}/new`)) return [HOME, parent, { label: section.create }]
-    if (!pathname.startsWith(`${section.to}/`)) continue
-    const sub = Object.entries(section.details ?? {}).find(([prefix]) => pathname.startsWith(prefix))
-    return [HOME, parent, { label: sub?.[1] ?? section.detail }]
-  }
-  return [HOME]
+/** Whether `rest`, the path below a section, is a page written as `pattern`. */
+function isPage(pattern: string, rest: readonly string[]): boolean {
+  const parts = pattern.split('/')
+  return parts.length === rest.length && parts.every((part, index) => part === ':id' || part === rest[index])
 }
+
+/**
+ * The breadcrumb trail of a staff path: every level once, the page itself last. `record` is the name of the record on
+ * the page, once it is known.
+ */
+export function breadcrumbTrail(pathname: string, record?: string): Crumb[] {
+  if (pathname === dashboard.to) return [{ label: dashboard.label }]
+  const section = SECTIONS.find(({ to }) => pathname === to || pathname.startsWith(`${to}/`))
+  if (pathname === section?.to) return [HOME, { label: section.label }]
+  const rest = section ? pathname.slice(section.to.length + 1).split('/') : []
+  const page = Object.entries(section?.pages ?? {}).find(([pattern]) => isPage(pattern, rest))
+  if (!section || !page) return [HOME, { label: 'Không tìm thấy trang' }]
+  const [pattern, label] = page
+  const trail: Crumb[] = [HOME, { label: section.label, to: section.to }]
+  // A page of a branch: the branch, by the code its address holds, is a level of its own.
+  if (pattern === ':id/menu') trail.push(branchCrumb(section.to, rest[0]))
+  return [...trail, { label: pattern.endsWith(':id') ? (record ?? label) : label }]
+}
+
+const branchCrumb = (branches: string, segment = ''): Crumb => ({
+  label: `Chi nhánh ${decodeURIComponent(segment)}`,
+  to: `${branches}/${segment}`,
+})

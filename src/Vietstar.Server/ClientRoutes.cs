@@ -4,7 +4,7 @@ namespace Vietstar.Server;
 
 /// <summary>
 /// The pages of the Angular application as its routes are written (apps/web/src/app: features/site/site.routes.ts,
-/// core/routing/staff-routes.ts and the catch-alls of app.routes.ts and staff.routes.ts). A browser names its page in
+/// core/routing/staff-routes.ts and the catch-alls of staff.routes.ts). A browser names its page in
 /// a report that anybody can forge, so only what is listed here is repeated. client-routes.spec.ts of the web
 /// application fails when a route is missing.
 /// </summary>

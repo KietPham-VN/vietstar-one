@@ -1,8 +1,8 @@
 import type { Route, Routes } from '@angular/router'
 import { staffPermissions } from './core/routing/staff-routes'
-import { requirePermission, requireSession } from './core/session/session-guards'
+import { requirePermission, requireSession, requireSessionInStaffArea, unknownAddress } from './core/session/session-guards'
 import { provideZorro } from './core/ui-config/zorro'
-import { AppShell, DashboardPage, DeniedPage } from './features/shell'
+import { AppShell, DashboardPage, DeniedPage, UnknownPage } from './features/shell'
 
 /**
  * A staff page, with its permissions from the staff route table (checked by its guard) and its title. `parent` is the
@@ -15,6 +15,8 @@ function staff(path: string, title: string, loadComponent: NonNullable<Route['lo
     : { path, title, loadComponent }
 }
 
+const NOT_FOUND = 'Không tìm thấy trang'
+
 const operations = () => import('./features/operations')
 const pos = () => import('./features/pos')
 
@@ -22,7 +24,9 @@ const pos = () => import('./features/pos')
  * The staff application, loaded lazily so the public website never downloads
  * the shell or NG-ZORRO (its locale, icons and defaults are provided here).
  * Its guard confirms the session first; a page whose permission the user
- * lacks falls through to the permission-denied page at the same address.
+ * lacks falls through to the permission-denied page at the same address. The
+ * page that is not found comes last, here rather than in app.routes.ts, whose
+ * code every visitor of the website downloads.
  */
 export const STAFF_ROUTES: Routes = [
   // The POS frame: no sidebar, the POS scale (DESIGN.md "POS screens"). Before the shell, whose catch-all would match.
@@ -40,10 +44,13 @@ export const STAFF_ROUTES: Routes = [
       { path: '**', title: 'Không có quyền truy cập', component: DeniedPage },
     ],
   },
+  // What people type or keep for the staff application as a whole.
+  { path: 'admin', pathMatch: 'full', redirectTo: '/dashboard' },
+  { path: 'operations', pathMatch: 'full', redirectTo: '/dashboard' },
   {
     path: '',
     providers: [provideZorro()],
-    canMatch: [requireSession],
+    canMatch: [requireSessionInStaffArea],
     component: AppShell,
     children: [
       { path: 'dashboard', title: 'Tổng quan', component: DashboardPage },
@@ -85,7 +92,13 @@ export const STAFF_ROUTES: Routes = [
       staff('operations/stock/receive', 'Nhập kho', () => operations().then((m) => m.StockReceivePage)),
       staff('operations/figures', 'Doanh thu trong ngày', () => operations().then((m) => m.FiguresPage)),
       staff('operations/audit', 'Nhật ký vận hành', () => operations().then((m) => m.OperationalAuditPage)),
+      { path: '**', title: NOT_FOUND, canMatch: [unknownAddress], component: UnknownPage },
       { path: '**', title: 'Không có quyền truy cập', component: DeniedPage },
     ],
+  },
+  {
+    path: '',
+    loadComponent: () => import('./features/site/site-layout').then((m) => m.SiteLayout),
+    children: [{ path: '**', title: NOT_FOUND, loadComponent: () => import('./features/errors').then((m) => m.NotFoundPage) }],
   },
 ]

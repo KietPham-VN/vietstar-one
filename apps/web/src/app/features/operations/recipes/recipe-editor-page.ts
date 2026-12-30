@@ -1,15 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
-import { ActivatedRoute, RouterLink } from '@angular/router'
+import { ActivatedRoute } from '@angular/router'
 import type { GetMenuResponse } from '@vietstar/api-client/operations/menu'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { type RecipeSubject, RecipeService } from '@vietstar/api-client/operations/recipes'
-import { NzButtonModule } from 'ng-zorro-antd/button'
 import { hasGlobalPermission, P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
+import { showRecordName } from '../../../core/routing/record-name'
 import { CurrentUser } from '../../../core/session/current-user'
 import { DateTime } from '../../../shared/ui/form-field'
+import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
+import { PanelPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { combineQueries, QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { RecipeBranchPanel } from './recipe-branch-panel'
@@ -18,17 +20,20 @@ import { RecipeLines, RecipeVersions } from './recipe-version'
 
 /** What the page says about its subject: a size of an item, or a modifier. */
 interface Target {
+  /** The size or the modifier by name, for the breadcrumb. */
+  name: string
   title: string
-  description: string
   /** Shown while the subject has no company recipe. */
   none: string
 }
 
 const VARIANT_TEXT = {
+  title: 'Công thức của cỡ món',
   description: 'Định lượng cho một ly, theo đơn vị cơ bản của nguyên liệu.',
   none: 'Cỡ món này chưa bán được tại chi nhánh cho đến khi có công thức.',
 }
 const MODIFIER_TEXT = {
+  title: 'Công thức của tùy chọn',
   description: 'Định lượng trừ thêm mỗi lần tùy chọn được chọn, cộng với công thức của món.',
   none: 'Chưa có công thức công ty. Tùy chọn vẫn bán được; khi pha chỉ trừ nguyên liệu theo công thức riêng của chi nhánh, nếu có.',
 }
@@ -38,13 +43,17 @@ function findTarget(menu: GetMenuResponse | undefined, variantId: string | undef
   if (modifierId) {
     for (const group of menu?.modifierGroups ?? []) {
       const modifier = group.modifiers.find((m) => m.id === modifierId)
-      if (modifier) return { title: `Công thức tùy chọn: ${group.name} · ${modifier.name}`, ...MODIFIER_TEXT }
+      if (!modifier) continue
+      const name = `${group.name} · ${modifier.name}`
+      return { name, title: `Công thức tùy chọn: ${name}`, none: MODIFIER_TEXT.none }
     }
     return undefined
   }
   for (const item of menu?.items ?? []) {
     const variant = item.variants.find((v) => v.id === variantId)
-    if (variant) return { title: `Công thức: ${[item.name, variant.name].filter(Boolean).join(' · ')}`, ...VARIANT_TEXT }
+    if (!variant) continue
+    const name = [item.name, variant.name].filter(Boolean).join(' · ')
+    return { name, title: `Công thức: ${name}`, none: VARIANT_TEXT.none }
   }
   return undefined
 }
@@ -58,11 +67,11 @@ function findTarget(menu: GetMenuResponse | undefined, variantId: string | undef
   selector: 'vs-recipe-editor-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    RouterLink,
-    NzButtonModule,
     DateTime,
+    BackLink,
     PageHeader,
     Panel,
+    PanelPlaceholder,
     QueryState,
     EmptyState,
     RecipeBranchPanel,
@@ -71,12 +80,11 @@ function findTarget(menu: GetMenuResponse | undefined, variantId: string | undef
     RecipeVersions,
   ],
   template: `
-    <vs-query-state [query]="loading">
+    <vs-back-link to="/operations/recipes" label="Công thức" />
+    <vs-page-header [title]="target()?.title ?? heading().title" [description]="heading().description" />
+    <vs-query-state [query]="loading" [loading]="shape" loadingLabel="Đang tải công thức…">
       <ng-template>
         @if (target(); as t) {
-          <vs-page-header [title]="t.title" [description]="t.description">
-            <a vsActions nz-button routerLink="/operations/recipes">Quay lại</a>
-          </vs-page-header>
           <div class="space-y-4">
             <vs-panel [title]="current() ? 'Phiên bản hiện hành ' + current()?.version : 'Chưa có công thức'">
               @if (current(); as recipe) {
@@ -127,6 +135,14 @@ function findTarget(menu: GetMenuResponse | undefined, variantId: string | undef
         }
       </ng-template>
     </vs-query-state>
+    <ng-template #shape>
+      <div class="space-y-4">
+        <vs-panel-placeholder [columns]="3" />
+        @if (canPublish()) {
+          <vs-panel-placeholder [fields]="3" />
+        }
+      </div>
+    </ng-template>
   `,
 })
 export class RecipeEditorPage {
@@ -142,6 +158,9 @@ export class RecipeEditorPage {
   protected readonly modifierId = computed(() => this.params().get('modifierId') ?? undefined)
   /** The `branch` query parameter: the branch whose recipe is shown below. */
   readonly branch = input<string>()
+
+  /** What the page is about before its subject is known by name. */
+  protected readonly heading = computed(() => (this.modifierId() ? MODIFIER_TEXT : VARIANT_TEXT))
 
   protected readonly subject = computed((): RecipeSubject['subject'] => {
     const modifierId = this.modifierId()
@@ -170,6 +189,10 @@ export class RecipeEditorPage {
     return history ? (history.effective ?? null) : undefined
   })
   protected readonly versions = computed(() => this.history.data()?.versions ?? [])
+
+  constructor() {
+    showRecordName(() => this.target()?.name)
+  }
 
   protected readonly send: SendRecipe = async (lines, idempotencyKey) => {
     const modifierId = this.modifierId()

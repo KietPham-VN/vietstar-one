@@ -4,9 +4,12 @@ import { type MenuItem, MenuService } from '@vietstar/api-client/operations/menu
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { P } from '../../../core/identity/permissions'
 import { injectQuery } from '../../../core/query/query'
+import { showRecordName } from '../../../core/routing/record-name'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
+import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
+import { PanelPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { ItemModifierGroups } from './item-modifier-groups'
@@ -40,8 +43,10 @@ export function itemEditErrors(draft: ItemDraft): Record<string, string> {
     NzButtonModule,
     ChangedElsewhereAlert,
     ErrorAlert,
+    BackLink,
     PageHeader,
     Panel,
+    PanelPlaceholder,
     QueryState,
     EmptyState,
     ItemModifierGroups,
@@ -50,15 +55,18 @@ export function itemEditErrors(draft: ItemDraft): Record<string, string> {
     StatusToggle,
   ],
   template: `
-    <vs-query-state [query]="menu">
+    <vs-back-link to="/operations/menu" label="Thực đơn" />
+    <vs-page-header
+      [title]="item()?.name ?? 'Chi tiết món'"
+      description="Món thuộc thực đơn chung. Giá mặc định áp dụng ở chi nhánh chưa đặt giá riêng; món đã bán giữ tên và giá lúc bán."
+    >
+      @if (item(); as item) {
+        <vs-menu-status vsMeta [active]="item.active" />
+      }
+    </vs-page-header>
+    <vs-query-state [query]="menu" [loading]="shape" loadingLabel="Đang tải món…">
       <ng-template>
         @if (item(); as item) {
-          <vs-page-header
-            [title]="item.name"
-            description="Món thuộc thực đơn chung. Giá mặc định áp dụng ở chi nhánh chưa đặt giá riêng; món đã bán giữ tên và giá lúc bán."
-          >
-            <vs-menu-status vsMeta [active]="item.active" />
-          </vs-page-header>
           <div class="grid items-start gap-4 lg:grid-cols-[1fr_360px]">
             <vs-panel title="Thông tin món">
               <form novalidate (submit)="$event.preventDefault(); save(item)">
@@ -117,6 +125,17 @@ export function itemEditErrors(draft: ItemDraft): Record<string, string> {
         }
       </ng-template>
     </vs-query-state>
+    <ng-template #shape>
+      <div class="grid items-start gap-4 lg:grid-cols-[1fr_360px]">
+        <vs-panel-placeholder [fields]="4" layout="sm:grid-cols-2" />
+        <div class="space-y-4">
+          @if (canManage()) {
+            <vs-panel-placeholder [fields]="1" />
+          }
+          <vs-panel-placeholder />
+        </div>
+      </div>
+    </ng-template>
   `,
 })
 export class MenuItemEditPage {
@@ -147,6 +166,10 @@ export class MenuItemEditPage {
   protected readonly shown = computed(() => (this.submitted() ? this.errors() : {}))
   /** Against the values last accepted: the item shown may be stale when the read after a save failed. */
   protected readonly dirty = this.baseline.dirty
+
+  constructor() {
+    showRecordName(() => this.item()?.name)
+  }
 
   protected readonly applyStatus = async (active: boolean): Promise<boolean> => {
     const item = this.item()
