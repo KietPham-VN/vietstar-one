@@ -15,7 +15,7 @@ for (const theme of THEMES) {
   test.describe(`${theme} theme`, () => {
     // Adapted: the credential form, its error and the forgot-password,
     // reset-password and activation pages are Keycloak's now. The application
-    // keeps /login (forwarding, with the expired-session notice).
+    // keeps /login (forwarding, or the expired-session notice).
     test('public screens', { tag: '@website' }, async ({ page }) => {
       await applyTheme(page, theme)
       await holdSignInRedirect(page)
@@ -26,11 +26,10 @@ for (const theme of THEMES) {
 
       await page.goto('/login?expired=true&redirect=%2Fprofile')
       await expect(page.getByTestId('session-expired')).toBeVisible()
-      await expect(page.getByRole('link', { name: 'mở trang đăng nhập' })).toHaveAttribute(
-        'href',
-        `/api/auth/login?returnUrl=${encodeURIComponent('/profile')}`,
-      )
       await check(page, `${theme}-session-expired`)
+      const leaving = page.waitForRequest('**/api/auth/login**')
+      await page.getByRole('button', { name: 'Đăng nhập lại' }).click()
+      expect(new URL((await leaving).url()).searchParams.get('returnUrl')).toBe('/profile')
     })
 
     // Tagged: runs in the `website` project, before specs that change products or contact details.

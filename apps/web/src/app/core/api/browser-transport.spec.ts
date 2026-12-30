@@ -4,6 +4,7 @@ import { SystemService } from '@vietstar/api-client/system'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { API_TRANSPORT, SESSION_HOOKS } from './api-transport'
 import { provideBrowserTransport } from './browser-transport'
+import { errorMessage } from '../errors'
 
 describe('browser transport', () => {
   afterEach(() => {
@@ -18,7 +19,9 @@ describe('browser transport', () => {
     })
     const system = createClient(SystemService, TestBed.inject(API_TRANSPORT))
 
-    await expect(system.ping({})).rejects.toMatchObject({ code: Code.Unknown })
+    const error: unknown = await system.ping({}).catch((reason: unknown) => reason)
+    expect(error).toMatchObject({ code: Code.Unknown })
+    expect(errorMessage(error)).toBe('Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng rồi thử lại.')
 
     const [url, init] = fetch.mock.calls[0] ?? []
     expect(url).toBe(`${location.origin}/vietstar.system.v1.SystemService/Ping`)
