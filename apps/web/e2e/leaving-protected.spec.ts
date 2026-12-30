@@ -105,19 +105,19 @@ test('signing out clears this tab and the others at once, and late answers bring
   const checks = await holdCalls(page, AuthService.method.getCurrentUser)
   await page.clock.fastForward('31:00')
   const check = await call(checks, 0)
-  // The document stays until the server answers the sign-out, which it does not yet.
-  let leave = (): void => undefined
-  const left = new Promise<void>((resolve) => {
-    leave = resolve
-  })
-  await page.route('**/api/auth/logout', async (route) => {
-    await left
-    await route.continue()
+  // The document stays until the test lets the sign-out go. Held in the page: a browser answers no more questions about
+  // a document whose successor is already on its way.
+  await page.evaluate(() => {
+    HTMLFormElement.prototype.submit = function (this: HTMLFormElement) {
+      const leave = () => {
+        this.requestSubmit()
+      }
+      Object.assign(window, { leave })
+    }
   })
   await page.getByRole('button', { name: 'Tài khoản' }).click()
-  const signedOut = page.waitForRequest('**/api/auth/logout')
   await page.getByRole('menuitem', { name: 'Đăng xuất' }).click()
-  await signedOut
+  await page.waitForFunction(() => 'leave' in window)
   expect(await changes()).toEqual(['shown', 'gone'])
   await expect(page.getByRole('navigation')).toHaveCount(0)
   await late.answer(movements(1))
@@ -128,7 +128,11 @@ test('signing out clears this tab and the others at once, and late answers bring
   expect(await changes()).toEqual(['shown', 'gone'])
   await expect(page.getByText('Nhân viên Mẫu')).toHaveCount(0)
   await expect(page.getByRole('navigation')).toHaveCount(0)
-  leave()
+  // From here on the server answers: the page after a sign-out asks it whether the session is really over.
+  await page.unrouteAll()
+  await page.evaluate(() => {
+    ;(window as unknown as { leave: () => void }).leave()
+  })
   await expectKeycloakSignIn(page)
 
   // The other tab went to sign-in in the same document: its answer arrives after that navigation.
