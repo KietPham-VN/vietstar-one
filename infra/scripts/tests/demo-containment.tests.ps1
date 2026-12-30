@@ -401,7 +401,7 @@ try {
     Test-Case 'a return to the PostgreSQL before an upgrade is refused when a cut line may have recorded a later change' {
         . $readHistory
         . (Join-Path $PSScriptRoot '../lib/common.ps1')
-        . (Join-Path $PSScriptRoot '../demo/postgres-upgrade.ps1')
+        foreach ($part in 'closed', 'postgres-upgrade') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
         $ConfirmUpgrade = $false
         function Get-InstanceContainers { @{ postgres = "$prefix-postgres" } }
         function Get-ContainerPostgres { if ($runs) { @{ Major = $runs; Image = "postgres:$runs.1" } } }
