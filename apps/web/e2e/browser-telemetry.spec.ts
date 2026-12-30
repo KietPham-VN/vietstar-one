@@ -16,7 +16,7 @@ interface Reports {
     vitals: { name: string; value: number; route: string }[]
     calls: { method: string; status: string }[]
   }[]
-  /** Everything that was sent, as text. */
+  /** Everything that was sent, its headers included, as text. */
   sent: string[]
 }
 
@@ -24,7 +24,7 @@ async function collect(page: Page, telemetry: boolean): Promise<Reports> {
   const reports: Reports = { errors: [], metrics: [], sent: [] }
   const keep = (request: Request, into: unknown[]) => {
     const body = request.postData() ?? ''
-    reports.sent.push(`${request.url()} ${body} ${request.headers().cookie ?? ''}`)
+    reports.sent.push(`${request.url()} ${body} ${JSON.stringify(request.headers())}`)
     into.push(JSON.parse(body))
   }
   await page.route(`**${ERRORS}`, async (route) => {
@@ -49,6 +49,13 @@ async function collect(page: Page, telemetry: boolean): Promise<Reports> {
   return reports
 }
 
+/** Makes the page report, as when it is left. In place, since Playwright does not see a request sent while a page unloads. */
+const hide = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+  })
+
 const scripts = (page: Page) =>
   page.evaluate(() =>
     performance
@@ -72,7 +79,8 @@ test('a script that does not load is reported as one, and a retry does not hide 
   })
   await page.getByRole('link', { name: 'Liên hệ' }).first().click()
   await expect(page).toHaveURL(/\/contact$/)
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  // The heading is the server's: only once its markup is taken over has the router opened the page and knows its route.
+  await expect(page.locator('[ngh]'), 'the application has hydrated the page').toHaveCount(0)
   await expect.poll(() => reports.errors.length).toBe(1)
   expect(failed).toBe(1)
   expect(reports.errors[0]).toMatchObject({ name: 'TypeError', kind: 'chunk', release: 'sha-1a2b3c4' })
@@ -101,9 +109,19 @@ test('a page view reports its vitals with the route they belong to, and nothing 
   await page.waitForLoadState('networkidle')
   await page.getByRole('link', { name: 'Liên hệ' }).first().click()
   await expect(page).toHaveURL(/\/contact$/)
-  await page.waitForLoadState('networkidle')
-  // Leaving the document is what makes a browser report.
-  await page.goto('about:blank')
+  // The browser tells of the click only after the next paint, and web-vitals reads it when the page is idle.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        new PerformanceObserver((_entries, observer) => {
+          observer.disconnect()
+          requestIdleCallback(() => {
+            resolve()
+          })
+        }).observe({ type: 'first-input', buffered: true })
+      }),
+  )
+  await hide(page)
 
   await expect
     .poll(() => reports.metrics.flatMap((report) => report.vitals.map((vital) => vital.name)).toSorted((a, b) => a.localeCompare(b)))
@@ -113,6 +131,11 @@ test('a page view reports its vitals with the route they belong to, and nothing 
   expect(vitals.find((vital) => vital.name === 'LCP')?.value).toBeGreaterThan(0)
   for (const report of reports.metrics) expect(report).toMatchObject({ release: 'sha-1a2b3c4', device: 'desktop' })
   for (const secret of [PHONE, 'synthetic', 'token', 'http://127.0.0.1/products']) expect(reports.sent.join('\n')).not.toContain(secret)
+  // The address stays out of the header too, and the server still learns the site it checks.
+  for (const text of reports.sent) {
+    expect(text).not.toContain('"referer"')
+    expect(text).toContain(`"origin":"${new URL(page.url()).origin}"`)
+  }
   expect(refusals).toEqual([])
 })
 
@@ -134,7 +157,10 @@ test('without the tag nothing is measured and no code for it is loaded @website'
   await page.goto('/')
   await page.waitForLoadState('networkidle')
   const before = await scripts(page)
-  await page.goto('about:blank')
+  await hide(page)
+  // A request sent after it has arrived, so a report would have too.
+  await page.evaluate((url) => fetch(url, { method: 'POST', body: '{}' }), ERRORS)
+  expect(reports.errors).toHaveLength(1)
   expect(reports.metrics).toEqual([])
   // The measuring code is the only chunk that names the vitals' observers.
   for (const url of before) expect(await (await page.request.get(url)).text(), url).not.toContain('largest-contentful-paint')
