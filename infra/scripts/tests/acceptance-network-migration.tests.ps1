@@ -3,9 +3,9 @@
 # instance, and is the only action that does. Without its confirmation nothing changes; every check that can refuse
 # does so before the outage; the volumes and the database cluster stay; a failure at any step of the apply puts the
 # instance back; and what a killed run leaves is finished by the next one, in either direction. demo.ps1's real
-# actions run against stand-ins for the engine and Terraform (acceptance-fixture.ps1), whose network, like the
-# engines', cannot be removed while a container is attached to it. The real replacement is rehearsed by
-# blue-green-rehearsal.ps1.
+# actions run against stand-ins for the engine and Terraform (acceptance-fixture.ps1), whose network, like Podman's
+# through its Docker API, is removed under a container that is attached to it: only the migration's own looks protect
+# another stack. The real replacement is rehearsed by blue-green-rehearsal.ps1.
 # Run: pwsh -NoProfile -File infra/scripts/tests/acceptance-network-migration.tests.ps1
 [CmdletBinding()]
 param()
@@ -27,6 +27,41 @@ function Invoke-Migration([switch] $Back, [switch] $Confirmed) {
 }
 function Get-Kept { "$(@($fx.volumes | Sort-Object | ForEach-Object { "$_ $($fx.volumeBirth[$_])" }) -join ', ')" }
 function Get-LastEntry { @(Get-DemoHistory)[-1] }
+function Add-OtherStack {
+    Add-FakeContainer 'other-stack-alloy' 'alloy'
+    $fx.containers['other-stack-alloy'].Labels = @{ 'io.vietstar-one.instance' = 'other-stack' }
+}
+# An instance whose migration ended without closing its record, after $After changes of its apply or, without them,
+# behind the smoke test. The way back is cut off by the first look at the engine that follows the apply.
+function New-InterruptedInstance([int] $After = -1) {
+    New-OldInstance
+    if ($After -lt 0) { function Complete-MigrationRecord { throw 'killed here' } }
+    else {
+        $fx.interrupt = @{ Apply = 1; After = $After }
+        $removal = ${function:Get-RemovalInventory}
+        function Get-RemovalInventory { if ($fx.applies) { throw 'killed here' }; & $removal }
+    }
+    $run = Invoke-Migration -Confirmed
+    if ($run.Thrown -notlike '*killed here*') { throw "fixture: the migration was not cut off: $($run.Thrown)" }
+    if (-not (Test-Path -LiteralPath (Get-MigrationFile))) { throw 'fixture: no record was left.' }
+    $fx.effects.Clear()
+}
+# The interrupted run began three days ago.
+function Set-OldRecord {
+    $record = Read-Json (Get-MigrationFile)
+    $record['startedAt'] = $record['downSince'] = [DateTime]::UtcNow.AddDays(-3).ToString('o')
+    Write-PrivateJson (Get-MigrationFile) $record
+}
+# A resumed run that refuses: what is there, the record included, stays as it is.
+function Assert-RecordKept([string] $What, [string] $Pattern) {
+    $engine, $files = (Get-EngineSnapshot), (Get-FileSnapshot)
+    foreach ($confirmed in $false, $true) {
+        $fx.effects.Clear()
+        $run = Invoke-Migration -Confirmed:$confirmed
+        if ($run.Thrown -notlike $Pattern) { throw "$($What): expected '$Pattern', got '$($run.Thrown)' '$($run.Said)'" }
+        if ((Get-EngineSnapshot) -cne $engine -or (Get-FileSnapshot) -cne $files -or $fx.effects.Count) { throw "$($What): something changed: $($fx.effects -join '; ')" }
+    }
+}
 
 # The instance is whole on a network of that layout: every container runs, both slots and the release are kept.
 function Assert-Whole([string] $What, [bool] $Range, [string] $Kept, [string] $Slots) {
@@ -131,14 +166,39 @@ try {
         Assert-Whole 'behind the apply' $false $kept $slots
     }
 
-    Test-Case 'a race with another stack that attaches after the checks is undone, and its container is left alone' {
+    Test-Case 'another stack that attaches after the checks is refused, and once it is too late named; its container is left alone' {
+        $realBackup, $realStop, $realApply = ${function:Invoke-Backup}, ${function:Stop-PresentContainers}, ${function:Invoke-FakeApply}
+        function Invoke-Backup([string] $Label) { if ($script:when -eq 'backup' -and $Label -eq 'pre-network-migration') { Add-OtherStack }; & $realBackup $Label }
+        function Stop-PresentContainers { & $realStop; if ($script:when -eq 'stop') { Add-OtherStack } }
+        function Invoke-FakeApply($Changes) { if ($script:when -eq 'apply' -and (Test-Path -LiteralPath (Get-MigrationFile)) -and -not $fx.applies) { Add-OtherStack }; & $realApply $Changes }
+        foreach ($script:when in 'backup', 'stop') {
+            New-OldInstance
+            $kept, $slots, $network, $ids = (Get-Kept), (Get-SlotSummary), $fx.networkId, (@($fx.containers.Values | ForEach-Object { $_.Id }) -join ' ')
+            $run = Invoke-Migration -Confirmed
+            if ($run.Thrown -notlike 'The network migration failed: *cannot be replaced: other-stack-alloy is attached*back on a network without a dynamic range*') { throw "$($script:when): $($run.Thrown)" }
+            Assert-Whole $script:when $false $kept $slots
+            Assert-Equal "$($fx.networkId) $(@($fx.containers.Values | Select-Object -SkipLast 1 | ForEach-Object { $_.Id }) -join ' ') $($fx.containers['other-stack-alloy'].Status)" "$network $ids running"
+            # Found before the stop, it costs no outage.
+            Assert-Equal "$([bool] @($fx.effects | Where-Object { $_ -like 'stop *' }).Count)" "$($script:when -eq 'stop')"
+        }
+        $script:when = 'apply'
         New-OldInstance
         $kept, $slots = (Get-Kept), (Get-SlotSummary)
-        $removable = ${function:Get-FakeAttached}
-        function Get-FakeAttached([string] $Network) { if ($fx.applies -eq 1) { 'other-stack-alloy' } else { & $removable $Network } }
         $run = Invoke-Migration -Confirmed
-        if ($run.Thrown -notlike 'The network migration failed: terraform*back on a network without a dynamic range*') { throw $run.Thrown }
-        Assert-Whole 'race' $false $kept $slots
+        Assert-Done $run 'the migration'
+        if ($run.Said -notlike '*ATTENTION: other-stack-alloy attached itself*its owner must remove and create it again.*') { throw "The container is not named: $($run.Said)" }
+        Assert-Equal "$((Get-LastEntry).status) $((Get-LastEntry).cut_off) $($fx.containers['other-stack-alloy'].Status)" 'succeeded other-stack-alloy running'
+        if ((Invoke-DemoAction 'history').Said -notlike '*cut off: other-stack-alloy*') { throw 'demo:history does not show it.' }
+        Assert-Whole 'named' $true $kept $slots
+
+        # With a failure behind such an apply the way back would replace the network under it again: it refuses too.
+        New-OldInstance
+        Set-FakeFault 'garage init*' 'the layout is lost'
+        $run = Invoke-Migration -Confirmed
+        if ($run.Thrown -notlike '*the layout is lost*failed as well: *other-stack-alloy is attached*continues from what is there*') { throw $run.Thrown }
+        $fx.containers.Remove('other-stack-alloy'); $script:when = ''
+        Assert-Done (Invoke-Migration -Confirmed) 'the next run without it'
+        Assert-Whole 'without it' $true $kept $slots
     }
 
     Test-Case 'a database cluster or a volume that is not the one from before is never reported as a success' {
@@ -176,6 +236,108 @@ try {
                 Assert-Whole $what (-not $back) $kept $slots
             }
         }
+    }
+
+    Test-Case 'a Terraform state that lost its content is refused before anything is removed' {
+        New-OldInstance
+        $fx.tfState.Clear()
+        Assert-Untouched 'first run' { Invoke-Migration -Confirmed } '*state of instance*does not hold*it is empty, damaged*Nothing was removed*terraform.tfstate*'
+        foreach ($after in 3, 15) {
+            New-InterruptedInstance $after
+            $kept, $slots, $whole = (Get-Kept), (Get-SlotSummary), $fx.tfState
+            $fx.tfState = [ordered] @{}
+            Assert-RecordKept "after $after" '*state of instance*does not hold*it is empty, damaged*Nothing was removed*'
+            $fx.tfState = $whole
+            Assert-Done (Invoke-Migration -Confirmed) 'the next run with the state restored'
+            Assert-Whole "after $after" $true $kept $slots
+        }
+        # Lost while the apply failed: the way back removes nothing either.
+        New-OldInstance
+        $realApply = ${function:Invoke-FakeApply}
+        function Invoke-FakeApply($Changes) { & $realApply $Changes; $fx.tfState.Clear(); $script:left = Get-EngineSnapshot }
+        $fx.interrupt = @{ Apply = 1; After = 15 }
+        $run = Invoke-Migration -Confirmed
+        if ($run.Thrown -notlike '*failed as well: *does not hold*' -or (Get-EngineSnapshot) -cne $script:left) { throw "the way back: $($run.Thrown)" }
+    }
+
+    Test-Case 'a resumed run removes what was not recorded in an order the engine accepts, and names what is not the instance''s' {
+        New-InterruptedInstance 21
+        $kept, $slots = (Get-Kept), (Get-SlotSummary)
+        foreach ($address in @($fx.tfState.Keys | Where-Object { $_ -match 'docker_container\.(pod|garage|server)' })) { $fx.tfState.Remove($address) }
+        # Labelled like the instance's own, but no container it has.
+        Add-FakeContainer "$prefix-debug" 'debug'
+        Assert-RecordKept 'own labels' "*$prefix-debug is attached*Nothing was changed.*"
+        $fx.containers.Remove("$prefix-debug")
+        Assert-Done (Invoke-Migration -Confirmed) 'the next run'
+        Assert-Whole 'on' $true $kept $slots
+    }
+
+    Test-Case 'an instance that runs in order is not resumed: its record is closed, or a new migration begins' {
+        New-InterruptedInstance; Set-OldRecord
+        $kept, $slots, $engine = (Get-Kept), (Get-SlotSummary), (Get-EngineSnapshot)
+        $run = Invoke-Migration
+        if ($run.Said -notlike '*Dry run: nothing was changed. The instance is in order*' -or -not (Test-Path -LiteralPath (Get-MigrationFile))) { throw "dry run: $($run.Thrown) $($run.Said)" }
+        $run = Invoke-Migration -Confirmed
+        Assert-Done $run 'closing the record'
+        if ((Get-EngineSnapshot) -cne $engine -or $fx.effects.Count -or $run.Said -match 'not the ones') { throw "Closing the record did more: $($fx.effects -join '; ') $($run.Said)" }
+        Assert-Equal "$((Get-LastEntry).status) $((Get-LastEntry).network) [$((Get-LastEntry)['outage_seconds'])]" 'succeeded with the dynamic range []'
+        Assert-Whole 'closed' $true $kept $slots
+
+        # A PostgreSQL upgrade in between is said, not reported as a failure.
+        New-InterruptedInstance; $fx.cluster = 'upgraded'
+        $run = Invoke-Migration -Confirmed
+        Assert-Done $run 'after an upgrade'
+        if ($run.Said -notlike '*not the ones the migration began with*' -or (Test-Path -LiteralPath (Get-MigrationFile))) { throw $run.Said }
+
+        # The other direction: its own checks, its own backup, its own outage.
+        New-InterruptedInstance; Set-OldRecord; $fx.cluster = 'upgraded'
+        $kept, $slots = (Get-Kept), (Get-SlotSummary)
+        $run = Invoke-Migration -Back -Confirmed
+        Assert-Done $run 'the way back'
+        if ($run.Said -notlike '*this is a new migration, with a new backup*' -or 'backup' -notin $fx.effects -or (Get-LastEntry).outage_seconds -gt 3600) { throw "Not a new migration: $($run.Said) $($fx.effects -join '; ')" }
+        Assert-Whole 'back' $false $kept $slots
+
+        # Cut off between the setting and the stop: the setting names a network the instance does not have.
+        New-InterruptedInstance 0
+        foreach ($name in @($fx.containers.Keys)) { $fx.containers[$name].Status = 'running' }
+        $kept, $slots = (Get-Kept), (Get-SlotSummary)
+        if (-not (Get-Settings)['dynamic_range'] -or $fx.networkRange) { throw 'fixture: the setting does not lead.' }
+        Assert-Done (Invoke-Migration -Back -Confirmed) 'back to where it is'
+        Assert-Whole 'back to where it is' $false $kept $slots
+        Assert-Equal "$((Get-LastEntry).status) $((Get-LastEntry).recovery)" 'failed restored'
+    }
+
+    Test-Case 'a resumed run checks the instance, names the old backup and counts its own outage where the instance had been up' {
+        New-InterruptedInstance; Set-OldRecord
+        $kept, $slots = (Get-Kept), (Get-SlotSummary)
+        Set-FakeFault 'smoke full*' 'Keycloak does not answer'
+        $run = Invoke-Migration -Back -Confirmed
+        Assert-Done $run 'the way back of an instance that is not in order'
+        if ($run.Said -notlike '*The backup is the one from then, *pre-network-migration*not in order: *Keycloak does not answer*' -or (Get-LastEntry).outage_seconds -gt 3600) { throw "$($run.Said) $((Get-LastEntry).outage_seconds)" }
+        Assert-Whole 'up' $false $kept $slots
+
+        New-InterruptedInstance 12; Set-OldRecord
+        $run = Invoke-Migration -Confirmed
+        if ($run.Thrown -or $run.Said -notlike '*did not finish: continuing*do not run*counted from the first stop of the interrupted run*' -or (Get-LastEntry).outage_seconds -lt 250000) { throw "$($run.Thrown) $($run.Said)" }
+
+        New-InterruptedInstance
+        $state = Get-SlotState; $state.slots['blue'].role = 'candidate'; Save-SlotState $state
+        Assert-RecordKept 'a deployment under way' '*deployment is under way or was interrupted*Nothing was changed.'
+    }
+
+    Test-Case 'the record outlives a history that cannot be written, and the volumes'' times do not depend on a time zone' {
+        New-OldInstance
+        function Add-DemoHistory { throw 'the disk is full' }
+        if ((Invoke-Migration -Confirmed).Thrown -notlike '*the disk is full*' -or -not (Test-Path -LiteralPath (Get-MigrationFile))) { throw 'The record was removed before the history was written.' }
+        Remove-Item -Path 'function:Add-DemoHistory'
+        $utc = '2026-12-29T20:33:46.1234568Z'
+        foreach ($text in '2026-12-30 03:33:46.123456789 +0700 +07', '2026-12-29 20:33:46.123456789 +0000 UTC', '2026-12-29T20:33:46.1234568Z', '2026-12-30T03:33:46.1234568+07:00') { Assert-Equal (ConvertTo-UtcTime $text) $utc }
+        Assert-Equal (ConvertTo-UtcTime 'an engine''s own words') 'an engine''s own words'
+        New-OldInstance
+        foreach ($name in @($fx.volumes)) { $fx.volumeBirth[$name] = '2026-12-30 03:33:46.5 +0700 +07' }
+        $realApply = ${function:Invoke-FakeApply}
+        function Invoke-FakeApply($Changes) { & $realApply $Changes; foreach ($name in @($fx.volumes)) { $fx.volumeBirth[$name] = '2026-12-29 20:33:46.5 +0000 UTC' } }
+        Assert-Done (Invoke-Migration -Confirmed) 'a migration whose engine answers in another zone'
     }
 
     Test-Case 'an instance that was not deployed yet only changes its setting' {

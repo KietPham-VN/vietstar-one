@@ -65,13 +65,14 @@ function Get-FakePlan($Variables, [string[]] $Targets, [string[]] $Replace) {
     $changes
 }
 
-# The order of an apply. A network is replaced as Terraform does it: what is on it is removed first and created again last.
+# The order of an apply. A network is replaced as Terraform does it: what is on it is removed first and created again
+# last, and what shares the pod's namespace is removed before the pod.
 function Get-FakeSteps($Changes) {
     $network = $Changes | Where-Object { $_.type -eq 'docker_network' -and 'delete' -in $_.change.actions -and 'create' -in $_.change.actions }
     if (-not $network) { return $Changes }
     $half = { param($Change, $Action) @{ address = $Change.address; type = $Change.type; change = @{ actions = @($Action); before = $Change.change.before; after = $(if ($Action -eq 'create') { $Change.change.after }) } } }
     $containers = @($Changes | Where-Object { $_.type -eq 'docker_container' })
-    $containers | Where-Object { 'delete' -in $_.change.actions } | ForEach-Object { & $half $_ 'delete' }
+    $containers | Where-Object { 'delete' -in $_.change.actions } | Sort-Object -Stable { "$($fx.containers[$_.change.before.name].NetworkMode)" -notlike 'container:*' } | ForEach-Object { & $half $_ 'delete' }
     & $half $network 'delete'
     & $half $network 'create'
     $Changes | Where-Object { $_.type -notin 'docker_container', 'docker_network' }
@@ -95,12 +96,14 @@ function Invoke-FakeApply($Changes) {
                 $list.Add($name); $fx.tfState[$address] = $name; $fx.effects.Add("create $name")
                 if ($change.type -eq 'docker_network') { $fx.networkRange = $change.change.after.range; $fx.networkId = ('{0:x}' -f ++$fx.serial).PadLeft(64, 'e') }
                 else { $fx.volumeBirth[$name] = "created-$((++$fx.serial))" }
-            } elseif ($change.type -eq 'docker_network' -and (Get-FakeAttached $name)) {
-                return "Error: unable to remove network $($name): it is in use by $(@(Get-FakeAttached $name) -join ', ')"
-            } else { $null = $list.Remove($name); $fx.tfState.Remove($address); $fx.effects.Add("remove $name") }
+            } else {
+                # Like Podman's Docker API, which removes a network under a container that is attached to it.
+                $null = $list.Remove($name); $fx.tfState.Remove($address); $fx.effects.Add("remove $name")
+            }
             continue
         }
         $kind = if ('delete' -in $actions -and 'create' -in $actions) { 'replace' } elseif ('delete' -in $actions) { 'remove' } elseif ('create' -in $actions) { 'create' } else { 'start' }
+        if ($kind -in 'remove', 'replace' -and (Get-FakeDependents $name)) { return "Error: unable to remove container $($name): $(Get-FakeDependents $name)" }
         $fx.effects.Add("$kind $name")
         if ($kind -eq 'start') { $fx.containers[$name].Status = 'running'; continue }
         $fx.containers.Remove($name)

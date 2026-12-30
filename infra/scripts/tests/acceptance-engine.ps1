@@ -48,11 +48,19 @@ function Complete-Fake([int] $Exit, $Out, [string] $Diagnostic) {
     $Out
 }
 
+# Garage and the servers live in the pod's network namespace (network_mode "container:<pod>"): no network and no address
+# of their own, and the pod cannot be removed before them.
 function Add-FakeContainer([string] $Name, [string] $Image, [string] $Status = 'running') {
     $fx.serial++
+    $pod = if ($Name -cmatch "^$prefix-(garage|server-\w+)$") { $fx.containers["$prefix-app"]?.Id }
     $fx.containers[$Name] = @{ Id = ('{0:x}' -f $fx.serial).PadLeft(64, 'c'); Name = $Name; Image = $Image; Status = $Status
         Labels = @{ 'io.vietstar-one.environment' = 'demo'; 'io.vietstar-one.instance' = $prefix; 'io.vietstar-one.purpose' = 'verify'; 'io.vietstar-one.managed-by' = 'terraform' }
-        Networks = @("$prefix-network"); NetworkMode = 'bridge' }
+        Networks = @(if (-not $pod) { "$prefix-network" }); NetworkMode = $(if ($pod) { "container:$pod" } else { 'bridge' }) }
+}
+# What an engine answers when a container is removed that others are joined to; nothing when none is.
+function Get-FakeDependents([string] $Name) {
+    $id = $fx.containers[$Name]?.Id
+    if (@($fx.containers.Values | Where-Object { $id -and $_.NetworkMode -ceq "container:$id" }).Count) { "container $id has dependent containers which must be removed before it" }
 }
 
 # A container as inspect shows it. Like Docker, a paused or restarting container still counts as running.
@@ -226,6 +234,7 @@ function docker {
                     if ($name -eq $fx.networkId) { $name = $fx.networks[0] }
                     if (Get-FakeAttached $name) { return Complete-Fake 1 @() "Error: network $name has active endpoints" }
                 }
+                if ($kind -eq 'container' -and (Get-FakeDependents $name)) { return Complete-Fake 125 @() "Error: $(Get-FakeDependents $name)" }
                 if ($kind -eq 'container') { $fx.containers.Remove($name) } elseif ($kind -eq 'image') { $fx.missingImages.Add($name) } elseif ($kind -eq 'volume') { $null = $fx.volumes.Remove($name) } else { $null = $fx.networks.Remove($name) }
                 $fx.effects.Add("remove $name")
             }

@@ -18,11 +18,14 @@ function Get-StateNetwork($Document) {
     @($module | ForEach-Object { $_['resources'] } | Where-Object { $_ -and $_['type'] -ceq 'docker_network' } | ForEach-Object { $_['values'] }) | Select-Object -First 1
 }
 
+# Whether a network was created with a range for the addresses the engine gives out.
+function Test-NetworkRange($Network) { [bool] @(${Network}?['ipam_config'] | Where-Object { $_ -and $_['ip_range'] }).Count }
+
 # dynamic_range for the settings init writes for the first time: on, unless the state already records a network
 # (its settings file was lost), which keeps what it has.
 function Get-InitialDynamicRange {
     $network = Get-StateNetwork (Get-WorkspaceDocument)
-    -not $network -or [bool] @($network['ipam_config'] | Where-Object { $_ -and $_['ip_range'] }).Count
+    -not $network -or (Test-NetworkRange $network)
 }
 
 # What a network migration that is under way or was interrupted left (demo/network-migration.ps1).

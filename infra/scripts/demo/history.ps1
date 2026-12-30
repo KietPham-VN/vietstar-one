@@ -10,7 +10,8 @@
 #   operator override                            the standing of a standby -Force returned to
 #   report, backup                               where the details are
 #   failed release                               what an automatic rollback left
-#   network, outage (s)                          what demo:network-migrate left, and how long the instance was down
+#   network, outage (s), cut off                 what demo:network-migrate left, how long the instance was down, and which
+#                                                containers of another stack were on the network when it was replaced
 #
 # Only these fields are printed, and only when they are plain text: the file
 # is owner-only, but a terminal is not, so nothing else an entry holds
@@ -22,7 +23,7 @@ $historyDetails = @(
     , @(@('status', 'status'), @('slot', 'slot'), @('recovery', 'recovery'), @('live slot', 'live'), @('standby', 'standby'), @('operator override', 'override'))
     , @(@('report', 'report'), @('backup', 'backup'))
     , @(, @('failed release', 'failed'))
-    , @(@('network', 'network'), @('outage (s)', 'outage_seconds'))
+    , @(@('network', 'network'), @('outage (s)', 'outage_seconds'), @('cut off', 'cut_off'))
 )
 
 # A field as text, without control characters; nothing when the entry has no
