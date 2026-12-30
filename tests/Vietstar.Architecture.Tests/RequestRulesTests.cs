@@ -87,7 +87,7 @@ public sealed class RequestRulesTests
     }
 
     /// <summary>Reads the static abstract <c>IAppCommand.Name</c> through the interface map.</summary>
-    private static string CommandName(Type command)
+    internal static string CommandName(Type command)
     {
         var contract = command.GetInterfaces().First(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IAppCommand<>));
         var map = command.GetInterfaceMap(contract);
