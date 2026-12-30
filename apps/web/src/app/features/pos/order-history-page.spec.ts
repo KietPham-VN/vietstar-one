@@ -26,7 +26,7 @@ const READER = [P.branchesRead, P.ordersRead]
 const CASHIER = [...READER, P.menuRead, P.shiftsRead, P.ordersCreate]
 const TODAY = businessDate('Asia/Ho_Chi_Minh')
 
-const order = (number: number, paid: boolean, served: boolean) => ({
+const order = (number: number, paid: boolean, served: boolean, modifiers: readonly string[] = []) => ({
   id: `o-${number}`,
   branchId: 'b-1',
   number: BigInt(number),
@@ -38,7 +38,17 @@ const order = (number: number, paid: boolean, served: boolean) => ({
   // 09:41 in Ho Chi Minh City.
   createdAt: timestampFromDate(new Date('2026-12-20T02:41:00Z')),
   version: 2n,
-  lines: [{ id: `l-${number}`, lineNo: 1, itemName: 'Cà phê sữa', variantName: 'M', quantity: 2, amountVnd: 58_000n }],
+  lines: [
+    {
+      id: `l-${number}`,
+      lineNo: 1,
+      itemName: 'Cà phê sữa',
+      variantName: 'M',
+      quantity: 2,
+      amountVnd: 58_000n,
+      modifiers: modifiers.map((name) => ({ name })),
+    },
+  ],
 })
 
 /** The history at `url` for a user holding `codes`, answering each page asked for from `pages`. */
@@ -82,6 +92,17 @@ describe('the POS order history', () => {
     const open = byText(app.root, 'a', 'Mở đơn vé 2, Q1-0002')
     expect(open.getAttribute('href')).toBe('/pos/Q1?order=o-2')
     expect(byText(app.root, 'a', 'Lịch sử đơn').getAttribute('aria-current')).toBe('page')
+  })
+
+  it('names the modifiers of a line, and adds nothing to a line without any', async () => {
+    const { app } = await history('/pos/Q1/orders?date=all', READER, [
+      [order(12, true, false, ['Ít đường', 'Trân châu']), order(11, true, false)],
+    ])
+    await findBy(app, () => {
+      expect(rows(app)).toHaveLength(2)
+    })
+    expect(rows(app)[0]).toContain('2 × Cà phê sữa · M (Ít đường, Trân châu)')
+    expect(rows(app)[1]).not.toContain('(')
   })
 
   it('asks the server for the filters and keeps them in the address', async () => {
