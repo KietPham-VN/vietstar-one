@@ -187,6 +187,14 @@ describe('what a visitor asks about', () => {
     await shows('/contact?topic=vita-coffee', '')
   })
 
+  it('is still there after the jump to the form', async () => {
+    const app = await site('/contact?topic=vita-coffee')
+    await click(app, await findBy(app, () => byText(app.root, 'main a', 'Đến biểu mẫu gọi lại')))
+    await app.stable()
+    expect(TestBed.inject(Router).url).toBe('/contact?topic=vita-coffee#contact-form')
+    expect(note(app).value).toBe('Tôi quan tâm: Cà phê hạt Vita')
+  })
+
   it('stays usable for an address that names two products', async () => {
     const app = await site('/contact?product=aurora&product=other')
     expect((await findBy(app, () => note(app))).value).toBe('')

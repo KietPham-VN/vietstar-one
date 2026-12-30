@@ -27,7 +27,7 @@ const TOPICS: ReadonlyMap<string | undefined, string> = new Map([
   template: `
     <vs-page-header title="Liên hệ" description="Liên hệ Vietstar để được tư vấn, báo giá và hỗ trợ kỹ thuật." />
     @let contact = query.data()?.contact;
-    <a [routerLink]="[]" fragment="contact-form" class="vs-button vs-button-secondary mb-4 lg:hidden"
+    <a [routerLink]="[]" queryParamsHandling="preserve" fragment="contact-form" class="vs-button vs-button-secondary mb-4 lg:hidden"
       ><svg lucideArrowDown></svg>Đến biểu mẫu gọi lại</a
     >
     <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">

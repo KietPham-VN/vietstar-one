@@ -112,27 +112,16 @@ export class ProductGridSkeleton {
   selector: 'vs-contact-actions',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, LucidePhone, LucideMessageCircle, LucideMail],
-  host: { class: 'flex flex-wrap gap-2' },
+  host: { class: 'gap-2', '[class]': "stretch() ? 'grid auto-cols-fr grid-flow-col' : 'flex flex-wrap'" },
   template: `
     @if (ask() || (!phone() && !zalo())) {
-      <a
-        routerLink="/contact"
-        fragment="contact-form"
-        [queryParams]="topic()"
-        class="vs-button vs-button-primary"
-        [class.flex-1]="stretch()"
-      >
+      <a routerLink="/contact" fragment="contact-form" [queryParams]="topic()" class="vs-button vs-button-primary">
         <svg lucideMail></svg>
         {{ ask() || 'Liên hệ về sản phẩm này' }}
       </a>
     }
     @if (phone()) {
-      <a
-        [href]="telHref(phone())"
-        class="vs-button"
-        [class]="ask() ? 'vs-button-secondary' : 'vs-button-primary'"
-        [class.flex-1]="stretch()"
-      >
+      <a [href]="telHref(phone())" class="vs-button" [class]="ask() ? 'vs-button-secondary' : 'vs-button-primary'">
         <svg lucidePhone></svg>
         <span>Gọi <span class="tabular-nums" [class.sr-only]="stretch()">{{ phone() }}</span></span>
       </a>
@@ -144,7 +133,6 @@ export class ProductGridSkeleton {
         rel="noopener noreferrer"
         class="vs-button"
         [class]="ask() || phone() ? 'vs-button-secondary' : 'vs-button-primary'"
-        [class.flex-1]="stretch()"
       >
         <svg lucideMessageCircle></svg>
         Nhắn Zalo
