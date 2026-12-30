@@ -75,17 +75,16 @@ function Watch-LiveSlot($Watch) {
     }
 }
 
-# Whether the server of the slot on the preview origin, after a switch the previous one, answers that it has no
-# database (/api/readyz). Only that answer: a slot that is down or silent says nothing of what both slots share.
-# While a database hangs, a request that takes one of the server's open connections stays silent until the database
-# is back, and one that opens a new connection answers after the server's own 2 s. So a silent slot is asked again,
-# for as long as one request used to wait.
+# Whether the server of the slot on the preview origin, after a switch the previous one, has lost its database: it says
+# so (/api/readyz), or it is silent there and yet answers its liveness, which needs no database. A database that hangs
+# gives the second: the request waits on an open connection until the database is back. A slot that is down or hangs
+# says nothing of what both slots share.
 function Test-DatabaseLost([string] $Preview, [string] $PublicHost) {
-    foreach ($try in 1..5) {
-        try { $ready = Invoke-Http GET "$Preview/api/readyz" $PublicHost -Seconds 3 } catch { continue }
+    try {
+        $ready = Invoke-Http GET "$Preview/api/readyz" $PublicHost -Seconds $livenessSeconds
         return $ready.Status -eq 503 -and $ready.Body -ceq 'database unavailable'
-    }
-    $false
+    } catch { Write-Verbose "The previous slot is silent about its readiness: $_" }
+    try { (Invoke-Http GET "$Preview/api/healthz" $PublicHost -Seconds $livenessSeconds).Status -eq 200 } catch { $false }
 }
 
 # One probe of the watch; what it returns are its problems. The containers first: one that the engine says does

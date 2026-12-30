@@ -35,14 +35,13 @@ function Invoke-FakeEngine {
     $global:LASTEXITCODE = $script:exit[$args[-1]] ?? 0
     $script:status[$args[-1]]
 }
-# The live origin is port 18190. The preview origin, 18290, is the previous slot: $script:answers['previous'].
+# The live origin is port 18190. The preview origin, 18290, is the previous slot: $script:answers['previous /path'], or
+# $script:answers['previous'] for every path.
 function Invoke-Http([string] $Method, [string] $Url, [string] $HostHeader, [string] $ContentType, [byte[]] $Body, [string] $Origin, [int] $Seconds = 15) {
     $path = ([uri] $Url).AbsolutePath
     $previous = ([uri] $Url).Port -eq 18290
     $script:calls.Add($(if ($previous) { 'previous ' }) + "$Method $path" + $(if ($Seconds -ne 15) { " in $Seconds s" }))
-    $answer = $script:answers[$(if ($previous) { 'previous' } else { $path })]
-    # A list is what the previous slot answers one request after the other.
-    if ($answer -is [Collections.Queue]) { $answer = $answer.Dequeue() }
+    $answer = if (-not $previous) { $script:answers[$path] } else { $script:answers["previous $path"] ?? $script:answers['previous'] }
     if ($answer -is [string]) { throw $answer }
     # A table is a 200 with these headers and this body: the gRPC status of a gRPC-Web answer is in either.
     if ($answer -is [hashtable]) { return [pscustomobject] @{ Status = $answer['Status'] ?? 200; Headers = $answer['Headers'] ?? @{}; Body = $answer['Body'] ?? '' } }
@@ -202,11 +201,13 @@ $watches = [ordered] @{
     'Three hung probes in a row end the watch'                                             = @($hung, $hung, $hung, $fine), $gone, 3, '000'
     'Two hung probes and one that answers do not, and the next failure starts a new count' = @($hung, $hung, $fine, $hung, $hung, $fine), '', 6, '0000'
     'A database that answers neither slot never ends the watch by itself'                  = @($lost, $lost, $lost, $lost, $lost, $fine), '', 6, '11111'
+    'A database that hangs for both slots does not end it either'                          = @(@(1..4 | ForEach-Object { @{ Answers = @{ '/api/readyz' = $noDatabase; 'previous /api/readyz' = $silence } } }) + $fine), '', 5, '1111'
     'A database that only the new slot has lost ends it'                                   = @($notReady, $notReady, $notReady, $fine), 'server not ready', 3, '000'
     'A hung server is not counted while the database is away, and ends the watch after'    = @(@{ Answers = @{ '/api/healthz' = $silence; previous = $noDatabase } }, $hung, $hung, $hung, $fine), $gone, 4, '1000'
     'A shared failure between two of its own neither counts nor starts the count again'    = @($hung, $hung, $lost, $hung, $fine), $gone, 4, '0010'
     'A previous slot that is down says nothing of the database'                            = @(@(1..3 | ForEach-Object { @{ Answers = @{ '/api/readyz' = 503; previous = 502 } } }) + $fine), 'server not ready', 3, '000'
-    'A previous slot that is silent does not either'                                       = @(@(1..3 | ForEach-Object { @{ Answers = @{ '/api/readyz' = 503; previous = $silence } } }) + $fine), 'server not ready', 3, '000'
+    'A previous slot that hangs does not either'                                           = @(@(1..3 | ForEach-Object { @{ Answers = @{ '/api/readyz' = 503; previous = $silence } } }) + $fine), 'server not ready', 3, '000'
+    'Nor does one whose edge answers for it while it is down'                              = @(@(1..3 | ForEach-Object { @{ Answers = @{ '/api/readyz' = 503; 'previous /api/readyz' = $silence; 'previous /api/healthz' = 502 } } }) + $fine), 'server not ready', 3, '000'
     'Nor does a 503 with another body, which the edge may have given'                      = @(@(1..3 | ForEach-Object { @{ Answers = @{ '/api/readyz' = 503; previous = 503 } } }) + $fine), 'server not ready', 3, '000'
     'A health check that has not run again since the database came back is not counted'     = @($lost, $unhealthy, $unhealthy, $unhealthy, $unhealthy, $fine), '', 6, '11111'
     'An unhealthy server that lost no database before ends the watch'                      = @($unhealthy, $unhealthy, $unhealthy, $fine), $sick, 3, '000'
@@ -219,18 +220,16 @@ foreach ($case in $watches.GetEnumerator()) {
         Assert-Equal "$($run.Problems) | $($run.Probes) | $($run.Shared)" "$problems | $probes | $shared"
     }.GetNewClosure()
 }
-# While the database is paused, a request that takes one of the previous slot's open connections stays silent until the
-# database is back; the next one opens a connection, and that fails within the server's own 2 s.
-Test-Case 'A previous slot whose first answers hang on an open connection is asked again' {
-    Reset-Watch -Answers @{ previous = [Collections.Queue] @($silence, $silence, $noDatabase) }
+# While PostgreSQL is paused, the readiness of a slot that has open connections waits on one of them until the database
+# is back. Its liveness needs no database.
+Test-Case 'The previous slot is asked for its readiness, and for its liveness only when that stays silent' {
+    foreach ($case in @($noDatabase, $true, 1), @(200, $false, 1), @(502, $false, 1), @($silence, $false, 2)) {
+        Reset-Watch -Answers @{ previous = $case[0] }
+        Assert-Equal "$(Test-DatabaseLost 'http://127.0.0.1:18290' 'verify.example.test') $($script:calls.Count)" "$($case[1]) $($case[2])"
+    }
+    Reset-Watch -Answers @{ 'previous /api/readyz' = $silence }
     Assert-Equal (Test-DatabaseLost 'http://127.0.0.1:18290' 'verify.example.test') $true
-    Assert-Equal ($script:calls -join ', ') (@('previous GET /api/readyz in 3 s') * 3 -join ', ')
-}
-Test-Case 'It is asked five times at most, and once when it answers anything' {
-    Reset-Watch -Answers @{ previous = $silence }
-    Assert-Equal "$(Test-DatabaseLost 'http://127.0.0.1:18290' 'verify.example.test') $($script:calls.Count)" 'False 5'
-    Reset-Watch -Answers @{ previous = 502 }
-    Assert-Equal "$(Test-DatabaseLost 'http://127.0.0.1:18290' 'verify.example.test') $($script:calls.Count)" 'False 1'
+    Assert-Equal ($script:calls -join ', ') 'previous GET /api/readyz in 3 s, previous GET /api/healthz in 3 s'
 }
 Test-Case 'The late health check is excused for a limited time only' {
     $healthLagSeconds = 0
