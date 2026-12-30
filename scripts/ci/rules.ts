@@ -71,6 +71,7 @@ export type Category =
   | 'candidate'
   | 'identity-realm'
   | 'monitoring'
+  | 'container-engine'
   | 'operator-scripts'
   | 'infrastructure'
   | 'container'
