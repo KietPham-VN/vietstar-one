@@ -70,7 +70,8 @@ function Test-MemoryMeasured($Runtime) {
 function Get-MonitoringRuntimeVariables($Runtime) {
     $variables = @{ container_runtime = $Runtime.Name; docker_host = $Runtime.Endpoint; memory_measured = Test-MemoryMeasured $Runtime }
     if ($Runtime.Name -eq 'podman') {
-        $variables['podman_socket_directory'] = Split-Path -Parent ($Runtime.Endpoint -replace '\Aunix://')
+        # A path of the engine's Linux, whatever this runs on: Split-Path would write it the Windows way there.
+        $variables['podman_socket_directory'] = $Runtime.Endpoint -replace '\Aunix://|/[^/]+\z'
         $pause = Resolve-ContainerImage $pinnedImages.pause
         & $containerExecutable @dockerArgs image inspect $pause 2>$null | Out-Null
         if ($LASTEXITCODE -ne 0) { Invoke-Docker pull --quiet $pause | Out-Null }
