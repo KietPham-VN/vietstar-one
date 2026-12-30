@@ -1,9 +1,15 @@
 import { ChangeDetectionStrategy, Component, input, model } from '@angular/core'
 import type { BranchMenuModifierGroup } from '@vietstar/api-client/operations/menu'
+import type { OrderLine } from '@vietstar/api-client/operations/orders'
 import { formatVnd } from '../../core/operations/values'
 import { PosTag } from './pos-tags'
 
 type Group = Pick<BranchMenuModifierGroup, 'groupId' | 'name' | 'minSelected' | 'maxSelected' | 'modifiers'>
+
+/** `Ít đường, Trân châu`: the modifiers of an order line; empty without any. */
+export function modifierNames(line: Pick<OrderLine, 'modifiers'>): string {
+  return line.modifiers.map((modifier) => modifier.name).join(', ')
+}
 
 /** How many modifiers of the group a line takes, in the cashier's words. */
 export function choiceRule(group: Pick<Group, 'minSelected' | 'maxSelected'>): string {

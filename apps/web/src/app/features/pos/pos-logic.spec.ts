@@ -1,6 +1,6 @@
 import { create } from '@bufbuild/protobuf'
 import { BranchMenuItemSchema, BranchMenuModifierGroupSchema } from '@vietstar/api-client/operations/menu'
-import { LineStatus, type Order, OrderSchema, PaymentStatus } from '@vietstar/api-client/operations/orders'
+import { LineStatus, type Order, OrderLineModifierSchema, OrderSchema, PaymentStatus } from '@vietstar/api-client/operations/orders'
 import { describe, expect, it } from 'vitest'
 import { initialSize } from './add-item-dialog'
 import { digitsValue, expectedChange, pressKey, quickAmounts } from './cash'
@@ -108,6 +108,21 @@ describe('preparation board', () => {
       order('o2', 2, [['c', LineStatus.PREPARED, 3n]]),
     ])
     expect(board.map((card) => card.lineId)).toEqual(['a', 'c'])
+  })
+
+  it('names every modifier the customer chose on the card, in the order of the line', () => {
+    const coffee = order('o1', 1, [
+      ['a', LineStatus.CREATED, 1n],
+      ['b', LineStatus.CREATED, 1n],
+    ])
+    coffee.lines[0]?.modifiers.push(
+      create(OrderLineModifierSchema, { modifierId: 'm-3', name: 'Ít đường' }),
+      create(OrderLineModifierSchema, { modifierId: 'm-1', name: 'Trân châu' }),
+    )
+    const board = freshBoard([coffee])
+    expect(board.map((card) => card.modifiers)).toEqual(['Ít đường, Trân châu', ''])
+    // They stay through this screen's own action, whose answer changes the status in place.
+    expect(applyOrder(board, order('o1', 1, [['a', LineStatus.PREPARING, 2n]]))[0]?.modifiers).toBe('Ít đường, Trân châu')
   })
 
   it('keeps cards in place, marks changes made elsewhere and appends new lines', () => {

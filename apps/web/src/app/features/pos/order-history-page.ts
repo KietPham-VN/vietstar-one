@@ -9,6 +9,7 @@ import { businessDate, formatBusinessDate, formatVnd } from '../../core/operatio
 import { injectCursorPages } from '../../core/query/cursor-pages'
 import { QueryState } from '../../shared/ui/query-state'
 import { EmptyState } from '../../shared/ui/states'
+import { modifierNames } from './modifier-choice'
 import { PosSession } from './pos-session'
 import { PaymentTag, PreparationTag } from './pos-tags'
 
@@ -35,9 +36,15 @@ export const HISTORY_FILTERS = [
   { status: PaymentStatus.PAID, param: 'paid', label: 'Đã thanh toán' },
 ] as const
 
-/** `2 × Cà phê sữa · M, 1 × Trà đào`: the lines of an order in one sentence. */
+/** `2 × Cà phê sữa · M (Ít đường, Trân châu), 1 × Trà đào`: the lines of an order in one sentence. */
 export function linesSummary(order: Order): string {
-  return order.lines.map((line) => `${line.quantity} × ${line.itemName}${line.variantName ? ' · ' + line.variantName : ''}`).join(', ')
+  return order.lines
+    .map((line) => {
+      const size = line.variantName ? ' · ' + line.variantName : ''
+      const modifiers = line.modifiers.length > 0 ? ` (${modifierNames(line)})` : ''
+      return `${line.quantity} × ${line.itemName}${size}${modifiers}`
+    })
+    .join(', ')
 }
 
 /**
