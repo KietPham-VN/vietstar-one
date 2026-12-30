@@ -43,7 +43,7 @@ function Assert-Recorded([string] $Step) {
     if (-not (Test-Whole) -and -not ($closed -and $closed.changed)) { throw "INVARIANT: the data is half changed at '$Step', and the record does not say so." }
     if ($canSyncDirectory -and -not (Test-Whole) -and $durable -notmatch '"changed": true') { throw "INVARIANT: the data is half changed at '$Step', and a power loss could leave a record that does not say so." }
     # The repair of half-changed data drops what the application writes. Where no directory is flushed the record never says less.
-    if ($canSyncDirectory -and $closed -and $closed.changed -and @('server', 'worker', 'keycloak' | Where-Object { $world.running.Contains($_) }).Count) { throw "INVARIANT: the application runs at '$Step' on data that the record calls half changed." }
+    if ($canSyncDirectory -and (($closed -and $closed.changed) -or $durable -match '"changed": true') -and @('server', 'worker', 'keycloak' | Where-Object { $world.running.Contains($_) }).Count) { throw "INVARIANT: the application runs at '$Step' on data that the record calls half changed, or would after a power loss." }
     if (-not (Test-Open) -and -not $closed) { throw "INVARIANT: the application is closed at '$Step', and there is no record." }
 }
 # One step of an operation: fails when its turn has come, before or after its effect.

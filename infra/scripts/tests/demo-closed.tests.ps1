@@ -242,12 +242,14 @@ try {
         Assert-Equal "$(Get-Outcome { Invoke-PostgresRollback })$(Test-Open) $($world.major) $([bool] (Get-ClosedState))" 'True 17 False'
     }
 
-    Test-Case 'the removal of the record is flushed too, and a flush that fails is said without failing the operation' {
+    Test-Case 'the removal of the record is flushed too, a flush that fails there is only said, and a start flushes a record of whole data first' {
         Reset-World
-        $null = Get-Outcome { Restore $backupB }
-        Assert-Equal "$durable$(Test-Path -LiteralPath $closedFile)" 'False'
+        Assert-Equal "$(Get-Outcome { Restore $backupB })$durable$(Test-Path -LiteralPath $closedFile)" 'False'
         Set-ClosedState 'restore' @{ backup = $backupB } -Proven
+        $world.running.Clear()
         function sync { $global:LASTEXITCODE = 1 }
+        Assert-Fails { Start-Instance } '*could not be written to the disk*Nothing was started.*'
+        Assert-Equal $world.running.Count 0
         if (($said = Get-Outcome { Clear-ClosedState }) -notlike '*removal of*could not be written to the disk (sync ended with 1)*task demo:status*') { throw $said }
         Assert-Equal ([bool] (Get-ClosedState)) 'False'
     }
