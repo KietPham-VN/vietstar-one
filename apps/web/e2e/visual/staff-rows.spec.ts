@@ -34,7 +34,13 @@ test('the size of a photo is on one line and its buttons are beside it at 360 px
   const photos = main(page).locator('vs-product-photos li')
   await expect(photos).toHaveCount(2)
   const size = photos.first().getByText('1200 × 900 px')
-  expect(await size.evaluate((text) => text.getClientRects().length)).toBe(1)
+  // The lines of the text: the element itself is one box, however many lines are in it.
+  const lines = await size.evaluate((element) => {
+    const text = document.createRange()
+    text.selectNodeContents(element)
+    return new Set([...text.getClientRects()].map(({ top }) => Math.round(top))).size
+  })
+  expect(lines).toBe(1)
   const picture = await boxOf(photos.first().getByRole('img'))
   const remove = await boxOf(photos.first().getByRole('button', { name: 'Xóa ảnh 1' }))
   expect(remove.y).toBeGreaterThanOrEqual(picture.y)

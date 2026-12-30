@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, input, signal, untracked } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, input, signal, untracked } from '@angular/core'
 import { applyEach, disabled, form, FormField, maxLength, submit, validate } from '@angular/forms/signals'
 import type { DescMessage } from '@bufbuild/protobuf'
 import { LucidePlus, LucideTrash } from '@lucide/angular'
@@ -163,7 +163,7 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
         </div>
       </vs-panel>
       <vs-panel title="Thông số kỹ thuật">
-        <fieldset class="space-y-3 p-4" [disabled]="disabled()">
+        <fieldset class="space-y-3 p-4" [disabled]="locked()">
           <legend class="sr-only">Thông số kỹ thuật</legend>
           @for (spec of model.specifications; track $index; let i = $index) {
             <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-end gap-2">
@@ -229,6 +229,8 @@ export class ProductForm {
   /** Where a stored product leads, once the form has nothing left to lose. */
   readonly leave = input<(stored: Product) => Promise<unknown>>()
 
+  /** Also while a new product is stored: what is typed then would be saved as a second product. */
+  protected readonly locked = computed<boolean>(() => this.disabled() || (this.autoSlug() && this.model().submitting()))
   protected readonly limits = PRODUCT_LIMITS
   protected readonly categories = CATEGORY_LIST
   protected readonly conditions = CONDITION_LIST
@@ -245,7 +247,7 @@ export class ProductForm {
 
   protected readonly values = signal<ProductFormValues>(EMPTY_PRODUCT)
   protected readonly model = form(this.values, (path) => {
-    disabled(path, { when: () => this.disabled() })
+    disabled(path, { when: () => this.locked() })
     // maxLength also sets the controls' maxlength attribute; the server counts characters again.
     maxLength(path.name, PRODUCT_LIMITS.name)
     maxLength(path.slug, PRODUCT_LIMITS.slug)

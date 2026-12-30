@@ -108,87 +108,90 @@ const valuesOf = (role: Role): RoleValues => ({
       @if (mutationError()) {
         <vs-error-alert [error]="mutationError()" />
       }
-      @if (!role() && catalog.data(); as data) {
-        <vs-panel
-          title="Bắt đầu từ mẫu"
-          description="Mẫu điền sẵn tên, mô tả và quyền tối thiểu của từng công việc. Xem lại trước khi tạo. Chủ cửa hàng gán toàn hệ thống; các vai trò khác gán theo chi nhánh."
-        >
-          <div class="flex flex-wrap gap-2 p-4" role="group" aria-label="Mẫu vai trò">
-            @for (template of templates; track template.id) {
-              <button
-                nz-button
-                nzSize="small"
-                type="button"
-                [attr.aria-pressed]="appliedTemplate() === template.id"
-                [nzType]="appliedTemplate() === template.id ? 'primary' : 'default'"
-                (click)="applyTemplate(template, data.permissions)"
-              >
-                {{ template.name }}
-              </button>
-            }
+      <!-- While a new role is stored: what is typed then would be saved as a second role. -->
+      <fieldset class="min-w-0 space-y-4" [disabled]="!role() && model().submitting()">
+        @if (!role() && catalog.data(); as data) {
+          <vs-panel
+            title="Bắt đầu từ mẫu"
+            description="Mẫu điền sẵn tên, mô tả và quyền tối thiểu của từng công việc. Xem lại trước khi tạo. Chủ cửa hàng gán toàn hệ thống; các vai trò khác gán theo chi nhánh."
+          >
+            <div class="flex flex-wrap gap-2 p-4" role="group" aria-label="Mẫu vai trò">
+              @for (template of templates; track template.id) {
+                <button
+                  nz-button
+                  nzSize="small"
+                  type="button"
+                  [attr.aria-pressed]="appliedTemplate() === template.id"
+                  [nzType]="appliedTemplate() === template.id ? 'primary' : 'default'"
+                  (click)="applyTemplate(template, data.permissions)"
+                >
+                  {{ template.name }}
+                </button>
+              }
+            </div>
+          </vs-panel>
+        }
+        <vs-panel title="Thông tin vai trò">
+          <div class="grid gap-4 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <vs-form-field label="Tên" for="role-name" [required]="!readOnly()" [error]="nameError()">
+              <input
+                nz-input
+                id="role-name"
+                [formField]="model.name"
+                [attr.aria-invalid]="!!nameError()"
+                [attr.aria-describedby]="describedBy('role-name', nameError())"
+              />
+            </vs-form-field>
+            <vs-form-field label="Mô tả" for="role-description">
+              <textarea nz-input id="role-description" rows="2" class="min-h-9" [formField]="model.description"></textarea>
+            </vs-form-field>
           </div>
         </vs-panel>
-      }
-      <vs-panel title="Thông tin vai trò">
-        <div class="grid gap-4 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <vs-form-field label="Tên" for="role-name" [required]="!readOnly()" [error]="nameError()">
-            <input
-              nz-input
-              id="role-name"
-              [formField]="model.name"
-              [attr.aria-invalid]="!!nameError()"
-              [attr.aria-describedby]="describedBy('role-name', nameError())"
-            />
-          </vs-form-field>
-          <vs-form-field label="Mô tả" for="role-description">
-            <textarea nz-input id="role-description" rows="2" class="min-h-9" [formField]="model.description"></textarea>
-          </vs-form-field>
-        </div>
-      </vs-panel>
-      <!-- Not a vs-panel: its hidden overflow would keep the matrix header from sticking to the window. -->
-      <section class="rounded-md border border-border bg-surface" aria-labelledby="role-matrix-title">
-        <div class="space-y-0.5 border-b border-border px-4 py-3">
-          <h2 id="role-matrix-title" class="text-headline-sm text-foreground">Ma trận phân quyền</h2>
-          <p class="m-0 text-body-sm text-muted">
-            Ô đầu mỗi nhóm chọn hoặc bỏ cả nhóm; các ô còn lại chọn từng thao tác. Thao tác riêng của từng nhóm nằm sau cùng.
-          </p>
-        </div>
-        @if (catalogDenied()) {
-          <div class="px-4 pt-4" [class.pb-4]="!role()">
-            <nz-alert nzType="warning" nzShowIcon nzMessage="Bạn không có quyền xem danh mục quyền." />
+        <!-- Not a vs-panel: its hidden overflow would keep the matrix header from sticking to the window. -->
+        <section class="rounded-md border border-border bg-surface" aria-labelledby="role-matrix-title">
+          <div class="space-y-0.5 border-b border-border px-4 py-3">
+            <h2 id="role-matrix-title" class="text-headline-sm text-foreground">Ma trận phân quyền</h2>
+            <p class="m-0 text-body-sm text-muted">
+              Ô đầu mỗi nhóm chọn hoặc bỏ cả nhóm; các ô còn lại chọn từng thao tác. Thao tác riêng của từng nhóm nằm sau cùng.
+            </p>
           </div>
-        } @else {
-          <vs-query-state [query]="catalog">
-            <ng-template>
-              @if (catalog.data()?.permissions; as permissions) {
-                @if (permissions.length === 0) {
-                  <p class="p-4 text-body-md text-muted">Danh mục quyền trống.</p>
-                } @else {
-                  <vs-permission-matrix
-                    [permissions]="permissions"
-                    [extra]="extra()"
-                    [value]="values().permissionCodes"
-                    [readOnly]="readOnly()"
-                    (valueChange)="setCodes($event)"
-                  />
-                }
-              }
-            </ng-template>
-          </vs-query-state>
-        }
-        @if (catalog.isError() && !catalog.data()) {
-          @if (role(); as role) {
-            <div class="space-y-1.5 p-4">
-              <p class="m-0 text-label-lg text-foreground">Quyền hiện có của vai trò</p>
-              <div class="flex flex-wrap gap-1.5">
-                @for (code of role.permissionCodes; track code) {
-                  <nz-tag>{{ permissionLabel(code) }}</nz-tag>
-                }
-              </div>
+          @if (catalogDenied()) {
+            <div class="px-4 pt-4" [class.pb-4]="!role()">
+              <nz-alert nzType="warning" nzShowIcon nzMessage="Bạn không có quyền xem danh mục quyền." />
             </div>
+          } @else {
+            <vs-query-state [query]="catalog">
+              <ng-template>
+                @if (catalog.data()?.permissions; as permissions) {
+                  @if (permissions.length === 0) {
+                    <p class="p-4 text-body-md text-muted">Danh mục quyền trống.</p>
+                  } @else {
+                    <vs-permission-matrix
+                      [permissions]="permissions"
+                      [extra]="extra()"
+                      [value]="values().permissionCodes"
+                      [readOnly]="readOnly()"
+                      (valueChange)="setCodes($event)"
+                    />
+                  }
+                }
+              </ng-template>
+            </vs-query-state>
           }
-        }
-      </section>
+          @if (catalog.isError() && !catalog.data()) {
+            @if (role(); as role) {
+              <div class="space-y-1.5 p-4">
+                <p class="m-0 text-label-lg text-foreground">Quyền hiện có của vai trò</p>
+                <div class="flex flex-wrap gap-1.5">
+                  @for (code of role.permissionCodes; track code) {
+                    <nz-tag>{{ permissionLabel(code) }}</nz-tag>
+                  }
+                </div>
+              </div>
+            }
+          }
+        </section>
+      </fieldset>
       @if (!readOnly()) {
         <div class="flex justify-end gap-2">
           <a nz-button [routerLink]="list()">Hủy</a>

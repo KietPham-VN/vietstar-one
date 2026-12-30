@@ -1,10 +1,12 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   effect,
   type ElementRef,
   inject,
+  Injector,
   input,
   signal,
   untracked,
@@ -86,7 +88,7 @@ const UNANSWERED = 'Chưa nhận được trả lời, nên chưa rõ hàng đã
         } @else {
           <vs-panel title="Phiếu nhập" class="max-w-3xl">
             <form novalidate (submit)="$event.preventDefault(); save('leave')">
-              <div class="space-y-4 p-4">
+              <fieldset class="min-w-0 space-y-4 p-4" [disabled]="!!saving()">
                 @if (receive.error()) {
                   <vs-error-alert [error]="receive.error()" [overrides]="overrides" />
                 }
@@ -230,7 +232,7 @@ const UNANSWERED = 'Chưa nhận được trả lời, nên chưa rõ hàng đã
                     />
                   </vs-form-field>
                 </div>
-              </div>
+              </fieldset>
               <div class="flex flex-wrap justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
                 <a nz-button routerLink="/operations/stock" [queryParams]="{ branch: branchCode() }">Hủy</a>
                 <button nz-button type="button" [disabled]="saving() === 'leave'" [nzLoading]="saving() === 'stay'" (click)="save('stay')">
@@ -253,6 +255,7 @@ export class StockReceivePage {
   private readonly notify = inject(NzMessageService)
   /** A receipt without an answer stays one receipt when it is sent again, also after other lines of the document. */
   private readonly attempts = new IdempotencyKeys()
+  private readonly injector = inject(Injector)
   private readonly ingredientField = viewChild<ElementRef<HTMLSelectElement>>('ingredientField')
   protected readonly overrides = { [Code.Unavailable]: UNANSWERED, [Code.DeadlineExceeded]: UNANSWERED }
   /** The `branch` query parameter: the branch to receive at. */
@@ -424,6 +427,7 @@ export class StockReceivePage {
     this.costCleared.set(false)
     this.submitted.set(false)
     this.entry.saved({ ...sent, ingredient: '', unit: '', quantity: '', cost: '' })
-    this.ingredientField()?.nativeElement.focus()
+    // Locked until the next rendering.
+    afterNextRender({ read: () => this.ingredientField()?.nativeElement.focus() }, { injector: this.injector })
   }
 }

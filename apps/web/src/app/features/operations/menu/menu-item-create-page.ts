@@ -49,17 +49,17 @@ export { menuItemErrors } from './menu-item-fields'
         } @else {
           <vs-panel title="Thông tin món" class="max-w-3xl">
             <form novalidate (submit)="$event.preventDefault(); save()">
-              <div class="space-y-4 p-4">
+              <fieldset class="min-w-0 space-y-4 p-4" [disabled]="saving()">
                 @if (create.mutation.error()) {
                   <vs-error-alert [error]="create.mutation.error()" [overrides]="errorTexts" />
                 }
                 <vs-menu-item-fields [categories]="categories()" [named]="!single()" [errors]="shown()" [(draft)]="draft">
                   <label nz-checkbox [nzChecked]="single()" (nzCheckedChange)="setSingle($event)">Món chỉ có một cỡ</label>
                 </vs-menu-item-fields>
-              </div>
+              </fieldset>
               <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
                 <a nz-button routerLink="/operations/menu">Hủy</a>
-                <button nz-button nzType="primary" type="submit" [nzLoading]="create.mutation.isPending()">Thêm món</button>
+                <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">Thêm món</button>
               </div>
             </form>
           </vs-panel>
@@ -77,6 +77,7 @@ export class MenuItemCreatePage {
     (this.menu.data()?.categories ?? []).filter((c) => c.active).toSorted((a, b) => a.position - b.position),
   )
   protected readonly create = injectMenuCommand(MenuService.method.createMenuItem)
+  protected readonly saving = signal(false)
 
   protected readonly single = signal(false)
   protected readonly draft = signal<ItemDraft>({
@@ -105,7 +106,7 @@ export class MenuItemCreatePage {
 
   protected async save(): Promise<void> {
     this.submitted.set(true)
-    if (this.create.mutation.isPending()) return
+    if (this.saving()) return
     if (Object.keys(this.errors()).length > 0) {
       this.focusMistake()
       return
@@ -117,13 +118,17 @@ export class MenuItemCreatePage {
       name: draft.name.trim(),
       variants: rowChanges(draft.sizes, !single).map(({ name, priceVnd }) => ({ name, priceVnd })),
     }
-    const created = await this.create.run(input, 'Đã thêm món vào thực đơn.')
-    this.nameTaken.settle(this.create.mutation, draft.name)
-    if (!created) {
-      this.focusMistake()
-      return
+    this.saving.set(true)
+    try {
+      const created = await this.create.run(input, 'Đã thêm món vào thực đơn.')
+      this.nameTaken.settle(this.create.mutation, draft.name)
+      if (created) {
+        this.entry.saved({ single, draft })
+        await this.router.navigate(['/operations/menu'])
+      }
+    } finally {
+      this.saving.set(false)
     }
-    this.entry.saved({ single, draft })
-    await this.router.navigate(['/operations/menu'])
+    this.focusMistake()
   }
 }

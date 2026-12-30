@@ -156,14 +156,10 @@ export class BranchSettings {
     name: () => shownError(this.model.name()),
     address: () => shownError(this.model.address()),
   }
-  protected readonly dirty = computed(() => {
-    const value = this.values()
-    const branch = this.branch()
-    return value.name.trim() !== branch.name || value.address.trim() !== branch.address
-  })
+  protected readonly dirty = this.baseline.dirty
 
   constructor() {
-    askBeforeLeaving(this.baseline.dirty)
+    askBeforeLeaving(this.dirty)
     effect(() => {
       const branch = this.branch()
       untracked(() => {

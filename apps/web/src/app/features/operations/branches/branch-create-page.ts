@@ -31,7 +31,7 @@ const CODE_PATTERN = /^[A-Z0-9]{2,10}$/
     <vs-page-header title="Thêm chi nhánh" description="Chi nhánh mới bán hàng theo giờ Việt Nam." />
     <vs-panel title="Thông tin chi nhánh" class="max-w-3xl">
       <form novalidate (submit)="$event.preventDefault(); save()">
-        <div class="space-y-4 p-4">
+        <fieldset class="min-w-0 space-y-4 p-4" [disabled]="model().submitting()">
           @if (create.error()) {
             <vs-error-alert [error]="create.error()" />
           }
@@ -71,7 +71,7 @@ const CODE_PATTERN = /^[A-Z0-9]{2,10}$/
             </vs-form-field>
           </div>
           <p class="text-body-sm text-muted">Ngày kinh doanh của mọi đơn và ca tính theo giờ Việt Nam.</p>
-        </div>
+        </fieldset>
         <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
           <a nz-button [routerLink]="back()">Hủy</a>
           <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">Tạo chi nhánh</button>
