@@ -23,23 +23,29 @@ function Get-WatchedRuntime([string] $Watch) {
     if ((Test-Path -LiteralPath (Join-Path $directory 'settings.tfvars.json')) -or (Test-Path -LiteralPath $state)) { return 'docker' }
 }
 
+# Whether Terraform created anything of the stack. A state that cannot be read counts as created: something wrote it.
+function Test-StackCreated([string] $StateFile) {
+    if (-not (Test-Path -LiteralPath $StateFile)) { return $false }
+    try { $state = Get-Content -LiteralPath $StateFile -Raw | ConvertFrom-Json -AsHashtable } catch { return $true }
+    [bool] @(${state}?['resources'] | Where-Object { $_ -and $_['mode'] -eq 'managed' })
+}
+
 # The engine that holds the monitoring stack itself, from the inputs of its last up; one from before them is Docker's.
-# $null: there is no such stack. The inputs alone do not prove one: they are written before Terraform starts, and a first
-# up can fail without creating anything.
-function Get-MonitoringRuntimeRecord([string] $StateDirectory) {
+# $null: there is no such stack. The inputs are written before Terraform starts, and a first up can fail without creating
+# anything: for -Changes (plan, up) they alone do not prove a stack. Every other action follows them, so that a stack
+# whose state is damaged or lost is still looked for, and removed, where it was made.
+function Get-MonitoringRuntimeRecord([string] $StateDirectory, [switch] $Changes) {
     $state = Join-Path $StateDirectory 'terraform.tfstate'
-    if (-not (Test-Path -LiteralPath $state)) { return }
-    $recorded = Get-Content -LiteralPath $state -Raw | ConvertFrom-Json -AsHashtable
-    if (-not @(${recorded}?['resources'] | Where-Object { $_ -and $_['mode'] -eq 'managed' })) { return }
     $inputs = Join-Path $StateDirectory 'variables.tfvars.json'
-    if (-not (Test-Path -LiteralPath $inputs)) { return 'docker' }
-    (Get-Content -LiteralPath $inputs -Raw | ConvertFrom-Json -AsHashtable)['container_runtime'] ?? 'docker'
+    if ($Changes -and -not (Test-StackCreated $state)) { return }
+    if (Test-Path -LiteralPath $inputs) { return (Get-Content -LiteralPath $inputs -Raw | ConvertFrom-Json -AsHashtable)['container_runtime'] ?? 'docker' }
+    if (Test-StackCreated $state) { 'docker' }
 }
 
 # docker, podman, or $null when nothing is recorded. An existing stack is operated where it is, also once the watched
 # one is gone; -Changes (plan, up) needs both on one engine.
 function Get-MonitoringRuntimeChoice([string] $Watch, [string] $StateDirectory, [switch] $Changes) {
-    $own = Get-MonitoringRuntimeRecord $StateDirectory
+    $own = Get-MonitoringRuntimeRecord $StateDirectory -Changes:$Changes
     $watched = if ($Changes -or -not $own) { Get-WatchedRuntime $Watch }
     if ($own -and $watched -and $own -cne $watched) {
         throw "$Watch runs on $watched, but its monitoring stack was created on $own. Remove that one first (task monitoring:remove -- -Confirm deletes what it collected), then run task monitoring:up. Nothing was changed."

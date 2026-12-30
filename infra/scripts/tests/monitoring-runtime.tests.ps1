@@ -112,6 +112,19 @@ try {
         }
     }
 
+    Test-Case 'a stack whose state is damaged or lost is still operated and removed on its own engine' {
+        foreach ($state in $null, '{ "resources": []', '{ "resources": [] }') {
+            Reset-Work
+            Set-File 'demo/default/runtime.json' '{ "runtime": "docker" }'
+            Set-File 'monitoring/stack/variables.tfvars.json' '{ "container_runtime": "podman" }'
+            if ($state) { Set-File 'monitoring/stack/terraform.tfstate' $state }
+            Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own) 'podman'
+        }
+        # A state that cannot be read was written by a stack: no change goes past it to the other engine.
+        Set-File 'monitoring/stack/terraform.tfstate' '{ "resources": ['
+        Assert-Fails { Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes } '*its monitoring stack was created on podman*'
+    }
+
     Test-Case 'the recorded engine is used or its absence said; the other one is never tried' {
         Reset-Work
         Set-File 'demo/default/runtime.json' '{ "runtime": "podman" }'
