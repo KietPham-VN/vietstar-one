@@ -96,13 +96,15 @@ if ($env:VIETSTAR_TEST_FAIL -eq $Action) { exit 1 }
 
     Test-Case 'the unit starts one instance once, after the socket, and carries what a service manager lacks' {
         $unit = Get-AutostartUnit '/opt/pwsh'
-        foreach ($line in 'After=podman.socket', 'Type=oneshot', 'RemainAfterExit=yes', 'Restart=no', 'KillMode=process', 'TimeoutStartSec=20min', 'UnsetEnvironment=INVOCATION_ID', "SyslogIdentifier=$prefix-autostart", 'Environment=NO_COLOR=1', 'WantedBy=default.target', "WorkingDirectory=$root",
-            'Environment="PATH=/tools/terraform:/tools/podman:/tools/setpriv:/usr/local/bin:/usr/bin:/bin"', "Environment=`"VIETSTAR_DEMO_STATE_DIR=$stateBase`"",
-            "ExecStart=`"/opt/pwsh`" `"-NoProfile`" `"-NonInteractive`" `"-File`" `"$scriptsDir/demo-autostart.ps1`" `"run`" `"-Instance`" `"verify`"") {
+        # A percent sign in a path starts a specifier in a unit, so it is doubled there.
+        $rootText, $stateText = $root.Replace('%', '%%'), $stateBase.Replace('%', '%%')
+        foreach ($line in 'After=podman.socket', 'Type=oneshot', 'RemainAfterExit=yes', 'Restart=no', 'KillMode=process', 'TimeoutStartSec=20min', 'UnsetEnvironment=INVOCATION_ID', "SyslogIdentifier=$prefix-autostart", 'Environment=NO_COLOR=1', 'WantedBy=default.target', "WorkingDirectory=$rootText",
+            'Environment="PATH=/tools/terraform:/tools/podman:/tools/setpriv:/usr/local/bin:/usr/bin:/bin"', "Environment=`"VIETSTAR_DEMO_STATE_DIR=$stateText`"",
+            "ExecStart=`"/opt/pwsh`" `"-NoProfile`" `"-NonInteractive`" `"-File`" `"$($scriptsDir.Replace('%', '%%'))/demo-autostart.ps1`" `"run`" `"-Instance`" `"verify`"") {
             if (@($unit -split "`n" | Where-Object { $_ -ceq $line }).Count -ne 1) { throw "'$line' is not once in: $unit" }
         }
         # Without the checkout's and the state's paths, which may hold any word.
-        $unit = $unit.Replace($root, '').Replace($stateBase, '')
+        $unit = $unit.Replace($rootText, '').Replace($stateText, '')
         if ($unit -match '(?im)^Exec\w+=.*(--all|podman|deploy|demo:up|apply|pull)' -or $unit -match 'podman-restart|\r' -or @([regex]::Matches($unit, '(?m)^Exec')).Count -ne 1) { throw $unit }
     }
 
