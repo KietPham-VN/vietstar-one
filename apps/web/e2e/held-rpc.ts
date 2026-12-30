@@ -68,6 +68,8 @@ export interface HeldCall<I extends DescMessage, O extends DescMessage> {
   answer: (response: MessageInitShape<O>) => Promise<void>
   /** Refuses it, by default with a failure the application does not retry by itself. */
   refuse: (status?: number) => Promise<void>
+  /** Why the browser gave the request up, once it did: nobody is there for its answer then. */
+  failure: () => string | undefined
 }
 
 /** Like `holdRpc`, but every request is held and answered on its own, so a test decides their order. */
@@ -84,6 +86,7 @@ export async function holdCalls<I extends DescMessage, O extends DescMessage>(
       request: fromBinary(method.input, route.request().postDataBuffer()?.subarray(5) ?? new Uint8Array()),
       answer: (response) => send(message(method.output, response)),
       refuse: (status = INTERNAL) => send(trailers(status)),
+      failure: () => route.request().failure()?.errorText,
     })
   })
   return calls
