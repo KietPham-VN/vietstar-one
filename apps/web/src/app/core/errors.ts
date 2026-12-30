@@ -9,6 +9,9 @@ export function hasCode(error: unknown, code: Code): boolean {
   return connectCode(error) === code
 }
 
+/** No answer came: the transport keeps the browser's `TypeError` as the cause of an Unknown error. */
+const unanswered = (error: unknown) => error instanceof ConnectError && error.cause instanceof TypeError
+
 /**
  * Server messages are short English category strings, so the UI shows a
  * Vietnamese message chosen by status code instead.
@@ -36,6 +39,7 @@ export function errorMessage(error: unknown): string {
     case Code.DeadlineExceeded:
       return 'Máy chủ phản hồi quá lâu. Vui lòng thử lại.'
     default:
+      if (unanswered(error)) return 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng rồi thử lại.'
       return 'Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.'
   }
 }
@@ -43,5 +47,5 @@ export function errorMessage(error: unknown): string {
 /** Retry only transient failures; never auth, validation or concurrency errors. */
 export function shouldRetry(failureCount: number, error: unknown): boolean {
   const code = connectCode(error)
-  return failureCount < 2 && (code === Code.Unavailable || code === Code.DeadlineExceeded)
+  return failureCount < 2 && (code === Code.Unavailable || code === Code.DeadlineExceeded || unanswered(error))
 }
