@@ -62,6 +62,7 @@ $demo = Join-Path $root 'infra/scripts/demo.ps1'
 . (Join-Path $root 'infra/scripts/lib/common.ps1')
 . (Join-Path $root 'infra/scripts/lib/private-files.ps1')
 . (Join-Path $root 'infra/scripts/lib/container-runtime.ps1')
+. (Join-Path $root 'infra/scripts/demo/history.ps1')
 . (Join-Path $root 'infra/scripts/demo/slots.ps1')
 . (Join-Path $root 'infra/scripts/demo/switch.ps1')
 . (Join-Path $root 'infra/scripts/demo/recovery.ps1')

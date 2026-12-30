@@ -15,7 +15,7 @@ $containerExecutable = 'docker'
 $ObserveSeconds, $RetainMinutes = -1, -1
 $Force, $ConfirmContract, $UpdateKeycloak = $false, $false, $false
 $scriptsDir = Join-Path $PSScriptRoot '..'
-foreach ($part in 'slots', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
+foreach ($part in 'history', 'slots', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
 # The real schema guards, for the cases that put them back in place of the stand-ins below.
 $realRollbackSafe, $realMigratePlan = (Get-Item function:Assert-RollbackSafe).ScriptBlock, (Get-Item function:Get-MigratePlan).ScriptBlock
 
@@ -97,6 +97,7 @@ function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string]
     $script:history.Add(@{ action = $Kind; release = $Release; images = $Images } + $Extra)
 }
 function Get-DemoHistory { $script:history }
+function Read-DemoHistory { [pscustomobject] @{ Entries = @(Get-DemoHistory); Cuts = @(); Doubt = $null } }
 function Test-HistoryKept { @($script:history).Count -gt 0 }
 function Get-Image([string] $Release) { [ordered] @{ backend = "$Release-backend"; web = "$Release-web"; keycloak = 'kc' } }
 function Get-MigratePlan { @{ compatible = $true; pending = @(); pendingContract = @(); unknown = @() } }

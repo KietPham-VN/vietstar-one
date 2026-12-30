@@ -23,7 +23,7 @@ $dockerArgs = @()
 $containerExecutable = 'docker'
 $ObserveSeconds, $RetainMinutes = -1, -1
 $runtime = [pscustomobject] @{ Name = 'podman' }
-foreach ($part in 'slots', 'switch', 'report', 'smoke', 'hardening') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
+foreach ($part in 'history', 'slots', 'switch', 'report', 'smoke', 'hardening') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
 
 function Read-Json([string] $File) { Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable }
 function Write-PrivateJson([string] $File, $Value) { Set-Content -LiteralPath $File -Value ($Value | ConvertTo-Json -Depth 10) }
@@ -187,6 +187,7 @@ try {
     $script:history = @()
     $script:chosen = [Collections.Generic.List[string]]::new()
     function Get-DemoHistory { $script:history }
+    function Read-DemoHistory { [pscustomobject] @{ Entries = @(Get-DemoHistory); Cuts = @(); Doubt = $null } }
     function Confirm-LiveSlot { }
     function Get-SlotContainers { 'c1 running' }
     function Get-ReleaseRevision { 'test' }
@@ -235,17 +236,98 @@ try {
         }
     }
 
+    # The history as a file, read and repaired by the real functions: a hashtable is an entry, a string a line that
+    # was cut. Release D is live in green, as in Get-RollbackChoice, which these cases call without a history.
+    $historyFile = Join-Path $privateDir 'deployments.jsonl'
+    $readHistory = {
+        . (Join-Path $PSScriptRoot '../lib/private-files.ps1')
+        . (Join-Path $PSScriptRoot '../demo/history.ps1')
+        . (Join-Path $PSScriptRoot '../demo/history-repair.ps1')
+        $Repair, $ConfirmRepair = $true, $true
+    }
+    $cut = '{"at":"2026-12-28T00:00:00.0000000Z","action":"deploy","status":"fai'
+    $a, $b, $c, $d = 'release-a', 'release-b', 'release-c', 'release-d' | ForEach-Object { New-Entry $_ $ok }
+    function Set-HistoryFile([object[]] $Lines) {
+        $text = @($Lines | ForEach-Object { if ($_ -is [string]) { $_ } else { $_ | ConvertTo-Json -Compress -Depth 5 } }) -join "`n"
+        [IO.File]::WriteAllText($historyFile, "$text`n"); Protect-PrivateFile $historyFile
+    }
+    function Invoke-FileRepair { $null = Repair-DemoHistory 3>&1 6>&1; Assert-Equal (Read-DemoHistory).Cuts.Count 0 }
+
     Test-Case 'a history with a line that was cut chooses no release unasked, since the line may be a failure' {
-        $history = @((New-Entry 'release-a' $ok), (New-Entry 'release-d' $ok))
-        $script:historyWarned = $true
-        try {
-            Assert-Fails { Get-RollbackChoice $history } 'A line of the history is not an entry*Nothing was changed.*-Image*'
+        . $readHistory
+        Set-HistoryFile $a, $cut, $b, $d
+        # Decided by the file alone: whether the line was said before makes no difference.
+        foreach ($said in $false, $true) {
+            Remove-Variable -Name historyWarned -Scope Script -ErrorAction Ignore
+            if ($said) { $script:historyWarned = $true }
+            Assert-Fails { Get-RollbackChoice @() } 'A line of the history is not an entry*Nothing was changed.*-Image*-Repair*'
             # Nor with -Force, which would also take a release that failed since.
-            Assert-Fails { Get-RollbackChoice $history -Forced } 'A line of the history is not an entry*with -Force either*'
+            Assert-Fails { Get-RollbackChoice @() -Forced } 'A line of the history is not an entry*with -Force either*'
             Assert-Equal $script:chosen.Count 0
-            Assert-Equal (Get-RollbackChoice $history -Named 'release-a') 'rollback release-a release-a-backend'
-        } finally { Remove-Variable -Name historyWarned -Scope Script }
-        Assert-Equal (Get-RollbackChoice $history) 'rollback release-a release-a-backend'
+            Assert-Equal (Get-RollbackChoice @() -Named 'release-a') 'rollback release-a release-a-backend'
+        }
+        Set-HistoryFile $a, $d
+        Assert-Equal (Get-RollbackChoice @()) 'rollback release-a release-a-backend'
+    }
+
+    Test-Case 'after a repair a rollback chooses the release that stood after the cut line' {
+        . $readHistory
+        Set-HistoryFile $a, $cut, $b, $d
+        Invoke-FileRepair
+        Assert-Equal "$(Get-RollbackChoice @()) $script:warned" 'rollback release-b release-b-backend '
+        # A release from before the cut counts again once a later entry says that it stood, a rollback's too.
+        Set-HistoryFile $a, $cut, $b, (New-Entry 'release-a' (@{ action = 'rollback' } + $ok)), $d
+        Invoke-FileRepair
+        Assert-Equal (Get-RollbackChoice @()) 'rollback release-a release-a-backend'
+    }
+
+    Test-Case 'after a repair a release last seen before the cut line is never chosen unasked, and is named with the reason' {
+        . $readHistory
+        # What says nothing about release A after the line does not clear it: a switch that never reached it, or a reconcile.
+        $missed = New-Entry 'release-a' @{ status = 'failed'; recovery = 'switch-undone'; slot = 'blue'; live = 'green' }
+        $found = New-Entry 'release-a' @{ status = 'interrupted'; recovery = 'reconciled'; slot = 'blue'; live = 'blue'; standing = 'verified' }
+        foreach ($lines in @($a, $cut, $d), @($a, $cut, $missed, $d), @($a, $cut, $found, $d), @($a, $d, $cut)) {
+            Set-HistoryFile $lines
+            Invoke-FileRepair
+            Assert-Fails { Get-RollbackChoice @() } 'No earlier release in the history is a rollback target: release-a is not, because a line of the history was cut after*Nothing was changed.*-Image*-Force*'
+            Assert-Equal $script:chosen.Count 0
+            Assert-Equal (Get-RollbackChoice @() -Forced) 'rollback release-a release-a-backend override=outcome-unknown'
+            if ($script:warned -notlike '*Redeploying release-a although a line of the history was cut*because -Force was given*') { throw "-Force was not said: '$script:warned'." }
+            Assert-Equal (Get-RollbackChoice @() -Named 'release-a') 'rollback release-a release-a-backend'
+        }
+    }
+
+    Test-Case 'with two cut lines the last one decides, whether they were repaired together or one after the other' {
+        . $readHistory
+        foreach ($together in $true, $false) {
+            Set-HistoryFile $a, $cut, $b
+            if (-not $together) { Invoke-FileRepair }
+            [IO.File]::AppendAllText($historyFile, "$cut`n$($d | ConvertTo-Json -Compress -Depth 5)`n")
+            Invoke-FileRepair
+            Assert-Fails { Get-RollbackChoice @() } 'No earlier release*release-b is not, because a line of the history was cut*release-a is not, because a line of the history was cut*'
+            Assert-Equal $script:chosen.Count 0
+            [IO.File]::AppendAllText($historyFile, "$($c | ConvertTo-Json -Compress -Depth 5)`n")
+            Assert-Equal (Get-RollbackChoice @()) 'rollback release-c release-c-backend'
+        }
+    }
+
+    Test-Case 'a standby is held to the same rule: not returned to unasked when a line was cut after its last entry' {
+        . $readHistory
+        foreach ($repaired in $false, $true) {
+            Set-HistoryFile $a, $cut, $b, $d
+            if ($repaired) { Invoke-FileRepair }
+            Assert-Fails { Get-RollbackChoice @() 'release-a' } 'Slot blue (release-a) is not a rollback target: a line of the history was cut*-Force*'
+            Assert-Equal $script:chosen.Count 0
+            Assert-Equal (Get-RollbackChoice @() 'release-a' -Forced) 'instant blue release-a'
+            Assert-Equal (Get-RollbackChoice @() 'release-b') 'instant blue release-b'
+        }
+        # A failure with a lost block in it, which the JSON reader takes, is no entry that stood.
+        Set-HistoryFile $a, ($b | ConvertTo-Json -Compress -Depth 5).Replace('succeeded', "fa$([char] 0)ed"), $d
+        Assert-Fails { Get-RollbackChoice @() 'release-b' } 'Slot blue (release-b) is not a rollback target: a line of the history was cut*'
+        # A repair whose entry does not say where the line was leaves every release before it in doubt.
+        Set-HistoryFile $a, $b, @{ action = 'history-repair' }, $d
+        Assert-Fails { Get-RollbackChoice @() 'release-b' } 'Slot blue (release-b) is not a rollback target*'
+        Assert-Fails { Get-RollbackChoice @() } 'No earlier release in the history is a rollback target*'
     }
 
     Test-Case 'an entry from before deploys recorded a status, and the release an automatic rollback returned to, can be chosen' {
@@ -333,6 +415,33 @@ try {
 
     Test-Case 'a rollback with a standby returns to it at once, whatever the history holds' {
         Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok)) 'release-b') 'instant blue release-b'
+    }
+
+    Test-Case 'a return to the PostgreSQL before an upgrade is refused when a cut line may have recorded a later change' {
+        . $readHistory
+        . (Join-Path $PSScriptRoot '../lib/common.ps1')
+        . (Join-Path $PSScriptRoot '../demo/postgres-upgrade.ps1')
+        $ConfirmUpgrade = $false
+        function Get-InstanceContainers { @{ postgres = "$prefix-postgres" } }
+        function Get-ContainerPostgres { if ($runs) { @{ Major = $runs; Image = "postgres:$runs.1" } } }
+        $first = @{ action = 'postgres-upgrade'; postgres_from = 'docker.io/library/postgres:16.4-alpine'; postgres_to = 'docker.io/library/postgres:17.2-alpine' }
+        # Allowed as far as the confirmation, which these cases do not give.
+        $allowed, $refused = 'Returning to docker.io/library/postgres:16.4-alpine*-ConfirmUpgrade.', 'A line of the history was cut after its last PostgreSQL change*Nothing was changed.*'
+        foreach ($repaired in $false, $true) {
+            Set-HistoryFile $a, $first, $cut, $d
+            if ($repaired) { Invoke-FileRepair }
+            foreach ($case in @(17, $allowed), @(18, $refused), @(16, $refused), @($null, $refused)) {
+                $runs = $case[0]
+                Assert-Fails { Invoke-PostgresRollback } $case[1]
+            }
+        }
+        # Two versions that cannot be read are not the same one.
+        $runs = $null
+        Set-HistoryFile $a, @{ action = 'postgres-upgrade'; postgres_from = 'docker.io/library/postgres:16.4-alpine'; postgres_to = 'unreadable' }, $cut, $d
+        Assert-Fails { Invoke-PostgresRollback } $refused
+        # Without a cut line after the upgrade the history decides, as before.
+        $runs = $null
+        foreach ($lines in @($a, $first, $d), @($a, $cut, $first, $d)) { Set-HistoryFile $lines; Assert-Fails { Invoke-PostgresRollback } $allowed }
     }
 } finally {
     if (Test-Path -LiteralPath $privateDir) { Remove-Item -LiteralPath $privateDir -Recurse -Force }

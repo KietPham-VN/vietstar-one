@@ -51,6 +51,8 @@ param(
     [switch] $Off,
     [switch] $Keep,
     [switch] $ConfirmRestore,
+    # history: show the lines a cut write left; with -ConfirmRepair, take them out (demo/history-repair.ps1).
+    [switch] $Repair, [switch] $ConfirmRepair,
     [switch] $ConfirmRecover,
     [switch] $ConfirmUpgrade,
     [switch] $ConfirmRemove, [switch] $ConfirmEngineReplaced,
@@ -371,26 +373,6 @@ function Initialize-Garage($State, [string] $Container) {
     finally { Remove-Item Env:VIETSTAR_GARAGE_ACCESS_KEY, Env:VIETSTAR_GARAGE_SECRET_KEY -ErrorAction SilentlyContinue }
 }
 
-function Add-DemoHistory([string] $Reference, [string] $Kind, [string] $Backup, [hashtable] $Extra = @{}) {
-    $id = Invoke-Docker image inspect --format '{{.Id}}' $Reference
-    $revision = Invoke-Docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' $Reference
-    $entry = [ordered] @{ at = [DateTime]::UtcNow.ToString('o'); action = $Kind; image = $Reference; imageId = $id; revision = $revision; backup = $Backup }
-    foreach ($key in $Extra.Keys) { $entry[$key] = $Extra[$key] }
-    if (-not (Test-Path -LiteralPath $historyFile)) { [IO.File]::WriteAllText($historyFile, ''); Protect-PrivateFile $historyFile }
-    # On a line of its own, also after a write that was cut before its line end.
-    Add-Content -LiteralPath $historyFile -Value "$(if ("$(Get-Content -LiteralPath $historyFile -Raw)" -match '[^\n]\z') { "`n" })$($entry | ConvertTo-Json -Compress)" -Encoding utf8NoBOM
-}
-
-# Emits the entries one by one (oldest first); wrap calls in @() for an array. A line that is not an entry (a
-# write that was cut) is skipped and said once: the history decides rollback targets, so it must stay readable.
-function Get-DemoHistory {
-    if (-not (Test-Path -LiteralPath $historyFile)) { return }
-    foreach ($line in Get-Content -LiteralPath $historyFile | Where-Object { $_.Trim() }) {
-        try { $line | ConvertFrom-Json -AsHashtable }
-        catch { if (-not (Get-Variable -Name historyWarned -Scope Script -ErrorAction Ignore)) { $script:historyWarned = $true; Write-Warning "A line of $historyFile is not an entry (a write that was cut) and is skipped." } }
-    }
-}
-
 # --- Actions: lifecycle --------------------------------------------------------------
 
 function Invoke-Init {
@@ -607,9 +589,10 @@ function Invoke-MigrateStatus {
     if (-not (Test-Admin $state $reference @('migrate-status'))) { throw "The database does not match $reference's migrations." }
 }
 
-# --- History display and smoke test: demo/history.ps1, demo/smoke.ps1 -------------------
+# --- History, its repair and smoke test: demo/history.ps1, demo/history-repair.ps1, demo/smoke.ps1 ---
 
 . (Join-Path $PSScriptRoot 'demo/history.ps1')
+. (Join-Path $PSScriptRoot 'demo/history-repair.ps1')
 . (Join-Path $PSScriptRoot 'demo/smoke.ps1')
 
 # --- Blue-green slots, deploy and rollback: demo/slots.ps1, demo/report.ps1 ------------
@@ -671,7 +654,7 @@ $script:allowPostgresMajorChange = $false
 $exclusive = @('init', 'up', 'stop', 'start', 'restart', 'bootstrap-admin', 'recover-admin', 'deploy', 'rollback', 'cleanup', 'backup',
     'restore', 'restore-verify', 'smoke', 'remove-instance', 'postgres-upgrade', 'postgres-rollback', 'tailscale-serve', 'tailscale-stop', 'tailscale-funnel')
 $operationLock = $null
-if ($Action -in $exclusive) {
+if ($Action -in $exclusive -or ($Action -eq 'history' -and $ConfirmRepair)) {
     if ($Action -eq 'init') { New-PrivateDirectory $stateBase -AllowExisting }
     if (-not (Test-Path -LiteralPath $stateBase)) { throw "Instance '$Instance' is not initialized. Run task demo:init first." }
     Assert-PrivateDirectory $stateBase
@@ -711,7 +694,7 @@ switch ($Action) {
     'deploy' { Invoke-Deploy }
     'rollback' { Invoke-Rollback }
     'cleanup' { Invoke-SlotCleanup }
-    'history' { Show-DemoHistory }
+    'history' { if ($Repair -or $ConfirmRepair) { Repair-DemoHistory } else { Show-DemoHistory } }
     'backup' { $null = Invoke-Backup -Label 'manual' }
     'restore' { Invoke-Restore }
     'restore-verify' { Invoke-RestoreVerify }
