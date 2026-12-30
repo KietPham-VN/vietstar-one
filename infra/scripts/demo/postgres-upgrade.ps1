@@ -119,9 +119,19 @@ The upgrade failed after PostgreSQL $to started ($phase). The application stays 
 # and are not carried back.
 function Invoke-PostgresRollback {
     Assert-Initialized
-    $upgrade = @(Get-DemoHistory | Where-Object { $_['action'] -in @('postgres-upgrade', 'postgres-rollback') }) | Select-Object -Last 1
+    $history = Read-DemoHistory
+    $changes = @($history.Entries | Where-Object { $_['action'] -in @('postgres-upgrade', 'postgres-rollback') })
+    $upgrade = $changes | Select-Object -Last 1
     $previous = if ($upgrade -and $upgrade['action'] -eq 'postgres-upgrade') { $upgrade['postgres_from'] } else { $null }
     if (-not $previous) { throw 'The last PostgreSQL change of this instance is not an upgrade: there is nothing to return to.' }
+    # A line of the history that was cut after that upgrade may have recorded a later change: then the version that
+    # runs has to be the one the upgrade ended on.
+    if ($null -ne $history.Doubt -and -not @($history.Entries | Select-Object -Skip $history.Doubt | Where-Object { $_ -in $changes }).Count) {
+        $major = (Get-ContainerPostgres (Get-InstanceContainers).postgres)?['Major']
+        if ($null -eq $major -or $major -ne (Get-PostgresMajor $upgrade['postgres_to'])) {
+            throw "A line of the history was cut after its last PostgreSQL change ($previous to $($upgrade['postgres_to'])), and PostgreSQL runs $($major ?? 'no version that could be read') now: a later change is not known, so neither is the version to return to. Nothing was changed. task demo:history -- -Repair shows the line, or the repair that took it out (vietstar-docs:postgres-upgrade)."
+        }
+    }
     if (-not $ConfirmUpgrade) {
         throw "Returning to $previous restarts the application on the data from before the upgrade; changes made since stay on the new volume only. Repeat with -ConfirmUpgrade."
     }

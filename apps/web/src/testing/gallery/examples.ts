@@ -60,7 +60,7 @@ export const EXAMPLES: readonly Example[] = [
   {
     path: 'states',
     label: 'Trạng thái dữ liệu',
-    shows: 'Tải lần đầu, làm mới, đang gửi, trống, không khớp, thử lại, bị từ chối và hết phiên.',
+    shows: 'Tải lần đầu, làm mới, đang gửi, người khác vừa sửa, trống, không khớp, thử lại, bị từ chối và hết phiên.',
     source: 'apps/web/src/testing/gallery/pages/states-page.ts',
     load: () => import('./pages/states-page').then((m) => m.StatesPage),
   },
