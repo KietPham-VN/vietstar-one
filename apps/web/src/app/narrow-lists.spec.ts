@@ -25,7 +25,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const at = (hour: number) => timestampFromDate(new Date(Date.UTC(2026, 11, 20, hour)))
+/** An hour of the device's own day, as the lists show it. */
+const at = (hour: number) => timestampFromDate(new Date(2026, 11, 20, hour))
 
 /** The cards of the list `name`; the table of that name is not there. */
 async function cardsOf(app: RenderedApp, name: string): Promise<HTMLElement[]> {
@@ -94,7 +95,7 @@ describe('sessions on a phone', () => {
     const [card] = await cardsOf(app, 'Phiên đăng nhập')
     if (!card) throw new Error('no card')
     expect(texts(card, 'dt')).toEqual(['Bắt đầu', 'Hoạt động gần nhất', 'Hết hạn nếu không hoạt động', 'Tự đăng xuất muộn nhất'])
-    expect(texts(card, 'dd')).toEqual(['20/12/2026 08:00', '20/12/2026 09:00', '20/12/2026 10:00', '20/12/2026 11:00'])
+    expect(texts(card, 'dd')).toEqual(['20/12/2026 01:00', '20/12/2026 02:00', '20/12/2026 03:00', '20/12/2026 04:00'])
     await click(app, byText(card, 'button', 'Thu hồi'))
     await dialogNamed(app, 'Thu hồi phiên đăng nhập?', 'alertdialog')
   })
@@ -130,8 +131,8 @@ describe('what a user was given on a phone', () => {
     const [grant] = await cardsOf(app, 'Quyền cấp trực tiếp')
     if (!role || !grant) throw new Error('no card')
     expect(byText(role, 'a', 'Thu ngân').getAttribute('href')).toBe('/admin/roles/r-1')
-    expect(texts(role, 'dd')).toEqual(['Toàn hệ thống', '20/12/2026 08:00', '20/12/2026 12:00'])
-    expect(texts(grant, 'dd')).toEqual(['Toàn hệ thống', '20/12/2026 09:00', 'Không giới hạn'])
+    expect(texts(role, 'dd')).toEqual(['Toàn hệ thống', '20/12/2026 01:00', '20/12/2026 05:00'])
+    expect(texts(grant, 'dd')).toEqual(['Toàn hệ thống', '20/12/2026 02:00', 'Không giới hạn'])
     await click(app, byText(role, 'button', 'Gỡ'))
     await dialogNamed(app, 'Gỡ vai trò?', 'alertdialog')
     await click(app, byText(document, '[role="alertdialog"] button', 'Hủy'))
