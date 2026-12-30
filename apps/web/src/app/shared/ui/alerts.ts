@@ -42,7 +42,8 @@ export class ErrorAlert {
   selector: 'vs-changed-elsewhere-alert',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NzAlertModule, NzButtonModule],
-  host: { class: 'block' },
+  // Without a warning it takes no place, so the form starts where every other form does.
+  host: { class: 'block empty:hidden' },
   template: `
     @if (baseline().changedElsewhere()) {
       <nz-alert
