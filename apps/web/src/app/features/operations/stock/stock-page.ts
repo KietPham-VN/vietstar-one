@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, type ElementRef, inject, input, viewChild } from '@angular/core'
 import { Router, RouterLink } from '@angular/router'
 import { LucidePackagePlus } from '@lucide/angular'
 import { InventoryService } from '@vietstar/api-client/operations/inventory'
@@ -92,7 +92,7 @@ const PLACEHOLDER_COLUMNS: readonly PlaceholderColumn[] = [
                 </thead>
                 <tbody>
                   @for (row of table.data; track row.ingredientId) {
-                    <tr>
+                    <tr [class.bg-primary-container]="row.ingredientId === historyOf()">
                       <td class="text-label-lg">{{ row.ingredientName }}</td>
                       <td class="text-right tabular-nums">{{ quantity(row.quantity?.milli, row.baseUnit) }}</td>
                       <td>
@@ -108,7 +108,7 @@ const PLACEHOLDER_COLUMNS: readonly PlaceholderColumn[] = [
                           type="button"
                           [attr.aria-label]="'Xem lịch sử kho của ' + row.ingredientName"
                           [attr.aria-pressed]="row.ingredientId === historyOf()"
-                          (click)="url.go({ ingredient: row.ingredientId })"
+                          (click)="showHistory(row.ingredientId)"
                         >
                           Xem lịch sử
                         </button>
@@ -123,7 +123,7 @@ const PLACEHOLDER_COLUMNS: readonly PlaceholderColumn[] = [
           <ng-template #placeholder><vs-table-placeholder [columns]="placeholderColumns" /></ng-template>
         </vs-panel>
         @if (historyOf() || loading.isPending()) {
-          <section aria-labelledby="movements-title">
+          <section #history class="scroll-mt-16" aria-labelledby="movements-title">
             <h2 id="movements-title" class="mb-2 text-headline-sm text-foreground">Lịch sử kho</h2>
             <vs-stock-movements
               [branchId]="selectedBranch()?.id ?? ''"
@@ -171,6 +171,15 @@ export class StockPage {
     const rows = this.rows()
     return rows.find((row) => row.ingredientId === this.url.param('ingredient'))?.ingredientId ?? rows[0]?.ingredientId ?? ''
   })
+
+  private readonly history = viewChild<ElementRef<HTMLElement>>('history')
+
+  /** Lists an ingredient's movements and, unless they are on screen already, brings the page to them. */
+  protected showHistory(ingredient: string): void {
+    this.url.go({ ingredient })
+    const history = this.history()?.nativeElement
+    if (history && history.getBoundingClientRect().bottom > window.innerHeight) history.scrollIntoView()
+  }
 
   protected choose(code: string): void {
     void this.router.navigate([], { queryParams: { branch: code }, replaceUrl: true })

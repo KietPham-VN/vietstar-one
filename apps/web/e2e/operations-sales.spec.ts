@@ -305,6 +305,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   ] as const) {
     await page.getByRole('button', { name: `Xem lịch sử kho của ${name}` }).click()
     await expect(page.getByRole('button', { name: `Xem lịch sử kho của ${name}` })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('heading', { name: 'Lịch sử kho' })).toBeInViewport()
     await expect(history.getByRole('row').filter({ hasText: 'Pha chế' })).toHaveCount(1)
     await expect(history.getByRole('row').filter({ hasText: 'Pha chế' })).toContainText(consumed)
     await expect(history.getByRole('row').filter({ hasText: 'Nhập kho' })).toHaveCount(1)
