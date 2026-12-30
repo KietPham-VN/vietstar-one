@@ -96,6 +96,18 @@ try {
         } finally { $lock.Dispose() }
     }
 
+    Test-Case 'showing what a repair of the history would do takes no lock, and the repair does; no other action repairs' {
+        $lock = [IO.File]::Open((Join-Path $scratch 'locktest.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+        try {
+            $result = Invoke-Demo @('history', '-Instance', 'locktest', '-Repair')
+            Assert-True ($result.Output -notmatch 'Another DEMO operation') $result.Output
+            $result = Invoke-Demo @('history', '-Instance', 'locktest', '-Repair', '-ConfirmRepair')
+            Assert-True ($result.Exit -ne 0 -and $result.Output -match 'Another DEMO operation is running') $result.Output
+        } finally { $lock.Dispose() }
+        $calls = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '..') -Filter '*.ps1' -Recurse | Where-Object { $_.Name -notlike '*.tests.ps1' } | Select-String -Pattern '^(?!\s*#|function ).*Repair-DemoHistory' | ForEach-Object { $_.Line.Trim() })
+        Assert-True ($calls.Count -eq 1 -and $calls[0].StartsWith("'history' {")) ($calls -join '; ')
+    }
+
     Test-Case 'a state directory marked as moved refuses every action' {
         $marker = Join-Path $scratch 'MOVED.txt'
         Set-Content -LiteralPath $marker -Value 'D:\State\vietstar-one\demo' -Encoding utf8NoBOM

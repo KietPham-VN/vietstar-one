@@ -127,6 +127,7 @@ function Test-Provisioned { $true }
 function Invoke-Backup { 'stand-in' }
 function Restore-ReleaseImages($Images) { $Images }
 function Get-DemoHistory { $script:history.ToArray() }
+function Read-DemoHistory { [pscustomobject] @{ Entries = @(Get-DemoHistory); Cuts = @(); Doubt = $null } }
 function Assert-Initialized { }
 function Assert-Image { }
 function Assert-RollbackSafe { }

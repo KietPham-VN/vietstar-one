@@ -32,6 +32,7 @@ $Force = $false
 $Image = 'vietstar-one:local-new'
 . (Join-Path $PSScriptRoot '../lib/private-files.ps1')
 . (Join-Path $PSScriptRoot '../demo/stack.ps1')
+. (Join-Path $PSScriptRoot '../demo/history.ps1')
 . (Join-Path $PSScriptRoot '../demo/slots.ps1')
 . (Join-Path $PSScriptRoot '../demo/switch.ps1')
 . (Join-Path $PSScriptRoot '../demo/report.ps1')
@@ -69,6 +70,7 @@ function Invoke-Plan([switch] $Apply, $Slots, [string[]] $Allowed) {
 # The edge agrees with the slot state here; demo-switch.tests.ps1 covers what happens when it does not.
 function Confirm-LiveSlot { }
 function Get-DemoHistory { @() }
+function Read-DemoHistory { [pscustomobject] @{ Entries = @(Get-DemoHistory); Cuts = @(); Doubt = $null } }
 function Get-EdgeRouting { @{ live = 'blue'; preview = 'blue' } }
 function Invoke-Docker { if ("$args" -match "\{\{\.ID\}\} \{\{\.State\}\}.*name=\^$prefix-\(server\|web\)-(blue|green)\$") { $script:containers[$Matches[1]] } else { throw "unexpected docker $args" } }
 

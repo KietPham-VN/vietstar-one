@@ -34,6 +34,21 @@ function Get-PodmanSocketFailure([string] $Socket, [string[]] $Output, [int] $Ex
     "The rootless Podman socket $Socket is inaccessible ($reason). Check systemctl --user status podman.socket and socket permissions. $guide"
 }
 
+# Why there is no socket file. A listening podman.socket without its file means another program served the same path
+# and removed it on exit: enabling the unit again changes nothing, restarting it binds the path again. The one read
+# of the unit's state needs no privileges; a host without systemctl or a user session gets the activation command.
+function Get-PodmanSocketMissing([string] $Socket) {
+    $listening = $false
+    if (Get-Command systemctl -CommandType Application -ErrorAction SilentlyContinue) {
+        try {
+            $answer = @(& systemctl --user is-active podman.socket 2>$null)
+            $listening = $LASTEXITCODE -eq 0 -and $answer.Count -eq 1 -and $answer[0] -ceq 'active'
+        } catch { $listening = $false }
+    }
+    if (-not $listening) { return 'The rootless Podman socket is missing. Run systemctl --user enable --now podman.socket.' }
+    "The rootless Podman socket $Socket is missing although podman.socket is active (listening). Most likely another program served the same path and removed it when it exited, for example a desktop application's own podman system service. Once that program has stopped, run systemctl --user restart podman.socket from your normal user session. These scripts never change the socket unit."
+}
+
 function Get-PodmanRuntime {
     if (-not $IsLinux) { throw 'Native rootless Podman is supported on Linux.' }
     if (-not (Get-Command podman -CommandType Application -ErrorAction SilentlyContinue)) {
@@ -43,9 +58,7 @@ function Get-PodmanRuntime {
         throw 'XDG_RUNTIME_DIR is missing. Run from your regular Linux user session.'
     }
     $socket = Join-Path $env:XDG_RUNTIME_DIR 'podman/podman.sock'
-    if (-not (Test-Path -LiteralPath $socket)) {
-        throw 'The rootless Podman socket is missing. Run systemctl --user enable --now podman.socket.'
-    }
+    if (-not (Test-Path -LiteralPath $socket)) { throw (Get-PodmanSocketMissing $socket) }
     $infoJson = & podman --remote=false info --format json 2>$null
     if ($LASTEXITCODE -ne 0) { throw "Local Podman info failed (exit $LASTEXITCODE). Run podman info to check user namespaces and storage." }
     $info = ($infoJson | Out-String) | ConvertFrom-Json

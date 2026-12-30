@@ -43,12 +43,13 @@ $ObserveSeconds = -1; $RetainMinutes = -1
 $dockerArgs = @(); $Action = 'up'; $Force = $false
 . (Join-Path $PSScriptRoot '../demo/runtime.ps1')
 . (Join-Path $PSScriptRoot '../demo/stack.ps1')
+. (Join-Path $PSScriptRoot '../demo/history.ps1')
 . (Join-Path $PSScriptRoot '../demo/slots.ps1')
 # What demo.ps1 loads after it once the tree has it: the checks of the saved slot state against Caddy.
 if (Test-Path -LiteralPath ($switchFile = Join-Path $PSScriptRoot '../demo/switch.ps1')) { . $switchFile }
 
 $demoAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '../demo.ps1'), [ref] $null, [ref] $null)
-foreach ($name in 'Write-PrivateJson', 'Read-Json', 'Get-Settings', 'Get-DefaultHttpsPort', 'Assert-Initialized', 'Invoke-Init', 'Save-Release', 'Invoke-Up', 'Get-DemoHistory') {
+foreach ($name in 'Write-PrivateJson', 'Read-Json', 'Get-Settings', 'Get-DefaultHttpsPort', 'Assert-Initialized', 'Invoke-Init', 'Save-Release', 'Invoke-Up') {
     $definition = $demoAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true)
     if (-not $definition) { throw "demo.ps1 has no function $name." }
     . ([scriptblock]::Create($definition.Extent.Text))

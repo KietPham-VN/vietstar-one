@@ -347,7 +347,7 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
     $previous = $State.active
     $target = Get-OtherSlot $previous
     $Report.slot = $target
-    if ($State.slots.Contains($target)) { Write-Host "Slot $target ($($State.slots[$target].release)) is replaced; rollback will return to $($State.slots[$previous].release)." }
+    if ($State.slots.Contains($target)) { Write-Host "Slot $target ($($State.slots[$target].release)) is replaced; slot $previous ($($State.slots[$previous].release)) becomes the standby." }
     Add-ReportStep $Report 'start' 'running' "Starting $Release in slot $target ..."
     # Recorded before the apply, so a failure removes whatever the apply created.
     $before = $State.slots[$target]
