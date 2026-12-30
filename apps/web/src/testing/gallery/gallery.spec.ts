@@ -27,6 +27,7 @@ const SHOWN: Readonly<Record<string, string>> = {
   report: '1.100.000',
   leads: '3 yêu cầu trên trang này',
   states: 'Phiên làm việc đã hết hạn',
+  hints: 'Gợi ý chỉ hiện khi chữ không đủ chỗ.',
   'pos-sheet': 'Bạc xỉu',
   'public-card': 'Bộ dụng cụ pha chế',
 }

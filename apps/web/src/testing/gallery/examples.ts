@@ -65,6 +65,13 @@ export const EXAMPLES: readonly Example[] = [
     load: () => import('./pages/states-page').then((m) => m.StatesPage),
   },
   {
+    path: 'hints',
+    label: 'Gợi ý',
+    shows: 'Gợi ý cho nút chỉ có biểu tượng, chữ bị cắt và chi tiết thêm; trong bảng và hộp thoại.',
+    source: 'apps/web/src/app/shared/ui/hint.ts',
+    load: () => import('./pages/hints-page').then((m) => m.HintsPage),
+  },
+  {
     path: 'pos-sheet',
     label: 'Phiếu thêm món POS',
     shows: 'Hộp thoại thêm món ở cỡ cảm ứng, mở từ ô món.',

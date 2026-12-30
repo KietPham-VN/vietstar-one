@@ -8,6 +8,7 @@ import { CATEGORY_LIST, CONDITION_LIST, slugify } from '../../../core/catalog/ca
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
 import { ChangedElsewhereAlert } from '../../../shared/ui/alerts'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
+import { Hint } from '../../../shared/ui/hint'
 import { Panel } from '../../../shared/ui/page-header'
 import { EMPTY_PRODUCT, MAX_SPECIFICATIONS, type ProductFormValues } from './product-form-values'
 import { choiceError, lengthError, PRODUCT_LIMITS, priceError, slugError, specificationsError } from './product-validation'
@@ -18,7 +19,7 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
 @Component({
   selector: 'vs-product-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormField, LucidePlus, LucideTrash, NzButtonModule, NzInputModule, ChangedElsewhereAlert, FormFieldFrame, Panel],
+  imports: [FormField, LucidePlus, LucideTrash, NzButtonModule, NzInputModule, ChangedElsewhereAlert, FormFieldFrame, Hint, Panel],
   template: `
     <form novalidate class="block space-y-4" (submit)="$event.preventDefault(); submitForm()">
       <ng-content select="[vsError]" />
@@ -145,7 +146,7 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
               <vs-form-field label="Giá trị" [for]="'spec-value-' + i">
                 <input nz-input [id]="'spec-value-' + i" [formField]="spec.value" />
               </vs-form-field>
-              <button nz-button nzType="text" type="button" [attr.aria-label]="'Xóa thông số ' + (i + 1)" (click)="removeSpec(i)">
+              <button nz-button nzType="text" type="button" vsHint [attr.aria-label]="'Xóa thông số ' + (i + 1)" (click)="removeSpec(i)">
                 <svg lucideTrash class="size-4" aria-hidden="true"></svg>
               </button>
             </div>
