@@ -16,6 +16,7 @@ $ErrorActionPreference = 'Stop'
 
 $privateDir = Join-Path ([IO.Path]::GetTempPath()) "vietstar demo containment $([Guid]::NewGuid().ToString('N'))"
 $secretsFile = Join-Path $privateDir 'secrets.tfvars.json'
+$scriptsDir = Join-Path $PSScriptRoot '..'
 $prefix = 'vietstar-one-demo-verify'
 $Instance, $purpose, $realm, $Image = 'verify', 'verify', 'vietstar', ''
 $dockerArgs = @()
@@ -310,6 +311,24 @@ try {
         # -Force changes nothing for a release that stood, and finds nothing where no entry of the release ever stood.
         Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-d' $ok)) -Forced) 'rollback release-a release-a-backend'
         Assert-Fails { Get-RollbackChoice @((New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok)) -Forced } 'No earlier release in the history*release-c is not, because*'
+    }
+
+    Test-Case 'a first deployment whose smoke test failed is chosen neither from its slot nor from the history' {
+        # The slot as the first deployment records it: applied, and never verified.
+        Remove-Item -LiteralPath $slotStateFile -Force -ErrorAction Ignore
+        $script:history = @()
+        $entry = (New-UpState 'blue' 'release-b' (New-Entry 'release-b')['images']).slots['blue']
+        Assert-Equal $entry.standing 'unverified'
+        $null = Get-RollbackChoice @((New-Entry 'release-d' $ok)) 'release-b'
+        $state = Get-SlotState
+        $state.slots['blue'].standing = $entry.standing
+        Save-SlotState $state
+        $script:chosen.Clear()
+        Assert-Fails { Invoke-Rollback } '*release-b*not a rollback target*'
+        Assert-Equal $script:chosen.Count 0
+        # It left no entry in the history, so without its slot there is no way back to it either.
+        Assert-Fails { Get-RollbackChoice @((New-Entry 'release-d' $ok)) } 'No earlier release in the history*'
+        Assert-Equal $script:chosen.Count 0
     }
 
     Test-Case 'a rollback with a standby returns to it at once, whatever the history holds' {

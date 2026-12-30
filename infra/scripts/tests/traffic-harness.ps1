@@ -46,6 +46,7 @@ if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root 'artifacts/traff
 
 # What demo.ps1 gives the product functions: the instance, its private directory and the action's parameters.
 $Instance = 'traffic'
+$scriptsDir = Join-Path $root 'infra/scripts'
 $purpose = 'verify'
 $prefix = $tag
 $privateDir = Join-Path $work 'state'

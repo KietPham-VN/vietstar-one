@@ -237,12 +237,14 @@ try {
         }
     }
 
+    # A record from before the lifecycle (demo/lifecycle.ps1) cannot tell this instance from an unfinished first deployment.
     Test-Case 'B2 an instance applied only with up that lost its settings is not said to run, and is not sent to a deploy without the warning' {
         foreach ($gone in $false, $true) {
             Reset-Acceptance
             Assert-Done (Invoke-DemoAction 'up' $releaseA) 'up'
             Assert-Equal (Get-HistorySummary) ''
             $settings = Get-Settings; $settings.Remove('release'); $settings.Remove('images'); Write-PrivateJson $settingsFile $settings
+            $state = Get-SlotState; $state.Remove('operation'); Save-SlotState $state
             foreach ($container in $fx.containers.Values) { $container.Status = 'exited' }
             if ($gone) { $fx.containers.Remove("$prefix-worker") }
             $objects = Get-Objects
@@ -253,6 +255,27 @@ try {
             if ($at -contains -1 -or (($at | Sort-Object) -join ',') -cne ($at -join ',') -or $run.Said -match 'is running') { throw "The start does not warn of lost settings before it names the deploy: $($run.Said)" }
             if ($gone -ne $run.Said.Contains("Without a container: $prefix-worker. ")) { throw "The start said: $($run.Said)" }
         }
+    }
+
+    Test-Case 'B2 the record of an up that completed keeps an instance with lost settings from being taken for an unfinished first deployment' {
+        Reset-Acceptance
+        Assert-Done (Invoke-DemoAction 'up' $releaseA) 'up'
+        $settings = Get-Settings; $settings.Remove('release'); $settings.Remove('images'); Write-PrivateJson $settingsFile $settings
+        foreach ($container in $fx.containers.Values) { $container.Status = 'exited' }
+        Assert-Equal "$((Invoke-DemoAction 'start').Said)" "Instance '$Instance' is running."
+        $files, $engine = (Get-FileSnapshot), (Get-EngineSnapshot)
+        foreach ($release in $releaseA, $releaseB) {
+            $fx.log.Clear(); $fx.effects.Clear()
+            $run = Invoke-DemoAction 'deploy' $release
+            $problems = @(Get-ChangeProblems $run $files $engine)
+            if ($problems.Count -or $run.Thrown -notmatch 'Restore its settings file') { throw "deploy $($release): $($problems -join ' | ') $($run.Thrown)" }
+        }
+        # An up that fails there is not a first deployment either.
+        Set-FakeFault 'smoke full*'
+        if (-not (Invoke-DemoAction 'up').Thrown) { throw 'The fixture did not fail the up.' }
+        Assert-Equal (Get-SlotState).operation.action 'up'
+        $fx.containers.Remove("$prefix-worker")
+        if ((Invoke-DemoAction 'start').Thrown -notmatch 'container failed') { throw 'The start went on without the worker.' }
     }
 
     Test-Case 'B2 an object the interrupted run created outside the Terraform state is not adopted: the deploy stops and names it' {

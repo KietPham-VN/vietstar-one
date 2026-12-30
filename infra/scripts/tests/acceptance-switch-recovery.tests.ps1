@@ -59,6 +59,9 @@ try {
         if (-not $run.Thrown) { throw 'The fixture did not fail the switch.' }
         Assert-Equal (Get-Agreement) "blue blue $releaseA $(Get-Backend $releaseA)"
         Assert-Equal "$(Get-SlotIds 'blue') | $(Get-LastHistory)" "$blue | deploy $releaseB failed switch-undone blue"
+        # Recorded as ended in control, not left for an interrupted one.
+        $operation = (Get-SlotState).operation
+        Assert-Equal "$($operation.action) $($operation.slot) $($operation.state) $($operation.step)" 'deploy green failed switch'
         # The slot that was not reached is kept as it was, for the repeated deploy to replace.
         if (@($fx.effects | Where-Object { $_ -match '^(remove|replace) ' }).Count -or (Get-SlotIds 'green') -match 'gone') { throw "An undone switch removed something: $($fx.effects -join '; ')" }
         if ($run.Thrown -notmatch 'blue') { throw "The error does not name the slot that serves: $($run.Thrown)" }
