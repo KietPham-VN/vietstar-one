@@ -344,6 +344,27 @@ try {
         if ($thrown -notlike '*network migration did not finish*demo:network-migrate*Nothing was changed.*' -or $fx.effects.Count -or (Get-EngineSnapshot) -cne $engine) { throw "$thrown $($fx.effects -join '; ')" }
     }
 
+    # The harness runs the dispatch without the checks before it, so the check is called here and its place is read.
+    Test-Case 'no release is applied, deployed or rolled back while a migration is unfinished, and a start names the way on' {
+        function Get-Answer([string] $Name) { try { "$(Assert-MigrationAllows $Name 3>&1)" } catch { "THROWN $_" } }
+        New-InterruptedInstance
+        $next = "network migration did not finish. Next: task demo:network-migrate -- -Instance $Instance"
+        foreach ($name in 'up', 'deploy', 'rollback') {
+            $said = Get-Answer $name
+            if ($said -notlike "THROWN demo:$name is refused and nothing was changed: *$next*") { throw "$($name): $said" }
+        }
+        foreach ($name in 'start', 'restart') { if ((Get-Answer $name) -notlike "the network is *$next. That finishes it*") { throw "$($name): $(Get-Answer $name)" } }
+        # What repairs, reads or ends the instance stays possible.
+        foreach ($name in 'status', 'plan', 'stop', 'backup', 'restore', 'postgres-rollback', 'network-migrate', 'remove-instance') { Assert-Equal (Get-Answer $name) '' }
+        [IO.File]::WriteAllText((Get-MigrationFile), '{')
+        if ((Get-Answer 'up') -notlike 'THROWN demo:up is refused*cannot be read*') { throw "A record that cannot be read: $(Get-Answer 'up')" }
+        Remove-Item -LiteralPath (Get-MigrationFile)
+        foreach ($name in 'up', 'deploy', 'rollback', 'start') { Assert-Equal (Get-Answer $name) '' }
+        $text = [IO.File]::ReadAllText((Join-Path $acceptanceScripts 'demo.ps1'))
+        $at = $text.IndexOf('Assert-MigrationAllows $Action')
+        if ($at -lt 0 -or $at -gt $text.IndexOf("'init' { Invoke-Init }")) { throw 'demo.ps1 does not check before the dispatch.' }
+    }
+
     Test-Case 'a resumed run checks the instance, names the old backup and counts its own outage where the instance had been up' {
         New-InterruptedInstance; Set-OldRecord
         $kept, $slots = (Get-Kept), (Get-SlotSummary)
