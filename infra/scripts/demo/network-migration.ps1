@@ -130,10 +130,11 @@ function Remove-UnrecordedObjects($Record) {
 
 # Without a range the engine can give one of the instance's containers the address that Caddy or the pod asks for by
 # name, while that one is away: on a network that stays, it goes on from the last address it gave. A restart asks for
-# another one. Returns the containers that were restarted.
+# another one. Not for Garage and the servers: they live in the pod's namespace, and Podman shows the pod's address for
+# them. Returns the containers that were restarted.
 function Clear-FixedAddresses {
     $fixed = Get-FixedAddresses
-    foreach ($container in @((Get-RemovalInventory)['Containers'] | Where-Object { $_ -and (Test-LeftBehind $_ -Container) })) {
+    foreach ($container in @((Get-RemovalInventory)['Containers'] | Where-Object { $_ -and (Test-LeftBehind $_ -Container) -and -not @(Get-JoinedContainer $_).Count })) {
         $name = Get-ContainerName $container
         $taken = @(if ($container['Networks']) { $container['Networks'].Values | ForEach-Object { "$($_['IPAddress'])" } }) | Where-Object { $fixed.Contains($_) -and $fixed[$_] -cne $name } | Select-Object -First 1
         if (-not $taken) { continue }
@@ -209,7 +210,10 @@ function Set-InstanceNetwork([bool] $Range, $Record) {
             $failure = $_
             $freed = @(if (-not $Range) { try { Clear-FixedAddresses } catch { Write-Warning "Whether a container holds the address of another one is not known: $($_.Exception.Message)" } })
             if (-not $freed.Count) { throw $failure }
-            # Once more, for what the taken address kept from being created.
+            # Once more, for what the taken address kept from being created; a container that was created and did not
+            # start may not be recorded.
+            Write-Warning "The apply failed: $($failure.Exception.Message) Once more, with the address free."
+            Remove-UnrecordedObjects $Record
             if (@(Get-PlanChanges (New-NetworkPlan $file $Range) | Where-Object { $_.address -ceq $networkAddress }).Count) { throw $failure }
             Invoke-Terraform apply -input=false -lock-timeout=30s -compact-warnings $file
         }
@@ -246,12 +250,16 @@ function Get-Outage($Record) {
 }
 
 # Names in $Facts and to the operator what stands on the network from outside the instance, where a migration replaced
-# the network. Only a look: the instance is in order, and nothing is undone for it.
-function Get-LateAttachment($Record, [hashtable] $Facts) {
+# the network. Only a look: the instance is in order, and nothing is undone for it. Where only the record of an earlier
+# run is closed ($Earlier), the stack may as well have been created since, on the network that exists.
+function Get-LateAttachment($Record, [hashtable] $Facts, [switch] $Earlier) {
     if ((Get-StateNetwork (Get-WorkspaceDocument))['id'] -ceq $Record['network']) { return '' }
     $names = ''
     try { $names = @(Get-CurrentForeign | ForEach-Object { Get-ContainerName $_ }) -join ', ' } catch { Write-Warning "Whether another stack attached itself to $prefix-network meanwhile is not known: $($_.Exception.Message)" }
     if (-not $names) { return '' }
+    if ($Earlier) {
+        return " ATTENTION: $names is attached to $prefix-network now. If it was there before the interrupted migration replaced the network, it fails at its next start, and its owner must remove and create it again; if it was created since, nothing is to be done."
+    }
     $Facts['cut_off'] = $names
     " ATTENTION: $names attached itself to $prefix-network while it was replaced, or later. If it was there before the new one, it runs without a network that exists and fails at its next start: its owner must remove and create it again."
 }
@@ -267,23 +275,27 @@ function Complete-MigrationRecord($Record, [hashtable] $Facts, [switch] $Resumed
     $said
 }
 
+# Before the record of an earlier run is given up, in either direction: other volumes or another database cluster than
+# then are said where the history has a PostgreSQL upgrade or its rollback since, which explains them, and refused
+# otherwise. The record stays, for it names the backup, and a new one would take the wrong data as its reference.
+function Assert-RecordedData($Record) {
+    if ((@(Get-VolumeIdentities) -join '|') -ceq (@($Record['volumes']) -join '|') -and (Get-ClusterIdentity) -ceq $Record['cluster']) { return }
+    $began = ([DateTime] $Record['startedAt']).ToUniversalTime()
+    if (-not @(Get-DemoHistory | Where-Object { $_['action'] -cin 'postgres-upgrade', 'postgres-rollback' -and ([DateTime] $_['at']).ToUniversalTime() -gt $began }).Count) {
+        throw "The volumes or the database cluster are not the ones the migration began with, and no PostgreSQL upgrade since then explains it. Nothing was changed and the record stays. Compare the data with the backup from before the migration ($($Record['backup'])) and restore it if they differ; if the data is right, remove $(Get-MigrationFile) by hand."
+    }
+    Write-Warning "The volumes or the database cluster are not the ones the migration began with, which a PostgreSQL upgrade since then explains. The backup from before it: $($Record['backup'])."
+}
+
 # An earlier run did not finish, but the instance runs in order on the layout that is asked for: only the record is
-# left of it. Other volumes or another database cluster than then are said where the history has a PostgreSQL upgrade
-# or its rollback since, which explains them, and refused otherwise: the record stays.
+# left of it.
 function Complete-EarlierMigration($Record, [bool] $Range) {
     $layout = Get-NetworkLayout $Range
     if (-not $ConfirmNetworkReplacement) { Write-Host "Dry run: nothing was changed. The instance is in order on a network $layout; with -ConfirmNetworkReplacement the record of the interrupted migration is closed, without an outage."; return }
-    if ((@(Get-VolumeIdentities) -join '|') -cne (@($Record['volumes']) -join '|') -or (Get-ClusterIdentity) -cne $Record['cluster']) {
-        $began = ([DateTime] $Record['startedAt']).ToUniversalTime()
-        if (-not @(Get-DemoHistory | Where-Object { $_['action'] -cin 'postgres-upgrade', 'postgres-rollback' -and ([DateTime] $_['at']).ToUniversalTime() -gt $began }).Count) {
-            throw "The volumes or the database cluster are not the ones the migration began with, and no PostgreSQL upgrade since then explains it. Nothing was changed and the record stays. Compare the data with the backup from before the migration ($($Record['backup'])) and restore it if they differ; if the data is right, remove $(Get-MigrationFile) by hand."
-        }
-        Write-Warning "The volumes or the database cluster are not the ones the migration began with, which a PostgreSQL upgrade since then explains. The backup from before it: $($Record['backup'])."
-    }
     Set-DynamicRangeSetting $Range
     $facts = if ($Range -eq [bool] $Record['from']) { @{ status = 'failed'; recovery = 'restored' } } else { @{ status = 'succeeded'; recovery = 'found in order by a later run' } }
     $facts['network'] = $layout
-    $late = Get-LateAttachment $Record $facts
+    $late = Get-LateAttachment $Record $facts -Earlier
     Add-DemoHistory (Get-Settings).images.backend 'network-migration' $Record['backup'] $facts
     Remove-Item -LiteralPath (Get-MigrationFile)
     Write-Host "Instance '$Instance' is in order on a network $layout; there was nothing left to do, and the record of the interrupted migration is closed. How long the instance was down then is not known.$late"
@@ -293,7 +305,9 @@ function Invoke-NetworkMigration {
     Assert-Initialized
     $range = -not $Off
     $recordFile = Get-MigrationFile
-    $record = if (Test-Path -LiteralPath $recordFile) { Read-Json $recordFile }
+    $record = if (Test-Path -LiteralPath $recordFile) {
+        try { Read-Json $recordFile } catch { throw "The record of an interrupted migration, $recordFile, cannot be read ($($_.Exception.Message)). Nothing was changed. The backup from before that migration is the newest one labelled pre-network-migration; how to go on without the record: vietstar-docs:demo-runbook#network-migration." }
+    }
     $document = Get-WorkspaceDocument
     # What the network is, not what the settings say: they can be edited, and the plan follows them.
     $current = Test-NetworkRange (Get-StateNetwork $document)
@@ -323,8 +337,12 @@ function Invoke-NetworkMigration {
         $earlier = "A network migration that began at $(([DateTime] $record['startedAt']).ToUniversalTime().ToString('yyyy-MM-dd HH:mm "UTC"', [cultureinfo]::InvariantCulture)) did not finish"
         $problem = try { Assert-InstanceInOrder $slots $current } catch { $_.Exception.Message }
         if ($problem) { Write-Warning "$($earlier): continuing from what is there, onto a network $(Get-NetworkLayout $range). The backup is the one from then, $($record['backup']). The instance is not in order: $problem" }
-        elseif ($current -eq $range) { Write-Warning "$earlier, but the instance is in order."; Complete-EarlierMigration $record $range; return }
-        else { Write-Warning "$earlier, but the instance is in order on a network $(Get-NetworkLayout $current): this is a new migration, with a new backup. The one from then is $($record['backup'])."; $record = $null }
+        else {
+            Assert-RecordedData $record
+            if ($current -eq $range) { Write-Warning "$earlier, but the instance is in order."; Complete-EarlierMigration $record $range; return }
+            Write-Warning "$earlier, but the instance is in order on a network $(Get-NetworkLayout $current): this is a new migration, with a new backup. The one from then is $($record['backup'])."
+            $record = $null
+        }
         # Not where only the record is closed: nothing is replaced then, and a stack belongs on the finished network.
         Assert-NoForeignAttachment $foreign ' Nothing was changed.'
     } else { try { Assert-InstanceInOrder $slots $current } catch { throw "$($_.Exception.Message) Nothing was changed." } }

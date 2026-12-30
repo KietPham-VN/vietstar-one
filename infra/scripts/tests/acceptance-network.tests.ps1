@@ -68,6 +68,8 @@ try {
         }
         [IO.File]::WriteAllText((Get-MigrationFile), '{')
         if ((Invoke-DemoAction 'status').Said -notlike '*did not finish. Next: the record * cannot be read*') { throw 'The status does not name a record that cannot be read.' }
+        $run = Invoke-DemoAction 'network-migrate'
+        if ($run.Thrown -notlike '*cannot be read*Nothing was changed.*pre-network-migration*demo-runbook#network-migration*') { throw "The migration does not say how to go on: $($run.Thrown)" }
     }
 
     # The network stays where a migration fails before it is replaced; the engine then goes on from the last address it
@@ -99,14 +101,17 @@ try {
         if ((Invoke-DemoAction 'network-migrate').Thrown -notlike '*killed here*') { throw 'fixture: the migration was not cut off.' }
         ${function:Complete-MigrationRecord}, ${function:Restore-InstanceNetwork} = $complete, $restore
         $cluster, $fx.cluster = $fx.cluster, 'another'
-        $run = Invoke-DemoAction 'network-migrate'
-        if ($run.Thrown -notlike '*no PostgreSQL upgrade since then explains it*record stays*' -or -not (Test-Path -LiteralPath (Get-MigrationFile))) { throw "unexplained data: $($run.Thrown) $($run.Said)" }
-        $fx.cluster = $cluster
+        # In either direction: the other one would begin a new migration, with the wrong data as its reference.
+        foreach ($Off in $false, $true) {
+            $run = Invoke-DemoAction 'network-migrate'
+            if ($run.Thrown -notlike '*no PostgreSQL upgrade since then explains it*record stays*' -or -not (Test-Path -LiteralPath (Get-MigrationFile))) { throw "unexplained data, -Off $($Off): $($run.Thrown) $($run.Said)" }
+        }
+        $Off, $fx.cluster = $false, $cluster
         Add-FakeContainer 'other-stack-alloy' 'alloy'
         $fx.containers['other-stack-alloy'].Labels = @{ 'io.vietstar-one.instance' = 'other-stack' }
         $run = Invoke-DemoAction 'network-migrate'
         $entry = @(Get-DemoHistory)[-1]
-        if ($run.Thrown -or $run.Said -notlike '*ATTENTION: other-stack-alloy*' -or "$($entry.status) $($entry['cut_off'])" -cne 'succeeded other-stack-alloy' -or (Test-Path -LiteralPath (Get-MigrationFile))) { throw "a late stack: $($run.Thrown) $($run.Said) $($entry | ConvertTo-Json -Compress)" }
+        if ($run.Thrown -or $run.Said -notlike '*ATTENTION: other-stack-alloy is attached*' -or "$($entry.status) $($entry['cut_off'])" -cne 'succeeded ' -or (Test-Path -LiteralPath (Get-MigrationFile))) { throw "a late stack: $($run.Thrown) $($run.Said) $($entry | ConvertTo-Json -Compress)" }
     }
 
     Test-Case 'demo:status names the direction that was chosen last' {

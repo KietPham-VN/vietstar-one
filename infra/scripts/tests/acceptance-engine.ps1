@@ -49,7 +49,7 @@ function Complete-Fake([int] $Exit, $Out, [string] $Diagnostic) {
 }
 
 # Garage and the servers live in the pod's network namespace (network_mode "container:<pod>"): no network and no address
-# of their own, and the pod cannot be removed before them.
+# of their own, and the pod cannot be removed before them. Inspect shows the pod's for them, as Podman does (Docker: none).
 function Add-FakeContainer([string] $Name, [string] $Image, [string] $Status = 'running') {
     $fx.serial++
     $pod = if ($Name -cmatch "^$prefix-(garage|server-\w+)$") { $fx.containers["$prefix-app"]?.Id }
@@ -72,12 +72,18 @@ function Get-FakeInspect($Container) {
     $status = $Container.Status
     $server = $fx.containers[($Container.Name -replace '-web-(blue|green)$', '-server-$1')]
     $health = if ($server -and $server.Status -eq 'running' -and $Container.Name -cnotin $fx['sick']) { 'healthy' } else { 'unhealthy' }
+    $holder = if ($Container.NetworkMode -like 'container:*') { @($fx.containers.Values | Where-Object { "container:$($_.Id)" -ceq $Container.NetworkMode })[0] } else { $Container }
+    $networks = @{}
+    foreach ($network in @(if ($holder) { $holder.Networks })) {
+        $fixed = (Get-FixedAddresses).GetEnumerator() | Where-Object { $_.Value -ceq $holder.Name } | ForEach-Object { $_.Key }
+        $networks[$network] = @{ IPAddress = $(if ($holder.Address) { $holder.Address } else { "$fixed" }) }
+    }
     @{ Id = $Container.Id; Name = "/$($Container.Name)"; Image = (Get-FakeImage "$($Container.Image)").Id
         State = @{ Status = $status; Running = ($status -in 'running', 'paused', 'restarting'); Paused = ($status -eq 'paused'); Restarting = ($status -eq 'restarting')
             Dead = $false; OOMKilled = $false; ExitCode = 0; Health = $(if ($status -eq 'running') { @{ Status = $health } }) }
         Config = @{ Labels = $Container.Labels; Image = $Container.Image; Env = @('VIETSTAR_ENVIRONMENT=production'); Cmd = @(); Entrypoint = @() }
         HostConfig = @{ Memory = 268435456; NetworkMode = $Container.NetworkMode; PidMode = ''; IpcMode = ''; UTSMode = '' }; Mounts = @()
-        NetworkSettings = @{ Networks = $(if ($Container.Networks) { $Container.Networks | ForEach-Object -Begin { $all = @{} } -Process { $all[$_] = @{ IPAddress = "$($Container.Address)" } } -End { $all } }) } }
+        NetworkSettings = @{ Networks = $(if ($networks.Count) { $networks }) } }
 }
 # A volume and a network as inspect shows them, by name or, for the network, by its identity.
 function Get-FakeObject([string] $Kind, [string] $Name) {

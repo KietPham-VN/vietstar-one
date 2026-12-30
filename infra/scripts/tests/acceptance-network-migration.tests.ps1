@@ -120,6 +120,7 @@ try {
         Assert-Untouched 'repeated' { Invoke-Migration -Confirmed } '*already on a network with the dynamic range*Nothing was changed*'
         Assert-Done (Invoke-Migration -Back -Confirmed) 'the way back'
         if ((Get-Settings).Contains('dynamic_range')) { throw 'The way back left the setting.' }
+        if (@($fx.effects -match '^restart ').Count) { throw "Restarted without need: $($fx.effects -match '^restart ')" }
         Assert-Whole 'back' $false $kept $slots
         Assert-Done (Invoke-DemoAction 'rollback') 'a rollback afterwards'
     }
@@ -193,8 +194,8 @@ try {
             if ($run.Thrown -notlike 'The network migration failed: *cannot be replaced: other-stack-alloy is attached*back on a network without a dynamic range*') { throw "$($script:when): $($run.Thrown)" }
             Assert-Whole $script:when $false $kept $slots
             Assert-Equal "$($fx.networkId) $(@($fx.containers.Values | Select-Object -SkipLast 1 | ForEach-Object { $_.Id }) -join ' ') $($fx.containers['other-stack-alloy'].Status)" "$network $ids running"
-            # Found before the stop, it costs no outage.
-            Assert-Equal "$([bool] @($fx.effects | Where-Object { $_ -like 'stop *' }).Count)" "$($script:when -eq 'stop')"
+            # Found before the stop, it costs no outage: nothing stops or starts again.
+            Assert-Equal "$([bool] @($fx.effects | Where-Object { $_ -match '^(stop|start|restart) ' }).Count)" "$($script:when -eq 'stop')"
         }
         $script:when = 'apply'
         New-OldInstance
@@ -317,7 +318,7 @@ try {
         if ($run.Said -notlike '*not the ones the migration began with*' -or (Test-Path -LiteralPath (Get-MigrationFile))) { throw $run.Said }
 
         # The other direction: its own checks, its own backup, its own outage.
-        New-InterruptedInstance; Set-OldRecord; $fx.cluster = 'upgraded'
+        New-InterruptedInstance; Set-OldRecord; $fx.cluster = 'upgraded'; Add-DemoHistory (Get-Settings).images.backend 'postgres-upgrade' $null
         $kept, $slots = (Get-Kept), (Get-SlotSummary)
         $run = Invoke-Migration -Back -Confirmed
         Assert-Done $run 'the way back'
