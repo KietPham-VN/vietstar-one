@@ -6,7 +6,7 @@
 import { appendFileSync } from 'node:fs'
 import { cpus, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
-import { command, docker, images, PREFIX, PUBLIC_URL, WATCHED } from './live'
+import { command, docker, images, PREFIX, PUBLIC_URL, useWatchedEngine, WATCHED } from './live'
 
 const ROOT = resolve(import.meta.dir, '../..')
 const SECONDS = Number(process.env.PHASE_SECONDS ?? 45)
@@ -74,6 +74,7 @@ const memory = (usage: Usage, name: string) => Math.max(...(usage.get(name)?.mem
 const processor = (usage: Usage, name: string) => average(usage.get(name)?.processor ?? [Number.NaN]).toFixed(1)
 const total = (usage: Usage) => [...usage.values()].reduce((sum, { memory: values }) => sum + Math.max(...values), 0).toFixed(0)
 
+await useWatchedEngine()
 await load(15) // Warms the application up; not counted.
 const without = [await load()]
 await script('candidate', 'up', '-Telemetry')

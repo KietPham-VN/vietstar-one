@@ -119,6 +119,21 @@ try {
         Assert-Precondition (Invoke-Script $bash @((Join-Path $root 'scripts/ci/monitoring.sh')) ($sandbox + @{ PATH = $empty; VIETSTAR_CONTAINER_RUNTIME = $null })) 'Docker, or rootless Podman on Linux'
     }
 
+    Test-Case 'task test:monitoring asks the local Podman, also when CONTAINER_HOST names another one' {
+        if (-not $bash) { Write-Host '        (the Bash step scripts are checked on Linux: not run here)'; return }
+        # Writes down how it was called, and ends the script at the Alertmanager check, its last own call.
+        $recorder = Join-Path $work 'podman on path'
+        $calls = Join-Path $work 'podman calls'
+        $null = New-Item -ItemType Directory -Path $recorder -Force
+        Set-Content -LiteralPath (Join-Path $recorder 'podman') -Value "#!/bin/sh`necho `"`$*`" >> '$calls'`ncase `"`$*`" in *check-config*) exit 1 ;; esac" -NoNewline
+        [IO.File]::SetUnixFileMode((Join-Path $recorder 'podman'), 'UserRead, UserWrite, UserExecute')
+        $run = Invoke-Script $bash @((Join-Path $root 'scripts/ci/monitoring.sh')) ($sandbox + @{ PATH = "$recorder$([IO.Path]::PathSeparator)$env:PATH"; VIETSTAR_CONTAINER_RUNTIME = 'podman'; CONTAINER_HOST = 'unix:///nonexistent/podman.sock' })
+        $lines = @(if (Test-Path -LiteralPath $calls) { Get-Content -LiteralPath $calls })
+        if ($lines.Count -ne 6 -or $lines[-1] -notlike '*amtool check-config*') { throw "It made $($lines.Count) calls: $($run.Output)" }
+        $remote = @($lines | Where-Object { $_ -notlike '--remote=false run *' })
+        if ($remote) { throw "Not asked of the local engine: $($remote -join ' | ')" }
+    }
+
     foreach ($case in $withoutDocker.GetEnumerator()) {
         Test-Case "the CI blue-green step stops $($case.Key)" {
             if (-not $bash) { Write-Host '        (the Bash step scripts are checked on Linux: not run here)'; return }

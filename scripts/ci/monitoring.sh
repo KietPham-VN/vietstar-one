@@ -17,11 +17,13 @@ if ! command -v "$engine" > /dev/null 2>&1; then
   exit 1
 fi
 export VIETSTAR_CONTAINER_RUNTIME="$engine"
+# The local Podman, as live.ts asks it: CONTAINER_HOST would turn the command into a client of another one.
+if [[ "$engine" == podman ]]; then engine_command=(podman --remote=false); else engine_command=("$engine"); fi
 cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1 # Git Bash would rewrite the containers' paths.
 config="$(pwd -W 2>/dev/null || pwd)/infra/config/monitoring"
 image() { bun -e "import('./scripts/ci/live.ts').then(({ images }) => console.log(images['$1']))"; }
-run() { "$engine" run --rm --network none -v "$config:/config:ro" "$@"; }
+run() { "${engine_command[@]}" run --rm --network none -v "$config:/config:ro" "$@"; }
 
 run -v "$config/prometheus:/etc/monitoring:ro" --entrypoint promtool "$(image prometheus)" check config /etc/monitoring/prometheus.yml
 run --entrypoint promtool -w /config/prometheus "$(image prometheus)" test rules alerts.test.yml
@@ -36,7 +38,7 @@ pwsh -NoProfile -Command "[Console]::OutputEncoding = [Text.UTF8Encoding]::new(\
   \$smtp = [UriBuilder]::new('smtp', 'mail.example.test', 587); \$smtp.UserName = 'alerts'; \$smtp.Password = 'x'
   New-AlertmanagerConfig @{ telegramChatId = '-1'; emailTo = 'owner@example.test'
     telegramToken = '1:synthetic'; smtpUrl = \$smtp.Uri.AbsoluteUri; heartbeatUrl = 'https://heartbeat.example.test/x' } CHECK" |
-  "$engine" run --rm -i --network none -v "$config/alertmanager:/etc/monitoring:ro" --entrypoint /bin/sh "$(image alertmanager)" -c 'cat >/tmp/alertmanager.json && amtool check-config /tmp/alertmanager.json'
+  "${engine_command[@]}" run --rm -i --network none -v "$config/alertmanager:/etc/monitoring:ro" --entrypoint /bin/sh "$(image alertmanager)" -c 'cat >/tmp/alertmanager.json && amtool check-config /tmp/alertmanager.json'
 bun scripts/ci/alert-messages.ts
 bun scripts/ci/alert-delivery.ts
 bun scripts/ci/log-redaction.ts

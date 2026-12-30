@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import dashboard from '../../infra/config/monitoring/grafana/overview.json'
-import { check, command, docker, finish, images, PREFIX, printed, PUBLIC_URL, pwsh, until, WATCHED } from './live'
+import { check, command, docker, finish, images, PREFIX, printed, PUBLIC_URL, pwsh, until, useWatchedEngine, WATCHED } from './live'
 
 const ROOT = resolve(import.meta.dir, '../..')
 const STATE = join(process.env.VIETSTAR_MONITORING_STATE_DIR ?? '', PREFIX)
@@ -311,6 +311,7 @@ async function alerting() {
 
 let answers: Awaited<ReturnType<typeof visit>> = {}
 let requestId = ''
+await useWatchedEngine()
 try {
   await startStranger()
   await monitoring(['up'])

@@ -1,4 +1,5 @@
 // What the checks against running containers share (alert-delivery.ts, monitoring-live.ts, monitoring-measure.ts).
+import { resolve } from 'node:path'
 import pins from '../../infra/config/images.json'
 
 /**
@@ -10,15 +11,16 @@ export function selectEngine(choice: string | undefined, hasDocker: boolean): re
   if (!['auto', 'docker', 'podman'].includes(wanted)) throw new Error('Set VIETSTAR_CONTAINER_RUNTIME to auto, docker or podman.')
   return wanted === 'podman' || (wanted === 'auto' && !hasDocker) ? ['podman', '--remote=false'] : ['docker']
 }
-const ENGINE = selectEngine(process.env.VIETSTAR_CONTAINER_RUNTIME, Boolean(Bun.which('docker')))
+let engine = selectEngine(process.env.VIETSTAR_CONTAINER_RUNTIME, Boolean(Bun.which('docker')))
 
 /** An image as the engine must be given it: Podman resolves a name without a registry by the host's own policy. */
-export function qualified(image: string, engine: readonly string[]): string {
+export function qualified(image: string, by: readonly string[]): string {
   const [first, ...rest] = image.split('/')
-  if (engine[0] !== 'podman' || (rest.length && /[.:]|^localhost$/.test(first))) return image
+  if (by[0] !== 'podman' || (rest.length && /[.:]|^localhost$/.test(first))) return image
   return rest.length ? `docker.io/${image}` : `docker.io/library/${image}`
 }
-export const images = Object.fromEntries(Object.entries(pins).map(([name, image]) => [name, qualified(image, ENGINE)])) as typeof pins
+const pinned = () => Object.fromEntries(Object.entries(pins).map(([name, image]) => [name, qualified(image, engine)])) as typeof pins
+export const images = pinned()
 
 // The stack the monitoring checks watch: a candidate as candidate.ps1 names it, or the disposable DEMO instance
 // MONITORING_WATCHED names (never the DEMO itself: the checks stop its containers).
@@ -49,13 +51,27 @@ export async function command(args: string[], options: { cwd?: string; input?: s
   return (options.errors ? out + error : out).replaceAll('\r\n', '\n')
 }
 
-export const docker = (args: string[], input?: string) => command([...ENGINE, ...args], { input })
+export const docker = (args: string[], input?: string) => command([...engine, ...args], { input })
 
 /** Everything a container printed, on both streams. */
-export const printed = (container: string) => command([...ENGINE, 'logs', container], { errors: true })
+export const printed = (container: string) => command([...engine, 'logs', container], { errors: true })
 
 export const pwsh = (script: string, cwd?: string) =>
   command(['pwsh', '-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $ErrorActionPreference = 'Stop'; ${script}`], { cwd })
+
+/**
+ * For the checks of a running stack: the engine that holds it, as monitoring.ps1 finds it, unless one is named. A machine
+ * with both CLIs may run the candidate on Podman. Without a record of the stack the choice stays as it was.
+ */
+export async function useWatchedEngine(): Promise<void> {
+  if ((process.env.VIETSTAR_CONTAINER_RUNTIME || 'auto').toLowerCase() !== 'auto') return
+  const libraries = ['common', 'container-runtime', 'candidate-runtime', 'monitoring-runtime'].map((name) => `. ./infra/scripts/lib/${name}.ps1`)
+  const recorded = (await pwsh(`${libraries.join('; ')}; Get-WatchedRuntime '${WATCHED}'`, resolve(import.meta.dir, '../..'))).trim()
+  if (!recorded) return
+  engine = selectEngine(recorded, true)
+  Object.assign(images, pinned())
+  process.env.VIETSTAR_CONTAINER_RUNTIME = recorded // For the scripts these checks start.
+}
 
 /** Asks until the answer is truthy and returns it. An error while asking counts as "not yet". */
 export async function until<T>(what: string, seconds: number, ask: () => Promise<T>): Promise<T> {
