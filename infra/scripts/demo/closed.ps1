@@ -83,7 +83,7 @@ function Assert-ClosedAllows([string] $Name) {
     $closed = Get-ClosedState
     if (-not $closed) { return }
     $refused = switch ($Name) {
-        { $_ -in 'up', 'deploy', 'rollback' } { $true }
+        { $_ -in 'up', 'deploy', 'rollback', 'network-migrate' } { $true }
         'postgres-upgrade' { $closed.changed }
         'postgres-rollback' { $closed.changed -and $closed.action -notin 'postgres-upgrade', 'postgres-rollback' }
     }

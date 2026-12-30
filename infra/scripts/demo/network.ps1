@@ -6,7 +6,8 @@
 # the engine gives out any free address, that of a fixed container at rest
 # included. The range is a property the network is created with: changing the
 # setting replaces the network, which Assert-PlanSafety refuses, so an
-# instance keeps the setting it was created with.
+# instance keeps the setting it was created with until task
+# demo:network-migrate (demo/network-migration.ps1) moves it.
 
 # The addresses that containers ask for by name, and which one asks (environments/demo, local.address).
 function Get-FixedAddresses {
@@ -55,12 +56,21 @@ function Get-InitialDynamicRange {
     -not $network -or (Test-NetworkRange $network)
 }
 
+# What a network migration that is under way or was interrupted left (demo/network-migration.ps1).
+function Get-MigrationFile { Join-Path $privateDir 'network-migration.json' }
+
+function Get-MigrationCommand([bool] $Range) { "task demo:network-migrate -- -Instance $Instance$(if (-not $Range) { ' -Off' })" }
+
 # By the network where the state holds one: the setting alone can be edited, and gives an existing network no range.
 function Get-NetworkSummary($Settings) {
+    if (Test-Path -LiteralPath (Get-MigrationFile)) {
+        $next = try { Get-MigrationCommand (Read-Json (Get-MigrationFile))['to'] } catch { "the record $(Get-MigrationFile) cannot be read ($_)" }
+        return "$($Settings.subnet); a network migration did not finish. Next: $next"
+    }
     $network = try { Get-StateNetwork (Get-WorkspaceDocument) } catch { $null }
     if ($network -and (Test-NetworkRange $network) -ne [bool] $Settings['dynamic_range']) {
         $has, $asks = if ($Settings['dynamic_range']) { 'without', 'with' } else { 'with', 'without' }
-        return "$($Settings.subnet), $has a reserved range for containers without a fixed address, but the settings ask for one $($asks): demo:plan and demo:up refuse to replace the network"
+        return "$($Settings.subnet), $has a reserved range for containers without a fixed address, but the settings ask for one $($asks): demo:plan and demo:up refuse to replace the network, and $(Get-MigrationCommand ([bool] $Settings['dynamic_range'])) moves the instance"
     }
     if ($Settings['dynamic_range']) { "$($Settings.subnet); containers without a fixed address get theirs from $(Get-DynamicRange $Settings.subnet)" }
     else { "$($Settings.subnet), without a reserved range for containers without a fixed address" }
