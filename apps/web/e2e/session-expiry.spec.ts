@@ -4,7 +4,7 @@ import { adminContext, adminCredentials, expect, fillKeycloakSignIn, test } from
 // session is not revoked (other specs reuse it): this context stops presenting
 // its cookie instead, which the server treats like an ended session.
 // Adapted from 213da57:apps/web: the expired notice is the application's /login page,
-// which forwards to Keycloak; the redirect target travels as returnUrl.
+// which stays until the user signs in again; the redirect target travels as returnUrl.
 test('an expired session leads every tab to sign-in on its own and back to the same page afterwards', async ({ browser }) => {
   const admin = adminCredentials()
   const { context, page } = await adminContext(browser, {}, async (first) => {
@@ -35,8 +35,15 @@ test('an expired session leads every tab to sign-in on its own and back to the s
   // (30 minutes by default) has passed, the other one when the first tells it.
   await page.clock.fastForward('31:00')
 
-  await expect(page.locator('#username')).toBeVisible()
-  await expect(other.locator('#username')).toBeVisible()
+  // Each tab says why it left its page, and stays there until its user signs in again.
+  for (const tab of [page, other]) {
+    await expect(tab.getByTestId('session-expired')).toBeVisible()
+    await expect(tab).toHaveURL(/\/login\?/)
+  }
+  for (const tab of [page, other]) {
+    await tab.getByRole('button', { name: 'Đăng nhập lại' }).click()
+    await expect(tab.locator('#username')).toBeVisible()
+  }
   const first = loginUrls.get('first')
   expect(first?.searchParams.get('redirect')).toBe('/admin/users?q=admin#results')
   expect(first?.searchParams.get('expired')).toBe('true')

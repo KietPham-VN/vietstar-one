@@ -47,6 +47,14 @@ const BRANCH_MENU = {
               { groupId: 'g-4', name: 'Đá', minSelected: 0, maxSelected: 1, modifiers: [modifier('m-6', 'Ít đá', 0n)] },
             ],
           },
+          {
+            itemId: 'i-5',
+            name: 'Bạc xỉu',
+            variants: [
+              { variantId: 'v-8', name: 'M', priceVnd: 32_000n },
+              { variantId: 'v-9', name: 'L', priceVnd: 38_000n },
+            ],
+          },
           { itemId: 'i-3', name: 'Trà đào', soldOut: true, variants: [{ variantId: 'v-5', name: '', priceVnd: 35_000n }] },
           {
             itemId: 'i-4',
@@ -136,6 +144,36 @@ describe('the order screen with modifiers and sold-out items', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 
+  it('opens the sheet from the name of an item in several sizes, with no size chosen for the cashier', async () => {
+    const { app } = await counter()
+    await click(app, byText(app.root, 'button', 'Bạc xỉu, chọn cỡ'))
+    const dialog = await findBy(app, () => dialogNamed(app, 'Bạc xỉu'))
+    expect(dialog.querySelector('[aria-pressed="true"]')).toBeNull()
+    expect((byText(dialog, 'button', 'Chọn cỡ để thêm') as HTMLButtonElement).disabled).toBe(true)
+    await click(app, byText(dialog, 'button', 'Hủy'))
+    // A size tapped on the tile is the one chosen.
+    // The name spoken holds the words shown, in the same order.
+    expect(byText(app.root, 'button', 'Bạc xỉu cỡ L, 38.000 đồng').textContent.trim()).toBe('L 38.000')
+    await click(app, byText(app.root, 'button', 'Bạc xỉu cỡ L, 38.000 đồng'))
+    const again = await findBy(app, () => dialogNamed(app, 'Bạc xỉu'))
+    expect(byText(again, 'button', /^L/).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('does not open the sheet from the name of a sold-out item', async () => {
+    const { app } = await counter()
+    expect((byText(app.root, 'button', 'Trà sữa, chọn cỡ') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('shows as tags only what changes: the order is for takeaway in plain words', async () => {
+    const { app } = await counter(ORDER, ORDER, '/pos/Q1?order=o-1')
+    const panel = await findBy(app, () => {
+      expect(hasText(part(app.root, 'vs-order-panel'), 'Vé 7')).toBe(true)
+      return part(app.root, 'vs-order-panel')
+    })
+    expect(hasText(panel, 'Mang đi')).toBe(true)
+    expect([...panel.querySelectorAll('vs-pos-tag')].map((tag) => tag.textContent.trim())).toEqual(['Chưa thanh toán', 'Mới tạo'])
+  })
+
   it('keeps the line unsent until each group is within its limits, with a preview of the unit price', async () => {
     const { app } = await counter()
     const dialog = await openCoffee(app)
@@ -146,20 +184,20 @@ describe('the order screen with modifiers and sold-out items', () => {
     expect(hasText(dialog, 'Không bắt buộc, tối đa 2')).toBe(true)
     expect(hasText(dialog, 'Không bắt buộc, chọn 1')).toBe(true)
     expect(box(dialog, /^Nhiều đường/).disabled).toBe(true)
-    expect(hasText(dialog, 'Đơn giá cỡ M:29.000 đ')).toBe(true)
+    expect(hasText(dialog, 'Đơn giá cỡ M:29.000')).toBe(true)
 
     await click(app, box(dialog, /^Ít đường/))
     await click(app, box(dialog, /^Ít đường/))
     await click(app, box(dialog, /^Trân châu/))
     await click(app, box(dialog, /^Thạch/))
     expect(box(dialog, /^Pudding/).disabled).toBe(true)
-    expect(hasText(dialog, 'Đơn giá cỡ M:40.000 đ')).toBe(true)
+    expect(hasText(dialog, 'Đơn giá cỡ M:40.000')).toBe(true)
     await click(app, box(dialog, /^Thạch/))
     expect(box(dialog, /^Pudding/).disabled).toBe(false)
     await click(app, box(dialog, /^Ít đá/))
     await click(app, box(dialog, /^Không chọn/))
     expect(box(dialog, /^Ít đá/).checked).toBe(false)
-    expect(hasText(dialog, 'Đơn giá cỡ M:34.000 đ')).toBe(true)
+    expect(hasText(dialog, 'Đơn giá cỡ M:34.000')).toBe(true)
     expect(submit.disabled).toBe(false)
     expect(hasText(dialog, 'Chọn Đường: ít nhất 1.')).toBe(false)
   })
@@ -266,11 +304,11 @@ describe('the add-item sheet', () => {
     expect(less.disabled).toBe(true)
     await click(app, box(dialog, /^Trân châu/))
     await click(app, more)
-    expect(hasText(dialog, 'Tạm tính (2 × 34.000):68.000 đ')).toBe(true)
+    expect(hasText(dialog, 'Tạm tính (2 × 34.000):68.000')).toBe(true)
     for (let i = 2; i < 99; i++) more.click()
     await app.stable()
     expect(more.disabled).toBe(true)
-    expect(hasText(dialog, 'Tạm tính (99 × 34.000):3.366.000 đ')).toBe(true)
+    expect(hasText(dialog, 'Tạm tính (99 × 34.000):3.366.000')).toBe(true)
 
     const submit = byText(actions(dialog), 'button', 'Thêm 99 × Cà phê sữa · M')
     expect(submit.getAttribute('aria-describedby')).toContain('add-item-warning')

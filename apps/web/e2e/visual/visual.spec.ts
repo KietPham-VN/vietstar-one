@@ -178,6 +178,85 @@ for (const width of WIDTHS) {
   })
 }
 
+/** The room between the top and the bottom edge of `box` and the texts in it, and how much of it is the box's own padding. */
+const roomAround = (box: Locator) =>
+  box.evaluate((element) => {
+    const { top, bottom } = element.getBoundingClientRect()
+    const { paddingTop, paddingBottom } = getComputedStyle(element)
+    const texts = [...element.querySelectorAll('h1, h2, p')].map((text) => text.getBoundingClientRect())
+    return {
+      above: Math.min(...texts.map((text) => text.top)) - top,
+      below: bottom - Math.max(...texts.map((text) => text.bottom)),
+      padding: { above: Number.parseFloat(paddingTop), below: Number.parseFloat(paddingBottom) },
+    }
+  })
+
+test('text has no margin of its own, so a heading has the same room above and below', async ({ page }) => {
+  await open(page, '/foundations', 1363)
+  const margins = await page.evaluate(() =>
+    ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', 'dl', 'dd', 'legend', 'figure'].map((tag) => {
+      const element = document.body.appendChild(document.createElement(tag))
+      const { margin } = getComputedStyle(element)
+      element.remove()
+      return `${tag} ${margin}`
+    }),
+  )
+  expect(margins.filter((margin) => !margin.endsWith(' 0px'))).toEqual([])
+  const panel = await roomAround(page.getByTestId('foundations-text').locator('> div').first())
+  // The line under the heading is the one pixel more.
+  expect(panel.below - panel.above).toBe(1)
+
+  await open(page, '/staff-detail/p-01', 1363)
+  await page.locator('vs-page-header button').click()
+  const { above, below, padding } = await roomAround(
+    page
+      .getByRole('alertdialog')
+      .locator('div', { has: page.getByRole('heading') })
+      .last(),
+  )
+  expect({ above, below }).toEqual(padding)
+
+  // Without that margin a card's own spacing has to keep a one-line note off the field under it.
+  await open(page, '/leads', 390)
+  const note = await page.getByText('Máy xay G64').boundingBox()
+  const zalo = await page.getByLabel('Zalo của Trần Văn Thử', { exact: true }).boundingBox()
+  expect((zalo?.y ?? 0) - (note ? note.y + note.height : 0)).toBe(8)
+})
+
+test('a wrong value has a red border until it is right, and the focus still shows', async ({ page }) => {
+  await open(page, '/staff-form', 1363)
+  const look = (field: Locator) =>
+    field.evaluate((element) => {
+      const { borderColor, boxShadow, outlineStyle } = getComputedStyle(element)
+      return { border: borderColor, ring: `${boxShadow} ${outlineStyle}` }
+    })
+  const fields = { input: page.getByLabel('Tên sản phẩm'), select: page.getByLabel('Nhóm sản phẩm'), textarea: page.getByLabel('Tóm tắt') }
+  const right = { input: await look(fields.input), select: await look(fields.select), textarea: await look(fields.textarea) }
+  const error = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'))
+    probe.style.color = 'var(--error)'
+    const { color } = getComputedStyle(probe)
+    probe.remove()
+    return color
+  })
+  await fields.textarea.fill('a'.repeat(301))
+  await page.getByRole('button', { name: 'Tạo sản phẩm' }).click()
+  for (const [name, field] of Object.entries(fields)) {
+    await expect(field, name).toHaveAttribute('aria-invalid', 'true')
+    await expect(field, name).toHaveCSS('border-top-color', error)
+    await field.focus()
+    await expect.poll(async () => (await look(field)).ring, `${name}: the focus shows`).not.toBe(right[name as keyof typeof right].ring)
+    await expect(field, name).toHaveCSS('border-top-color', error)
+  }
+  await fields.input.fill('Máy xay')
+  await fields.select.selectOption({ index: 1 })
+  await fields.textarea.fill('')
+  await page.getByRole('heading', { level: 1 }).click()
+  for (const [name, field] of Object.entries(fields)) {
+    await expect.poll(() => look(field), name).toEqual(right[name as keyof typeof right])
+  }
+})
+
 test('with reduced motion only what names a transition has one', async ({ page }) => {
   await open(page, '/pos-sheet', 1024)
   const plain = await page.evaluate(() => {

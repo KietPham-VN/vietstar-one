@@ -182,10 +182,10 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await page.getByRole('button', { name: '0 vào tiền đầu ca', exact: true }).click()
   await expect(page.getByLabel('Tiền đầu ca (VND)')).toHaveValue('500.000')
   await checkSizes(page, 'open-shift', () => expect(page.getByRole('heading', { name: 'Mở ca' })).toBeVisible())
-  await page.getByRole('button', { name: 'Mở ca với 500.000 đ' }).click()
+  await page.getByRole('button', { name: 'Mở ca với 500.000' }).click()
 
   await late.getByLabel('Tiền đầu ca (VND)').fill('100000')
-  await late.getByRole('button', { name: 'Mở ca với 100.000 đ' }).click()
+  await late.getByRole('button', { name: 'Mở ca với 100.000' }).click()
   await expect(late.getByText('Chi nhánh đã có ca đang mở. Tải lại để bán hàng trong ca đó.')).toBeVisible()
   await late.close()
 
@@ -417,7 +417,9 @@ test('operations screens follow the permissions of the signed-in user', async ({
   await page.goto(`/admin/users/${user.id}`)
   await page.getByRole('tab', { name: 'Vai trò & quyền trực tiếp' }).click()
   await page.getByLabel('Vai trò', { exact: true }).selectOption({ label: roleName })
-  await page.getByRole('button', { name: 'Gán vai trò' }).click()
+  const assign = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Gán vai trò' }) })
+  await assign.getByLabel('Phạm vi').selectOption({ label: 'Toàn hệ thống' })
+  await assign.getByRole('button', { name: 'Gán vai trò' }).click()
   await expect(page.getByText('Đã gán vai trò.')).toBeVisible()
 
   // Reading orders shows the POS entry and leads to the order history: offered at each branch, or opened at once when

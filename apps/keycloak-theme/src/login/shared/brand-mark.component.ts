@@ -3,15 +3,19 @@ import { LOGIN_I18N } from '@keycloakify/angular/login/tokens/i18n'
 import type { I18n } from '../i18n'
 import { IconComponent } from './icon.component'
 
-/** Return to the public website from the sign-in flow. */
+/** Whose page asks for the password: the company's logo and the application's name; beside them, the way to the public website. */
 @Component({
   selector: 'vs-brand-mark',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [IconComponent],
   template: `
-    <a class="vs-brand" href="/">
+    <p class="vs-brand">
+      <span class="vs-brand__logo" aria-hidden="true"></span>
+      <span class="vs-brand__name">{{ i18n.msgStr('vsBrandName') }}</span>
+    </p>
+    <a class="vs-home" href="/">
       <vs-icon name="house" />
-      <span class="vs-brand__name">{{ i18n.msgStr('vsHome') }}</span>
+      {{ i18n.msgStr('vsHome') }}
     </a>
   `,
 })

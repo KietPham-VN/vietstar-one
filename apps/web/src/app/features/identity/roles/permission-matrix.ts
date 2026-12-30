@@ -16,7 +16,7 @@ import type { Permission } from '@vietstar/api-client/identity'
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { map } from 'rxjs'
-import { permissionLabel } from '../../../core/identity/permissions'
+import { permissionLabel } from '../../../core/identity/labels'
 import { Hint } from '../../../shared/ui/hint'
 import { actionLabel, actionName, buildMatrix, CRUD_ACTIONS, groupLabel, groupName, groupRows, toggleCodes } from './permission-catalog'
 
@@ -39,11 +39,11 @@ import { actionLabel, actionName, buildMatrix, CRUD_ACTIONS, groupLabel, groupNa
       class="sticky top-topbar z-20 flex h-table-header items-center justify-between gap-4 border-b border-border bg-surface px-4"
       data-testid="matrix-summary"
     >
-      <p class="m-0 text-label-lg text-foreground tabular-nums">
+      <p class="text-label-lg text-foreground tabular-nums">
         Đã chọn {{ value().length }}/{{ permissions().length + extra().length }} quyền
       </p>
       @if (!narrow()) {
-        <p class="m-0 text-body-sm text-muted">Dấu — : nhóm không có thao tác này</p>
+        <p class="text-body-sm text-muted">Dấu — : nhóm không có thao tác này</p>
       }
     </div>
 
@@ -51,6 +51,7 @@ import { actionLabel, actionName, buildMatrix, CRUD_ACTIONS, groupLabel, groupNa
       <label
         #groupLabelElement
         nz-checkbox
+        class="vs-checkbox-only"
         [attr.data-partial]="row.state === 'indeterminate' ? '' : null"
         [nzChecked]="row.state === true"
         [nzIndeterminate]="row.state === 'indeterminate'"
@@ -69,6 +70,7 @@ import { actionLabel, actionName, buildMatrix, CRUD_ACTIONS, groupLabel, groupNa
     <ng-template #actionBox let-code let-group="group" let-action="action" let-labelled="labelled">
       <label
         nz-checkbox
+        [class.vs-checkbox-only]="!labelled"
         [vsHint]="permissionLabel(code)"
         [nzChecked]="selected().has(code)"
         [nzDisabled]="readOnly()"
@@ -81,17 +83,14 @@ import { actionLabel, actionName, buildMatrix, CRUD_ACTIONS, groupLabel, groupNa
     </ng-template>
 
     @if (narrow()) {
-      <ul class="m-0 list-none divide-y divide-border p-0" aria-label="Ma trận phân quyền">
+      <ul class="list-none divide-y divide-border p-0" aria-label="Ma trận phân quyền">
         @for (row of rows(); track row.group) {
           <li>
-            <div class="flex items-center gap-1 bg-surface-subtle px-4 py-2">
+            <div class="flex items-center gap-2 bg-surface-subtle px-4 py-2">
               <ng-container [ngTemplateOutlet]="groupBox" [ngTemplateOutletContext]="{ $implicit: row }" />
               <div class="min-w-0"><ng-container [ngTemplateOutlet]="groupTitle" [ngTemplateOutletContext]="{ $implicit: row }" /></div>
             </div>
-            <ul
-              class="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 px-4 py-3"
-              [attr.aria-label]="'Thao tác của nhóm ' + groupLabel(row.group)"
-            >
+            <ul class="flex list-none flex-wrap gap-x-5 gap-y-2 px-4 py-3" [attr.aria-label]="'Thao tác của nhóm ' + groupLabel(row.group)">
               @for (item of row.actions; track item.code) {
                 <li>
                   <ng-container
@@ -122,7 +121,7 @@ import { actionLabel, actionName, buildMatrix, CRUD_ACTIONS, groupLabel, groupNa
           @for (row of rows(); track row.group) {
             <tr>
               <td class="border-r border-r-border-strong bg-surface-subtle">
-                <div class="flex items-center gap-1">
+                <div class="flex items-center gap-2">
                   <ng-container [ngTemplateOutlet]="groupBox" [ngTemplateOutletContext]="{ $implicit: row }" />
                   <div class="min-w-0"><ng-container [ngTemplateOutlet]="groupTitle" [ngTemplateOutletContext]="{ $implicit: row }" /></div>
                 </div>
@@ -142,7 +141,7 @@ import { actionLabel, actionName, buildMatrix, CRUD_ACTIONS, groupLabel, groupNa
               }
               <td>
                 @if (row.others.length > 0) {
-                  <ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
+                  <ul class="flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
                     @for (other of row.others; track other.code) {
                       <li>
                         <ng-container

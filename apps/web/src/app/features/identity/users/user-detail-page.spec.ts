@@ -5,6 +5,7 @@ import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { RoleService } from '@vietstar/api-client/identity/roles'
 import { SessionService } from '@vietstar/api-client/identity/sessions'
 import { UserService } from '@vietstar/api-client/identity/users'
+import { BranchService } from '@vietstar/api-client/operations/branches'
 import { SystemService } from '@vietstar/api-client/system'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -20,6 +21,7 @@ import {
   type,
   preloadApp,
   PRELOAD_TIMEOUT_MS,
+  type RenderedApp,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
 
@@ -38,6 +40,7 @@ const STAFF = [
   P.permissionsRead,
   P.permissionsGrant,
   P.permissionsRevoke,
+  P.branchesRead,
 ]
 const GLOBAL = { kind: ScopeKind.GLOBAL }
 
@@ -51,13 +54,14 @@ async function backend(path = '/admin/users/u-2') {
     version: 4n,
   })
   let assignments = [{ id: 'a-1', userId: 'u-2', roleId: 'r-1', roleName: 'Kho', scope: GLOBAL }]
-  const sent: Record<'update' | 'disable' | 'enable' | 'revoke' | 'remove' | 'assign', unknown[]> = {
+  const sent: Record<'update' | 'disable' | 'enable' | 'revoke' | 'remove' | 'assign' | 'grant', unknown[]> = {
     update: [],
     disable: [],
     enable: [],
     revoke: [],
     remove: [],
     assign: [],
+    grant: [],
   }
   const app = await renderApp(path, (router) => {
     router.service(AuthService, { getCurrentUser: () => currentUser(STAFF) })
@@ -87,7 +91,12 @@ async function backend(path = '/admin/users/u-2') {
       },
     })
     router.service(RoleService, {
-      listRoles: () => ({ roles: [{ id: 'r-2', name: 'Bán hàng' }] }),
+      listRoles: () => ({
+        roles: [
+          { id: 'r-2', name: 'Thu ngân', description: 'Tạo đơn tại quầy. Gán theo chi nhánh.', permissionCodes: [P.ordersCreate] },
+          { id: 'r-3', name: 'Biên tập viên', description: 'Sửa sản phẩm.', permissionCodes: [P.productsRead] },
+        ],
+      }),
       listRoleAssignments: () => ({ assignments }),
       assignRole: (req) => {
         sent.assign.push(req)
@@ -100,13 +109,36 @@ async function backend(path = '/admin/users/u-2') {
       },
     })
     router.service(PermissionService, {
-      listPermissions: () => ({ permissions: [{ code: 'catalog.products.read', description: '' }] }),
+      listPermissions: () => ({ permissions: [{ code: P.productsRead }, { code: P.ordersCreate }] }),
       listPermissionGrants: () => ({ grants: [] }),
+      grantPermission: (req) => {
+        sent.grant.push(req)
+        return {}
+      },
       getEffectivePermissions: () => ({ permissions: [{ code: 'catalog.products.read', scope: GLOBAL }] }),
     })
+    router.service(BranchService, { listBranches: () => ({ branches: [{ id: 'b-1', code: 'Q1', name: 'Quận 1', active: true }] }) })
   })
   return { app, sent }
 }
+
+/** A select once it can be used and offers something. */
+function usableSelect(id: string): HTMLSelectElement {
+  const found = document.getElementById(id)
+  if (!(found instanceof HTMLSelectElement) || found.disabled || found.options.length < 2) throw new Error(`${id} is not ready`)
+  return found
+}
+
+/** Chooses an option; a browser fires both events. */
+async function choose(app: RenderedApp, id: string, value: string): Promise<void> {
+  const select = usableSelect(id)
+  select.value = value
+  select.dispatchEvent(new Event('input', { bubbles: true }))
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+  await app.stable()
+}
+
+const shown = (id: string) => document.getElementById(id)?.textContent
 
 describe('user detail page (characterization)', () => {
   it('saves the profile trimmed and lowercased with the expected version', async () => {
@@ -171,31 +203,85 @@ describe('user detail page (characterization)', () => {
     })
   })
 
-  it('assigns a role in the system-wide scope once one is chosen, then empties the form', async () => {
+  it('asks for the scope of a role that can be assigned at a branch, and describes the role', async () => {
     const { app, sent } = await backend('/admin/users/u-2?tab=access')
-    const select = await findBy(app, () => {
-      const found = fieldByLabel(app.root, /^Vai trò$/)
-      if (!(found instanceof HTMLSelectElement) || found.disabled || found.options.length < 2) throw new Error('roles not loaded')
-      return found
-    })
+    const role = await findBy(app, () => usableSelect('assign-role'))
+    const scope = usableSelect('assign-scope')
+    expect(scope.selectedOptions[0]?.textContent).toBe('Chọn phạm vi')
     const submitButton = byText(app.root, 'button', 'Gán vai trò')
     await click(app, submitButton)
-    expect(select.getAttribute('aria-invalid')).toBe('true')
-    expect(document.getElementById('assign-role-error')?.textContent).toBe('Vui lòng nhập trường này.')
+    expect([shown('assign-role-error'), shown('assign-scope-error')]).toEqual(['Vui lòng nhập trường này.', 'Vui lòng nhập trường này.'])
+
+    await choose(app, 'assign-role', 'r-2')
+    expect(shown('assign-role-error')).toBeUndefined()
+    expect(shown('assign-role-hint')).toBe('Tạo đơn tại quầy. Gán theo chi nhánh.')
+    expect(role.getAttribute('aria-describedby')).toBe('assign-role-hint')
+    expect([scope.value, scope.getAttribute('aria-invalid'), scope.getAttribute('aria-required')]).toEqual(['', 'true', 'true'])
+    await click(app, submitButton)
     expect(sent.assign).toEqual([])
 
-    // A browser fires both when an option is chosen.
-    select.value = 'r-2'
-    select.dispatchEvent(new Event('input', { bubbles: true }))
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-    await app.stable()
-    expect(document.getElementById('assign-role-error')).toBeNull()
+    await choose(app, 'assign-scope', 'branch')
+    await click(app, submitButton)
+    expect(shown('assign-branch-error')).toBe('Vui lòng nhập trường này.')
+    expect(sent.assign).toEqual([])
+    await findBy(app, () => usableSelect('assign-branch'))
+    await choose(app, 'assign-branch', 'b-1')
     await click(app, submitButton)
     await findBy(app, () => {
-      expect(sent.assign).toMatchObject([{ userId: 'u-2', roleId: 'r-2', scope: GLOBAL }])
-      expect(select.value).toBe('')
+      expect(sent.assign).toMatchObject([{ userId: 'u-2', roleId: 'r-2', scope: { kind: ScopeKind.BRANCH, resourceId: 'b-1' } }])
+      expect([role.value, scope.value]).toEqual(['', ''])
     })
-    expect(select.getAttribute('aria-invalid')).toBe('false')
+    expect(role.getAttribute('aria-invalid')).toBe('false')
+  })
+
+  it('assigns a branch role everywhere only when that is chosen for this role', async () => {
+    const { app, sent } = await backend('/admin/users/u-2?tab=access')
+    await findBy(app, () => usableSelect('assign-role'))
+    const scope = usableSelect('assign-scope')
+    // A role for the whole company needs no choice; the next role does not take that scope over.
+    await choose(app, 'assign-role', 'r-3')
+    expect([scope.value, shown('assign-scope-hint')]).toEqual(['global', 'Vai trò hoặc quyền này chỉ cấp được toàn hệ thống.'])
+    await choose(app, 'assign-role', 'r-2')
+    expect(scope.value).toBe('')
+    await choose(app, 'assign-scope', 'global')
+    expect(shown('assign-scope-hint')).toBe('Áp dụng tại mọi chi nhánh, kể cả chi nhánh thêm sau.')
+    await click(app, byText(app.root, 'button', 'Gán vai trò'))
+    await findBy(app, () => {
+      expect(sent.assign).toMatchObject([{ userId: 'u-2', roleId: 'r-2', scope: GLOBAL }])
+    })
+  })
+
+  it('keeps a branch chosen before the role, unless the role is for the whole company', async () => {
+    const { app, sent } = await backend('/admin/users/u-2?tab=access')
+    await findBy(app, () => usableSelect('assign-role'))
+    await choose(app, 'assign-scope', 'branch')
+    await findBy(app, () => usableSelect('assign-branch'))
+    await choose(app, 'assign-branch', 'b-1')
+    await choose(app, 'assign-role', 'r-2')
+    expect([usableSelect('assign-scope').value, usableSelect('assign-branch').value]).toEqual(['branch', 'b-1'])
+    await choose(app, 'assign-role', 'r-3')
+    expect([usableSelect('assign-scope').value, document.getElementById('assign-branch')]).toEqual(['global', null])
+    await click(app, byText(app.root, 'button', 'Gán vai trò'))
+    await findBy(app, () => {
+      expect(sent.assign).toMatchObject([{ roleId: 'r-3', scope: GLOBAL }])
+    })
+  })
+
+  it('asks for the scope of a direct permission by the same rule', async () => {
+    const { app, sent } = await backend('/admin/users/u-2?tab=access')
+    await findBy(app, () => usableSelect('grant-code'))
+    const scope = usableSelect('grant-scope')
+    const submitButton = byText(app.root, 'button', 'Cấp quyền')
+    await choose(app, 'grant-code', P.ordersCreate)
+    await click(app, submitButton)
+    expect([scope.value, shown('grant-scope-error')]).toEqual(['', 'Vui lòng nhập trường này.'])
+    expect(sent.grant).toEqual([])
+    await choose(app, 'grant-code', P.productsRead)
+    expect(scope.value).toBe('global')
+    await click(app, submitButton)
+    await findBy(app, () => {
+      expect(sent.grant).toMatchObject([{ userId: 'u-2', code: P.productsRead, scope: GLOBAL }])
+    })
   })
 
   it('shows effective permissions on the effective tab', async () => {

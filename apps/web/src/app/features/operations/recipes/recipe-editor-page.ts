@@ -80,7 +80,7 @@ function findTarget(menu: GetMenuResponse | undefined, variantId: string | undef
           <div class="space-y-4">
             <vs-panel [title]="current() ? 'Phiên bản hiện hành ' + current()?.version : 'Chưa có công thức'">
               @if (current(); as recipe) {
-                <p class="px-4 pt-3 text-body-sm text-muted">Ban hành lúc <vs-date-time [value]="recipe.publishedAt" /></p>
+                <p class="px-panel py-bar text-body-sm text-muted">Ban hành lúc <vs-date-time [value]="recipe.publishedAt" /></p>
                 <vs-recipe-lines [recipe]="recipe" caption="Phiên bản hiện hành" />
               } @else {
                 <p class="p-4 text-body-md text-muted">{{ t.none }}</p>

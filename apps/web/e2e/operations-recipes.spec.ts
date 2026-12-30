@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { check } from './a11y'
 import { expect, pageTo, publishRecipe, test } from './support'
+import { expectInLine } from './visual/layout'
 
 // The 06.3 screens: ingredients with a kind, pack units and a status; a company recipe whose packaging applies to
 // takeaway only (PBD-10, AC-US-POS-013) and its history; modifier and branch recipes; stock received in packs; a takeaway
@@ -194,6 +195,13 @@ test('a company recipe applies packaging to takeaway only and keeps its versions
   await expect(form.getByText('Nguyên liệu này đã có ở dòng trên cho cùng hình thức phục vụ.')).toBeVisible()
   await form.getByRole('button', { name: 'Bỏ dòng 5' }).click()
   await check(page, 'recipes-editor-service-modes')
+  const cups = lineOf(form, CUPS)
+  await expectInLine('y', {
+    ingredient: cups.getByLabel(/^Nguyên liệu \d+$/),
+    quantity: cups.getByLabel(/^Định lượng \d+$/),
+    takeaway: cups.getByRole('checkbox', { name: 'Mang đi' }),
+    remove: cups.getByRole('button', { name: /^Bỏ dòng \d+$/ }),
+  })
   await publishRecipe(page, form, 'Ban hành phiên bản 1', `${CUPS}: 1 cái · Mang đi`)
   await expect(page.getByText('Đã ban hành phiên bản 1.')).toBeVisible()
   // The draft starts again from the version published.
@@ -368,7 +376,7 @@ test('stock is received in packs, and a takeaway sale consumes the packaging', a
   await page.getByRole('button', { name: '000 vào tiền đầu ca' }).click()
   await page.getByRole('button', { name: '0 vào tiền đầu ca', exact: true }).click()
   await page.getByRole('button', { name: '0 vào tiền đầu ca', exact: true }).click()
-  await page.getByRole('button', { name: 'Mở ca với 500.000 đ' }).click()
+  await page.getByRole('button', { name: 'Mở ca với 500.000' }).click()
   await page.getByRole('button', { name: new RegExp(`^${ITEM} · M`) }).click()
   const sheet = page.getByRole('dialog', { name: ITEM })
   await sheet.getByRole('button', { name: `Thêm 1 × ${ITEM} · M` }).click()

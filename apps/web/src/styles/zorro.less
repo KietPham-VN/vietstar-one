@@ -34,6 +34,25 @@
   @import 'ng-zorro-antd/tag/style/entry.less';
   @import '@vietstar/design-tokens/generated/ng-zorro.less';
 
+  // Text has no margin of its own: NG-ZORRO's typography gives it a bottom margin, which Tailwind's reset (the layer
+  // before) cannot take back, and every panel, dialog and hint got more room below its text than above. The layout
+  // sets all space, with the utilities of the layer after this one.
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p,
+  ul,
+  ol,
+  dl,
+  dd,
+  legend,
+  figure {
+    margin: 0;
+  }
+
   // Lucide icons sit directly in nz-button. NG-ZORRO lays a button out inline
   // (for its own `nz-icon` spans) and the base layer makes every svg a block,
   // which pushed the label under the icon and out of the button. A button that
@@ -81,6 +100,11 @@
     color: var(--on-error);
     background: var(--on-error-container);
     border-color: var(--on-error-container);
+  }
+
+  // A checkbox whose label only screen readers get: the space around the label would move the box off its column's axis.
+  .vs-checkbox-only > .ant-checkbox + span {
+    padding-inline: 0;
   }
 
   // "Now" takes the device's time. The time picker (shared/ui/time-picker.ts) holds times of the shop's time zone.

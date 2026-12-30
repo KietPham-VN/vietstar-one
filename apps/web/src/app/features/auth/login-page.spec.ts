@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing'
 import { Router } from '@angular/router'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { currentUser, findBy, hasText, PRELOAD_TIMEOUT_MS, preloadApp, renderApp } from '../../../testing/render-app'
+import { byText, click, currentUser, findBy, hasText, PRELOAD_TIMEOUT_MS, preloadApp, renderApp } from '../../../testing/render-app'
 import { pendingSignIn } from '../../core/session/pending-sign-in'
 import { closeSessionChannel } from '../../core/session/session-broadcast'
 
@@ -37,11 +37,38 @@ const signedOut = (router: Parameters<Parameters<typeof renderApp>[1]>[0]) => {
 
 describe('sign-in page', () => {
   it('leaves for Keycloak with the target and remembers it for this tab', async () => {
-    const app = await renderApp('/login?redirect=%2Fprofile&expired=true', signedOut)
+    const app = await renderApp('/login?redirect=%2Fprofile', signedOut)
     await findBy(app, () => {
       expect(app.assigned).toEqual(['/api/auth/login?returnUrl=%2Fprofile'])
     })
     expect(pendingSignIn(sessionStorage, Date.now())?.target).toBe('/profile')
+    expect(app.root.querySelector('[data-testid="session-expired"]')).toBeNull()
+  })
+
+  it('explains an expired session until the user signs in again, then returns to the page they were on', async () => {
+    const app = await renderApp('/login?redirect=%2Fadmin%2Fusers%3Fq%3Dan%23results&expired=true', signedOut)
+    // Longer than the redirect of an ordinary visit takes.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await app.stable()
+    expect(app.assigned).toEqual([])
+    expect(hasText(app.root, 'Phiên làm việc đã hết hạn')).toBe(true)
+    expect(hasText(app.root, 'Đang chuyển đến trang đăng nhập…')).toBe(false)
+
+    await click(app, byText(app.root, 'button', 'Đăng nhập lại'))
+    await findBy(app, () => {
+      expect(app.assigned).toEqual(['/api/auth/login?returnUrl=%2Fadmin%2Fusers%3Fq%3Dan%23results'])
+    })
+    expect(pendingSignIn(sessionStorage, Date.now())?.target).toBe('/admin/users?q=an#results')
+    expect(hasText(app.root, 'Đang chuyển đến trang đăng nhập…')).toBe(true)
+  })
+
+  it('signs in at once when Back leads from the notice to a page that asks for a session', async () => {
+    const app = await renderApp('/login?redirect=%2Fadmin%2Fusers&expired=true', signedOut)
+    await findBy(app, () => byText(app.root, 'button', 'Đăng nhập lại'))
+    await TestBed.inject(Router).navigateByUrl('/login?redirect=%2Fprofile')
+    await findBy(app, () => {
+      expect(app.assigned).toEqual(['/api/auth/login?returnUrl=%2Fprofile'])
+    })
   })
 
   it("after a refused callback signs in once more for the tab's own target", async () => {

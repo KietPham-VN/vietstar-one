@@ -5,7 +5,7 @@ import { orderNumber } from '../../core/operations/status'
 import { formatVnd } from '../../core/operations/values'
 import { keepFocusOf, OutdatedNotice } from '../../shared/ui/states'
 import { modifierNames } from './modifier-choice'
-import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
+import { PaymentTag, PreparationTag } from './pos-tags'
 
 /**
  * The order being taken: its ticket, the two status tags, its lines and the server's total. From 1024 px it is a
@@ -14,7 +14,7 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
 @Component({
   selector: 'vs-order-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LucideBanknote, LucideChevronDown, LucideChevronUp, OutdatedNotice, PaymentTag, PosTag, PreparationTag],
+  imports: [LucideBanknote, LucideChevronDown, LucideChevronUp, OutdatedNotice, PaymentTag, PreparationTag],
   host: { class: 'flex min-h-0 flex-col bg-surface' },
   template: `
     <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
@@ -23,11 +23,11 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
           <h2 class="text-headline-md">{{ order() ? 'Vé ' + order()?.ticket : 'Đơn mới' }}</h2>
           @if (order(); as o) {
             <code class="font-mono text-label-sm text-muted">{{ code(o.number) }}</code>
+            <span class="text-body-sm text-muted">Mang đi</span>
           }
         </div>
         @if (order(); as o) {
           <div class="flex flex-wrap gap-2">
-            <vs-pos-tag text="Mang đi" />
             <vs-payment-tag [status]="o.paymentStatus" />
             <vs-preparation-tag [status]="o.fulfillmentStatus" />
           </div>
@@ -56,7 +56,7 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
       <ul id="order-lines" class="min-h-0 flex-1 divide-y divide-border overflow-y-auto" aria-label="Các món trong đơn">
         @for (line of order()?.lines ?? []; track line.id) {
           <li class="flex justify-between gap-3 px-4 py-3">
-            <div class="min-w-0">
+            <div class="min-w-0 space-y-1">
               <p>{{ line.quantity }} × {{ line.itemName }}{{ line.variantName ? ' · ' + line.variantName : '' }}</p>
               @if (line.modifiers.length > 0) {
                 <p class="text-body-sm text-muted">{{ modifierNames(line) }}</p>
@@ -68,7 +68,7 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
             <span class="tabular-nums">{{ vnd(line.amountVnd) }}</span>
           </li>
         } @empty {
-          <li class="px-4 py-6 text-center text-muted">
+          <li class="space-y-1 px-4 py-6 text-center text-muted">
             <p class="text-label-lg text-foreground">Chưa có món nào trong đơn</p>
             <p class="text-body-sm">Chọn món trong thực đơn để bắt đầu.</p>
           </li>

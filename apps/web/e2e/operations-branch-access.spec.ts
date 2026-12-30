@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { check } from './a11y'
 import { createActivatedUser, expect, expectDashboard, signIn, test, uniqueUsername } from './support'
+import { expectInLine } from './visual/layout'
 
 // The 06.2 demonstration S2 (vietstar-docs:plan-06-2, section 10): the Owner creates two branches, makes a role
 // from the "Nhân viên kho" template and assigns it at branch A only. The employee works at A without any Global grant
@@ -35,6 +36,17 @@ test('a branch-scoped role works at its branch only, and branch changes are audi
   await expect(page.getByLabel('Chi nhánh: Quản lý', { exact: true })).not.toBeChecked()
   await page.getByLabel('Tên', { exact: true }).fill(roleName)
   await check(page, 'operations-role-template')
+  const matrix = page.getByRole('table', { name: 'Ma trận phân quyền' })
+  await expectInLine('x', {
+    heading: matrix.getByRole('columnheader', { name: 'Tạo', exact: true }),
+    box: matrix.getByRole('checkbox', { name: 'Người dùng: Tạo', exact: true }),
+    // "Kho" has no "Tạo"; the group's own column comes first.
+    dash: matrix
+      .getByRole('row', { name: /^Chọn tất cả quyền của nhóm Kho / })
+      .locator('td')
+      .nth(2)
+      .getByText('—'),
+  })
   await page.getByRole('button', { name: 'Tạo vai trò' }).click()
   await expect(page.getByText('Đã tạo vai trò.')).toBeVisible()
   await expect(page).toHaveURL(/\/admin\/roles\/(?!new$)[^/]+$/)
@@ -45,6 +57,8 @@ test('a branch-scoped role works at its branch only, and branch changes are audi
   await page.getByRole('tab', { name: 'Vai trò & quyền trực tiếp' }).click()
   const assign = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Gán vai trò' }) })
   await assign.getByLabel('Vai trò', { exact: true }).selectOption({ label: roleName })
+  // A role for a branch is not assigned everywhere unless that is chosen.
+  await expect(assign.getByLabel('Phạm vi')).toHaveValue('')
   await assign.getByLabel('Phạm vi').selectOption({ label: 'Chi nhánh' })
   await assign.getByLabel('Chi nhánh', { exact: true }).selectOption({ label: `${A.code} · ${A.name}` })
   await check(page, 'operations-branch-assignment')
@@ -77,6 +91,7 @@ test('a branch-scoped role works at its branch only, and branch changes are audi
   const renamed = `${A.name} mới`
   await page.getByLabel('Tên chi nhánh').fill(renamed)
   await check(page, 'operations-branch-settings')
+  await expectInLine('y', { code: page.getByLabel('Mã bàn mới'), add: page.getByRole('button', { name: 'Thêm bàn' }) })
   await page.getByRole('button', { name: 'Lưu thay đổi' }).click()
   await expect(page.getByText('Đã lưu thông tin chi nhánh.')).toBeVisible()
 

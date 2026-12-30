@@ -8,8 +8,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core'
  * actions. Project `[vsMeta]`, `[vsActions]` and `[vsLeading]` content.
  *
  * The title line is as tall as a button (`h-9`, the 36 px control height), so
- * the actions line up with the title rather than with the top of its text, and
- * the title has no margin (NG-ZORRO gives headings a bottom margin of 0.5em).
+ * the actions line up with the title rather than with the top of its text.
  * On a narrow screen the actions wrap under the title.
  */
 @Component({
@@ -21,7 +20,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core'
       <ng-content select="[vsLeading]" />
       <div class="min-w-0 space-y-1">
         <div class="flex min-h-9 flex-wrap items-center gap-2">
-          <h1 class="m-0 text-headline-lg text-foreground">{{ title() }}</h1>
+          <h1 class="text-headline-lg text-foreground">{{ title() }}</h1>
           <ng-content select="[vsMeta]" />
         </div>
         @if (description()) {

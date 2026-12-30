@@ -14,9 +14,10 @@ import { TestBed } from '@angular/core/testing'
 import { Code, ConnectError, type HandlerContext } from '@connectrpc/connect'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { deferred, failure, flush, setup, until } from '../../../testing/queries'
-import { injectQuery, type QueryOptions } from './query'
+import { API_TRANSPORT } from '../api/api-transport'
+import { injectMutation, injectQuery, type QueryOptions } from './query'
 import { queryKey } from './query-client'
 
 /*
@@ -203,6 +204,21 @@ describe('retries', () => {
       expect(loads).toBe(1)
     },
   )
+
+  it('reads again when no answer came, and sends a command only once', async () => {
+    const lost = vi.fn(() => Promise.reject(ConnectError.from(new TypeError('Failed to fetch'))))
+    setup(() => undefined)
+    TestBed.inject(API_TRANSPORT).unary = lost
+    const { ref } = query(() => ({ method: getProduct, input: { productId: 'p-1' } }))
+    await until(() => {
+      expect(ref.isError()).toBe(true)
+    })
+    expect(lost).toHaveBeenCalledTimes(3)
+    lost.mockClear()
+    const command = injectMutation(ProductService.method.archiveProduct, TestBed.inject(Injector))
+    await expect(command.mutate({ productId: 'p-1' })).rejects.toMatchObject({ code: Code.Unknown })
+    expect(lost).toHaveBeenCalledTimes(1)
+  })
 
   it('does not retry while rendering on the server', async () => {
     const client = setup(() => undefined, 'server')

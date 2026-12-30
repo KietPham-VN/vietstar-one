@@ -9,10 +9,9 @@ import { UserService } from '@vietstar/api-client/identity/users'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
-import { grantSourceLabel, roleNameLabel, scopeKindLabel } from '../../../core/identity/labels'
-import { permissionLabel } from '../../../core/identity/permissions'
+import { grantSourceLabel, permissionLabel, roleNameLabel, scopeKindLabel } from '../../../core/identity/labels'
 import { QueryClient } from '../../../core/query/query-client'
-import { describedBy, Expiry, FormFieldFrame } from '../../../shared/ui/form-field'
+import { describedBy, Expiry, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectAccessLookups } from './access-lookups'
 
@@ -31,12 +30,12 @@ export function injectRefreshAccess(): () => void {
  */
 export const GLOBAL_SCOPE = { kind: ScopeKind.GLOBAL } as const
 
-/** The scope chosen in an access form. */
-export type ScopeChoice = 'global' | 'branch'
+/** The scope chosen in an access form; empty until one is. */
+export type ScopeChoice = '' | 'global' | 'branch'
 
-/** The scope sent for a choice. */
+/** The scope sent for a choice: system-wide only when that was chosen. */
 export function scopeOf(choice: ScopeChoice, branchId: string): { kind: ScopeKind; resourceId?: string } {
-  return choice === 'branch' ? { kind: ScopeKind.BRANCH, resourceId: branchId } : GLOBAL_SCOPE
+  return choice === 'global' ? GLOBAL_SCOPE : { kind: ScopeKind.BRANCH, resourceId: branchId }
 }
 
 /** What the server answers when a branch refuses the grant (InvalidArgument), in words. */
@@ -60,7 +59,8 @@ function injectGrantableBranches() {
 /**
  * The scope of a new role assignment or permission grant: "Toàn hệ thống" or "Chi nhánh" with the branch. A Global
  * grant covers every branch, including branches added later. Only operations permissions that apply at a branch can
- * be granted there (`branchAllowed`), as the server's branch registry decides.
+ * be granted there (`branchAllowed`), as the server's branch registry decides. Neither is chosen in advance: a grant for
+ * every branch is a decision.
  */
 @Component({
   selector: 'vs-scope-field',
@@ -68,13 +68,15 @@ function injectGrantableBranches() {
   imports: [FormField, FormFieldFrame],
   host: { class: 'contents' },
   template: `
-    <vs-form-field label="Phạm vi" [for]="id() + '-scope'" [hint]="hint()">
+    <vs-form-field label="Phạm vi" [for]="id() + '-scope'" [required]="true" [error]="scopeError()" [hint]="hint()">
       <select
         [id]="id() + '-scope'"
         class="vs-native-select w-full"
         [formField]="scope()"
-        [attr.aria-describedby]="describedBy(id() + '-scope', undefined, hint())"
+        [attr.aria-invalid]="!!scopeError()"
+        [attr.aria-describedby]="describedBy(id() + '-scope', scopeError(), hint())"
       >
+        <option value="">Chọn phạm vi</option>
         <option value="global">Toàn hệ thống</option>
         <option value="branch" [disabled]="!branchAllowed() || !grantable.listable()">Chi nhánh</option>
       </select>
@@ -101,13 +103,16 @@ export class ScopeField {
   readonly id = input.required<string>()
   readonly scope = input.required<FieldTree<string>>()
   readonly branch = input.required<FieldTree<string>>()
-  readonly branchError = input<string>()
   /** The chosen role or permission may be granted at a branch. */
   readonly branchAllowed = input(true)
   protected readonly grantable = injectGrantableBranches()
   protected readonly describedBy = describedBy
+  protected readonly scopeError = () => shownError(this.scope()())
+  protected readonly branchError = () => shownError(this.branch()())
   protected readonly hint = computed(() => {
-    if (this.scope()().value() === 'branch') return 'Chỉ áp dụng tại chi nhánh đã chọn.'
+    const scope = this.scope()().value()
+    if (scope === '') return undefined
+    if (scope === 'branch') return 'Chỉ áp dụng tại chi nhánh đã chọn.'
     if (!this.branchAllowed()) return 'Vai trò hoặc quyền này chỉ cấp được toàn hệ thống.'
     return 'Áp dụng tại mọi chi nhánh, kể cả chi nhánh thêm sau.'
   })

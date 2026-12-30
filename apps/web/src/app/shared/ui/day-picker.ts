@@ -46,11 +46,12 @@ function typedDay(text: string): string | undefined {
   host: { '(input)': 'typed = true', '(keyup.enter)': 'commit($event)', '(focusout)': 'commit($event)' },
   template: `
     <nz-date-picker
-      class="w-44 tabular-nums"
+      class="h-control w-44 tabular-nums"
       nzFormat="dd/MM/yyyy"
       nzPlaceHolder="Chọn ngày"
       [nzId]="controlId()"
       [nzAllowClear]="clearable()"
+      [nzDisabled]="disabled()"
       [nzDisabledDate]="outside()"
       [nzStatus]="invalid() ? 'error' : ''"
       [ngModel]="date()"
@@ -66,6 +67,7 @@ export class DayPicker {
   /** The first and last days that can be chosen; empty for no limit. */
   readonly min = input('')
   readonly max = input('')
+  readonly disabled = input(false)
   /** Whether the day can be emptied. */
   readonly clearable = input(false, { transform: booleanAttribute })
   readonly invalid = input(false)

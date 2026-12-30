@@ -228,7 +228,7 @@ test('the 06.3 demonstration runs through the menu, the branch menu and the POS'
   await page.goto(`/pos/${CODE}`)
   await expect(page.getByRole('heading', { name: 'Mở ca' })).toBeVisible()
   await page.getByLabel('Tiền đầu ca (VND)').fill('200000')
-  await page.getByRole('button', { name: 'Mở ca với 200.000 đ' }).click()
+  await page.getByRole('button', { name: 'Mở ca với 200.000' }).click()
 
   await page.getByRole('button', { name: `${ITEM} cỡ M, 35.000 đồng` }).click()
   const sheet = page.getByRole('dialog', { name: ITEM })
