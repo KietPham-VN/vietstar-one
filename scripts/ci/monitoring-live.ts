@@ -143,6 +143,10 @@ async function scope() {
     expectThat((await printed(STRANGER)).includes(`${MARK}stranger`), 'the other stack printed nothing')
     expectThat(!(await logs(`{role="server"} |= "${MARK}stranger"`)).length, "another stack's log was collected")
   })
+  await check('the disks are the two that hold data, and no memory file system', async () => {
+    const disks = (await query('node_filesystem_size_bytes')).map(({ metric }) => metric.mountpoint).sort((a, b) => a.localeCompare(b))
+    expectThat(disks.join() === '/host/metrics,/var/lib/alloy/data', `measured: ${disks.join(', ')}`)
+  })
   await check('Grafana answers on loopback only: no other port, no route of the edge, no name in the watched network', async () => {
     const ports = await docker(['ps', '--filter', `label=io.vietstar-one.instance=${PREFIX}`, '--format', '{{.Names}}\t{{.Ports}}'])
     // An exposed port without an address in front is not published.
@@ -265,6 +269,8 @@ async function alerting() {
     ])
     const known = await docker(['exec', `${PREFIX}-alertmanager`, 'amtool', '--alertmanager.url=http://127.0.0.1:9093', 'alert', 'query'])
     for (const name of ['BackupFailed', 'EndpointDown', 'WorkerDown']) expectThat(known.includes(name), `Alertmanager does not know ${name}`)
+    const status = await monitoring(['status'])
+    for (const line of ['BackupFailed', 'EndpointDown keycloak', 'WorkerDown']) expectThat(status.includes(`: ${line}`), `status does not show ${line}: ${status}`)
   })
   await check('they recover when the cause is gone', async () => {
     await docker(['start', `${WATCHED}-worker`, `${WATCHED}-keycloak`])

@@ -304,7 +304,7 @@ switch ($Action) {
     'status' {
         Invoke-Docker ps -a --filter "label=io.vietstar-one.instance=$prefix" --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | Out-Host
         foreach ($alert in @(Get-Query 'ALERTS{alertstate="firing",alertname!="Watchdog"}' | Where-Object { $_ })) {
-            Write-Host "FIRING $($alert.metric.severity): $($alert.metric.alertname) $($alert.metric.probe)$($alert.metric.name)"
+            Write-Host (Format-FiringAlert $alert.metric)
         }
     }
     'logs' {
