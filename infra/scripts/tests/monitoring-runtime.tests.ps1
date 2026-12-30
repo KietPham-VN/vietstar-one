@@ -22,6 +22,11 @@ function Set-File([string] $Path, [string] $Text = '{}') {
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $file) -Force
     Set-Content -LiteralPath $file -Value $Text
 }
+# A monitoring stack that exists: Terraform recorded something it created.
+function Set-CreatedStack([string] $Variables) {
+    Set-File 'monitoring/stack/terraform.tfstate' '{ "resources": [{ "mode": "data" }, { "mode": "managed" }] }'
+    if ($Variables) { Set-File 'monitoring/stack/variables.tfvars.json' $Variables }
+}
 function Reset-Work { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue; $env:VIETSTAR_CONTAINER_RUNTIME = $null }
 
 try {
@@ -82,18 +87,29 @@ try {
         Reset-Work
         Set-File 'demo/default/runtime.json' '{ "runtime": "podman" }'
         # From before the inputs named the engine.
-        Set-File 'monitoring/stack/variables.tfvars.json' '{ "watched": "vietstar-one-demo" }'
+        Set-CreatedStack '{ "watched": "vietstar-one-demo" }'
         Assert-Fails { Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes } '*runs on podman, but its monitoring stack was created on docker*monitoring:remove*Nothing was changed.'
         Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own) 'docker'
     }
 
     Test-Case 'a stack is operated on its own engine once the watched instance is gone' {
         Reset-Work
-        Set-File 'monitoring/stack/variables.tfvars.json' '{ "container_runtime": "podman" }'
+        Set-CreatedStack '{ "container_runtime": "podman" }'
         Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo-check' $own) 'podman'
         Reset-Work
-        Set-File 'monitoring/stack/terraform.tfstate'
+        Set-CreatedStack
         Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo-check' $own) 'docker'
+    }
+
+    Test-Case 'a first up that created nothing does not tie the stack to its engine' {
+        # The inputs are written before Terraform starts; a state may follow that holds only what was read.
+        foreach ($state in $null, '{ "resources": [] }', '{ "resources": [{ "mode": "data" }] }') {
+            Reset-Work
+            Set-File 'demo/default/runtime.json' '{ "runtime": "docker" }'
+            Set-File 'monitoring/stack/variables.tfvars.json' '{ "container_runtime": "podman" }'
+            if ($state) { Set-File 'monitoring/stack/terraform.tfstate' $state }
+            Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes) 'docker'
+        }
     }
 
     Test-Case 'the recorded engine is used or its absence said; the other one is never tried' {

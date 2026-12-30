@@ -24,12 +24,16 @@ function Get-WatchedRuntime([string] $Watch) {
 }
 
 # The engine that holds the monitoring stack itself, from the inputs of its last up; one from before them is Docker's.
+# $null: there is no such stack. The inputs alone do not prove one: they are written before Terraform starts, and a first
+# up can fail without creating anything.
 function Get-MonitoringRuntimeRecord([string] $StateDirectory) {
-    $file = Join-Path $StateDirectory 'variables.tfvars.json'
-    if (Test-Path -LiteralPath $file) {
-        return (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable)['container_runtime'] ?? 'docker'
-    }
-    if (Test-Path -LiteralPath (Join-Path $StateDirectory 'terraform.tfstate')) { 'docker' }
+    $state = Join-Path $StateDirectory 'terraform.tfstate'
+    if (-not (Test-Path -LiteralPath $state)) { return }
+    $recorded = Get-Content -LiteralPath $state -Raw | ConvertFrom-Json -AsHashtable
+    if (-not @(${recorded}?['resources'] | Where-Object { $_ -and $_['mode'] -eq 'managed' })) { return }
+    $inputs = Join-Path $StateDirectory 'variables.tfvars.json'
+    if (-not (Test-Path -LiteralPath $inputs)) { return 'docker' }
+    (Get-Content -LiteralPath $inputs -Raw | ConvertFrom-Json -AsHashtable)['container_runtime'] ?? 'docker'
 }
 
 # docker, podman, or $null when nothing is recorded. An existing stack is operated where it is, also once the watched
