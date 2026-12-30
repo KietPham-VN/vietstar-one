@@ -60,6 +60,8 @@ function Assert-Running([string[]] $Names) { foreach ($name in $Names) { if (-no
 
 function Invoke-Docker {
     $call = "$args".Replace("$prefix-", '')
+    # PostgreSQL's address and the fixed ones (demo/network.ps1); its own cases are in demo-start-order.tests.ps1.
+    if ($call -like 'container inspect --format *IPAddress* postgres') { return '172.31.251.30' }
     if ($call -match '^stop (\S+)$') { $name = $Matches[1]; Step $call { $null = $world.running.Remove($name) }; return }
     if ($call -match '^start (\S+)$') { $name = $Matches[1]; Step $call { $null = $world.running.Add($name) }; return }
     if ($call -match '^cp (.+)[\\/](database|keycloak)\.dump ') { $script:copied = $backups[$Matches[1]]; return }
@@ -77,6 +79,7 @@ function Invoke-Pg($State, [string] $Container, [string[]] $Arguments, [string] 
     if ($Arguments[0] -cne 'pg_restore') { throw "unexpected client call: $Arguments" }
     Step "pg_restore $Database" { if ($Database -eq 'keycloak') { $world.keycloak = $script:copied.keycloak } else { $world.clusters[$world.major] = $script:copied.database } }
 }
+function Get-FixedAddresses { @{ '172.31.251.10' = "$prefix-caddy"; '172.31.251.20' = "$prefix-app" } }
 function Get-DatabaseFingerprint { Assert-Running 'postgres'; Step 'fingerprint'; $world.clusters[$world.major] }
 function Get-InstanceInventory { Assert-Running 'pod', 'garage'; if ($world.objects -in 'broken', 'partial') { throw 'Could not list the Garage bucket' }; Step 'inventory'; , @("object of $($world.objects)") }
 function Get-ObjectLines($Manifest) { , @("object of $($Manifest.data.objects)") }

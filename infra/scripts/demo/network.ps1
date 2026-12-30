@@ -9,6 +9,34 @@
 # instance keeps the setting it was created with until task
 # demo:network-migrate (demo/network-migration.ps1) moves it.
 
+# The addresses that containers ask for by name, and which one asks (environments/demo, local.address).
+function Get-FixedAddresses {
+    $base = (Get-Settings).subnet -replace '\.\d+/24$', ''
+    @{ "$base.10" = "$prefix-caddy"; "$base.20" = "$prefix-app" }
+}
+
+# For a container that took its address from the engine while Caddy was at rest: PostgreSQL after an upgrade or its
+# rollback. Without a dynamic range that can be Caddy's own, and Caddy could not start on the data that was changed.
+# One restart asks the engine for another address; where that gives a fixed one again, this stops before the
+# application starts. $Next is what to do once the address is free. Not for Garage or a server: they share the pod's
+# network and have no address of their own.
+function Assert-DynamicAddress([string] $Container, [string] $Next) {
+    $fixed = Get-FixedAddresses
+    foreach ($attempt in 1, 2) {
+        $answer = "$(Invoke-Docker container inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' $Container)"
+        $addresses = @(-split $answer | Where-Object { $_ })
+        if (-not $addresses.Count) { throw "The engine names no address of $Container, so it cannot be compared with the fixed ones. The application was not started. Next: task demo:status, then $Next." }
+        $taken = $addresses | Where-Object { $fixed.Contains($_) } | Select-Object -First 1
+        if (-not $taken) { return }
+        if ($attempt -eq 2) { break }
+        Write-Host "$Container was given $taken, the fixed address of $($fixed[$taken]): restarting it once for another one."
+        Invoke-Docker restart $Container | Out-Null
+        Wait-Healthy @($Container)
+    }
+    $owner = $fixed[$taken]
+    throw "$Container holds $taken, the fixed address of $owner, also after a restart, so $owner could not start. The application was not started. Next: free the address (stop $Container, start $owner, start $Container), then $Next, which compares the addresses again."
+}
+
 # The upper half of a /24, as Terraform's cidrsubnet(var.subnet, 1, 1).
 function Get-DynamicRange([string] $Subnet) { $Subnet -replace '\.\d+/24$', '.128/25' }
 
