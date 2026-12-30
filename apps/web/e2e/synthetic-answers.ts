@@ -7,6 +7,15 @@ import { BaseUnit } from '@vietstar/api-client/operations/values'
 // Invented answers for holdRpc (held-rpc.ts): no real person, branch or figure.
 const at = (hour: number) => timestampFromDate(new Date(Date.UTC(2026, 11, 20, hour)))
 
+/** One of several branches a test switches between. */
+export const branch = (n: number) => ({
+  id: `b-${String(n)}`,
+  code: `E2E-${String(n)}`,
+  name: `Chi nhánh thử ${String(n)}`,
+  timeZone: 'Asia/Ho_Chi_Minh',
+  active: true,
+  version: 1n,
+})
 export const BRANCHES = {
   branches: [{ id: 'b-1', code: 'E2E-A', name: 'Chi nhánh thử nghiệm', timeZone: 'Asia/Ho_Chi_Minh', active: true, version: 1n }],
 }

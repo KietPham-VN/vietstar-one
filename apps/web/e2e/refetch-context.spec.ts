@@ -5,20 +5,13 @@ import { UserService } from '@vietstar/api-client/identity/users'
 import { BranchService } from '@vietstar/api-client/operations/branches'
 import { ReportService } from '@vietstar/api-client/operations/reports'
 import { capture, expectAccessible } from './a11y'
-import { type HeldCall, holdCalls, holdRpc } from './held-rpc'
+import { call, type HeldCall, holdCalls, holdRpc } from './held-rpc'
 import { expect, holdSignInRedirect, test } from './support'
+import { branch } from './synthetic-answers'
 
 // What stays on screen while data loads again, and what does not (issue #118). Every answer is synthetic and given by
 // the test, in the order it chooses; no command reaches the server.
 
-const branch = (n: number) => ({
-  id: `b-${String(n)}`,
-  code: `E2E-${String(n)}`,
-  name: `Chi nhánh thử ${String(n)}`,
-  timeZone: 'Asia/Ho_Chi_Minh',
-  active: true,
-  version: 1n,
-})
 const figures = (n: number, grossSalesVnd: bigint) => ({
   figures: { branchId: `b-${String(n)}`, businessDate: '2026-12-20', grossSalesVnd },
 })
@@ -35,14 +28,6 @@ const leads = (...names: string[]) => ({
 const users = (...names: string[]) => ({
   users: names.map((displayName, index) => ({ id: `u-${String(index)}`, username: `e2e-${String(index)}`, displayName })),
 })
-
-/** The `index`-th request, once the page has sent it and no other. */
-async function call<T>(calls: T[], index: number): Promise<T> {
-  await expect.poll(() => calls.length).toBe(index + 1)
-  const found = calls[index]
-  if (!found) throw new Error('no such request')
-  return found
-}
 
 /** The element itself, to notice when another one takes its place. */
 async function mark(locator: Locator): Promise<void> {
