@@ -222,6 +222,10 @@ describe('pull request decisions', () => {
     for (const path of ['infra/config/monitoring/alloy/monitoring.alloy', 'src/Vietstar.Hosting/HostTelemetry.cs', 'src/Vietstar.Server/ClientErrors.cs', 'src/Vietstar.Server/ClientMetrics.cs']) {
       expect(pr(modified(path))).toContain('monitoring-live')
     }
+    // The engine it runs on is chosen there; the browser suite of the candidate stack still runs as well.
+    for (const path of ['infra/scripts/lib/container-runtime.ps1', 'infra/scripts/lib/candidate-runtime.ps1']) {
+      expect(pr(modified(path))).toEqual(expect.arrayContaining(['monitoring-live', 'web-e2e', 'blue-green']))
+    }
     expect(pr(modified('src/Vietstar.Server/ClientRoutes.cs'))).toEqual(expect.arrayContaining(['monitoring-live', 'web']))
     for (const path of ['src/Vietstar.Catalog/CatalogModule.cs', 'apps/web/src/main.ts']) expect(pr(modified(path))).not.toContain('monitoring-live')
     const both = ['src/Vietstar.Catalog/CatalogModule.cs', 'src/Vietstar.Hosting/HostTelemetry.cs']

@@ -258,6 +258,12 @@ export const RULES: Rule[] = [
     why: 'the monitoring stack is checked file by file (infrastructure) and running, against this commit\'s applications (monitoring-live)',
   },
   {
+    category: 'container-engine',
+    patterns: ['infra/scripts/lib/candidate-runtime.ps1', 'infra/scripts/lib/container-runtime.ps1'],
+    jobs: ['architecture', 'infrastructure', 'windows-scripts', ...IMAGES, 'blue-green', 'monitoring-live', 'sonar'],
+    why: 'the candidate stack, the DEMO and the monitoring stack all choose and check their container engine here',
+  },
+  {
     category: 'candidate',
     patterns: [
       'infra/scripts/candidate.ps1',
