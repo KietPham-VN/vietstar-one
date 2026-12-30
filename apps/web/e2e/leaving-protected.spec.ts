@@ -56,6 +56,15 @@ async function openStock(page: Page) {
 }
 
 /**
+ * Answers the first request for the movements and waits until the page shows them: a jump of the clock before that would
+ * end the request instead.
+ */
+async function showHistory(page: Page, history: Movements[]): Promise<void> {
+  await (await call(history, 0)).answer(movements(1))
+  await expect(page.getByRole('table', { name: 'Lịch sử kho' })).toContainText(secret(1))
+}
+
+/**
  * Asks for the movements again, with another filter. A call gives up by itself after 15 s, so one from before a jump of
  * the clock is dead before anything is left.
  */
@@ -169,10 +178,10 @@ for (const { fate, cancellable } of FATES) {
     await watchMovements(other, cancellable)
     await watchMovements(page, cancellable)
     const elsewhere = await openStock(other)
-    await (await call(elsewhere.history, 0)).answer(movements(1))
+    await showHistory(other, elsewhere.history)
     await holdSignInRedirect(other)
     const { history } = await openStock(page)
-    await (await call(history, 0)).answer(movements(1))
+    await showHistory(page, history)
     // The session is checked again after the idle time: that answer is on its way too, and names the user.
     const checks = await holdCalls(page, AuthService.method.getCurrentUser)
     await page.clock.fastForward('31:00')
@@ -233,7 +242,7 @@ for (const { fate, cancellable } of FATES) {
     })
     await watchMovements(page, cancellable)
     const { history } = await openStock(page)
-    await (await call(history, 0)).answer(movements(1))
+    await showHistory(page, history)
     const checks = await holdCalls(page, AuthService.method.getCurrentUser)
     await page.clock.fastForward('31:00')
     const check = await call(checks, 0)
