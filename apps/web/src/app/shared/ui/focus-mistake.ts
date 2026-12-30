@@ -12,7 +12,7 @@ function firstMistake(form: HTMLElement): HTMLElement | null {
 }
 
 /**
- * For a form after each submit: brings the first mistake into view and gives it the focus, whether the form found it, the
+ * For a component's form, its first one, after each submit: brings the first mistake into view and gives it the focus, whether the form found it, the
  * server named it (`TakenValue`) or only an alert says it. A long form keeps its button far from both. Nothing happens
  * without a mistake, or once the form is gone. Call in the injection context of the component that shows the form.
  */
@@ -21,7 +21,7 @@ export function injectFocusMistake(): () => void {
   const injector = inject(Injector)
   const destroyRef = inject(DestroyRef)
   const focus = () => {
-    const mistake = firstMistake(host)
+    const mistake = firstMistake(host.querySelector('form') ?? host)
     if (!mistake) return
     if (!mistake.matches('input, select, textarea')) mistake.tabIndex = -1
     mistake.focus({ preventScroll: true })

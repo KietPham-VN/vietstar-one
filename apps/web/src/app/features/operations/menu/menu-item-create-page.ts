@@ -87,7 +87,7 @@ export class MenuItemCreatePage {
       { key: 1, name: 'L', price: '', active: true },
     ],
   })
-  private readonly entry = askBeforeLeavingEntry(() => [this.single(), this.draft()])
+  private readonly entry = askBeforeLeavingEntry(() => ({ single: this.single(), draft: this.draft() }))
   private readonly submitted = signal(false)
   private readonly errors = computed(() => menuItemErrors({ ...this.draft(), single: this.single() }))
   private readonly focusMistake = injectFocusMistake()
@@ -111,17 +111,19 @@ export class MenuItemCreatePage {
       return
     }
     const draft = this.draft()
+    const single = this.single()
     const input = {
       categoryId: draft.category,
       name: draft.name.trim(),
-      variants: rowChanges(draft.sizes, !this.single()).map(({ name, priceVnd }) => ({ name, priceVnd })),
+      variants: rowChanges(draft.sizes, !single).map(({ name, priceVnd }) => ({ name, priceVnd })),
     }
-    if (!(await this.create.run(input, 'Đã thêm món vào thực đơn.'))) {
-      this.nameTaken.claim(this.create.mutation)
+    const created = await this.create.run(input, 'Đã thêm món vào thực đơn.')
+    this.nameTaken.settle(this.create.mutation, draft.name)
+    if (!created) {
       this.focusMistake()
       return
     }
-    this.entry.saved()
+    this.entry.saved({ single, draft })
     await this.router.navigate(['/operations/menu'])
   }
 }

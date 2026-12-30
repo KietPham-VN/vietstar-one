@@ -294,15 +294,16 @@ export class StockReceivePage {
   protected readonly reference = signal('')
   protected readonly note = signal('')
   /** Without the branch: it is where the user works, chosen in advance as a rule, and is nothing to lose. */
-  private readonly entry = askBeforeLeavingEntry(() => [
-    this.ingredientId(),
-    this.unitKey(),
-    this.quantity(),
-    this.cost(),
-    this.receivedAt(),
-    this.reference(),
-    this.note(),
-  ])
+  private readonly held = () => ({
+    ingredient: this.ingredientId(),
+    unit: this.unitKey(),
+    quantity: this.quantity(),
+    cost: this.cost(),
+    at: this.receivedAt(),
+    reference: this.reference(),
+    note: this.note(),
+  })
+  private readonly entry = askBeforeLeavingEntry(this.held)
   /** Where the receipt being sent leads: to the stock, or to the next line here. */
   protected readonly saving = signal<'leave' | 'stay' | undefined>(undefined)
   private readonly submitted = signal(false)
@@ -389,6 +390,7 @@ export class StockReceivePage {
       reference: this.reference().trim(),
       note: this.note().trim(),
     }
+    const sent = this.held()
     // The branch the receipt is for, even if the picker changes while it is sent.
     const branchCode = this.branchCode()
     const line = `${this.ingredient()?.name ?? ''}, ${formatMilli(input.quantity.milli)} ${unit.label}`
@@ -398,10 +400,10 @@ export class StockReceivePage {
       this.queryClient.invalidate(InventoryService)
       if (then === 'stay') {
         this.notify.success(`Đã ghi nhận nhập kho: ${line}.`)
-        this.startNextLine()
+        this.startNextLine(sent)
         return
       }
-      this.entry.saved()
+      this.entry.saved(sent)
       this.notify.success('Đã ghi nhận nhập kho.')
       await this.router.navigate(['/operations/stock'], { queryParams: { branch: branchCode } })
     } catch {
@@ -416,12 +418,12 @@ export class StockReceivePage {
    * The branch, the time, the reference and the note belong to the document and stay for its next ingredient. They are
    * recorded with the line before, so on their own they are no unsaved change.
    */
-  private startNextLine(): void {
+  private startNextLine(sent: ReturnType<typeof this.held>): void {
     this.setIngredient('')
     this.quantity.set('')
     this.costCleared.set(false)
     this.submitted.set(false)
-    this.entry.saved()
+    this.entry.saved({ ...sent, ingredient: '', unit: '', quantity: '', cost: '' })
     this.ingredientField()?.nativeElement.focus()
   }
 }

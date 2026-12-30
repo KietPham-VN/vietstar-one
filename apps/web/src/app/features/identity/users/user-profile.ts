@@ -131,8 +131,9 @@ export class UserProfile {
         })
         if (user) this.baseline.saved(valuesOf(user), user.version, value)
       } catch {
-        this.emailTaken.claim(this.update)
         return undefined
+      } finally {
+        this.emailTaken.settle(this.update, value.email)
       }
       this.notify.success('Đã lưu thay đổi.')
       this.refresh()

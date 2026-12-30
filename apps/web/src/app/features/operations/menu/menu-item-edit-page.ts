@@ -206,9 +206,8 @@ export class MenuItemEditPage {
       if (response?.item) {
         this.baseline.accept(draftOf(response.item), response.item.version)
         this.submitted.set(false)
-      } else {
-        this.nameTaken.claim(this.update.mutation)
       }
+      this.nameTaken.settle(this.update.mutation, draft.name)
     } finally {
       this.saving.set(false)
     }

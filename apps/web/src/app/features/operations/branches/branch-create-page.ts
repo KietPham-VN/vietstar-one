@@ -117,10 +117,10 @@ export class BranchCreatePage {
       try {
         await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.create.mutate({ ...input, idempotencyKey }))
       } catch {
-        this.codeTaken.claim(this.create)
+        this.codeTaken.settle(this.create, value.code)
         return undefined
       }
-      this.entry.saved()
+      this.entry.saved(value)
       this.queryClient.invalidate(BranchService)
       this.notify.success('Đã tạo chi nhánh.')
       const created = `/operations/branches/${input.code}`

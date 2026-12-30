@@ -290,7 +290,7 @@ export class ModifierGroupPage {
     } finally {
       this.saving.set(false)
     }
-    this.nameTaken.claim(this.command().mutation)
+    this.nameTaken.settle(this.command().mutation, draft.name)
     this.focusMistake()
   }
 }

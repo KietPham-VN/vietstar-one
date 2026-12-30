@@ -308,7 +308,7 @@ export class RoleForm {
           )
           roleId = created.role?.id
         } catch {
-          this.nameTaken.claim(this.create)
+          this.nameTaken.settle(this.create, value.name)
           return undefined
         }
         this.baseline.saved(value, 0n, value)
@@ -321,8 +321,9 @@ export class RoleForm {
         const { role: stored } = await this.update.mutate({ roleId: role.id, expectedVersion, ...input })
         if (stored) this.baseline.saved(valuesOf(stored), stored.version, value)
       } catch {
-        this.nameTaken.claim(this.update)
         return undefined
+      } finally {
+        this.nameTaken.settle(this.update, value.name)
       }
       this.notify.success('Đã lưu vai trò.')
       this.refresh()

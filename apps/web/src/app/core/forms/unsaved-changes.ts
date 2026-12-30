@@ -1,8 +1,12 @@
 import { computed, DestroyRef, DOCUMENT, effect, inject, Injectable, signal, untracked } from '@angular/core'
-import { type CanDeactivateFn, type Event, NavigationStart, Router, Scroll } from '@angular/router'
-import { filter, Observable, of, take, takeWhile } from 'rxjs'
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
+import { type CanDeactivateFn, type Event, NavigationCancel, NavigationError, NavigationStart, Router, Scroll } from '@angular/router'
+import { delay, filter, Observable, of, take, takeWhile } from 'rxjs'
 import { CurrentUser } from '../session/current-user'
 import { fingerprintOf } from './idempotency'
+
+/** How long after a failed navigation the browser asks again. */
+const REARM_MS = 1000
 
 /**
  * The staff forms on screen, and the question before leaving them loses something. The router's guard (`confirmLeaving`)
@@ -24,6 +28,17 @@ export class UnsavedChanges {
   readonly answer = signal<((leave: boolean) => void) | null>(null)
 
   constructor() {
+    // The next page could not be opened, so the form is still there. Later, because a reload for a missing script
+    // (`reloadOnStaleChunk`) follows the error, and it must not be held up.
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationError || event instanceof NavigationCancel),
+        delay(REARM_MS),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => {
+        this.givenUp.set(false)
+      })
     // Only while there is something to lose: a page that listens for no reason is not kept for the Back button.
     effect((onCleanup) => {
       const { view } = this
@@ -102,15 +117,16 @@ export function askBeforeLeaving(changed: () => boolean): void {
 
 /**
  * `askBeforeLeaving` for a form that adds something: it has changes once `values` differ from what the form opened with.
- * Call `saved` when they are stored, before the form leads on: what it holds then is nothing to lose any more.
+ * Call `saved` with the values that were sent once they are stored, before the form leads on: they are nothing to lose any
+ * more, but what was typed meanwhile is.
  */
-export function askBeforeLeavingEntry(values: () => unknown): { saved: () => void } {
+export function askBeforeLeavingEntry<T>(values: () => T): { saved: (sent: T) => void } {
   const held = () => fingerprintOf(values())
   const settled = signal(untracked(held))
   askBeforeLeaving(() => held() !== settled())
   return {
-    saved: () => {
-      settled.set(untracked(held))
+    saved: (sent) => {
+      settled.set(fingerprintOf(sent))
     },
   }
 }

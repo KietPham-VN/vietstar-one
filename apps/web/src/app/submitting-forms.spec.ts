@@ -2,6 +2,7 @@ import { Code } from '@connectrpc/connect'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { choose } from '../testing/operations-menu'
 import {
+  allByText,
   byText,
   checkboxNamed,
   click,
@@ -25,7 +26,7 @@ type Label = string | RegExp
 const field = (app: RenderedApp, label: Label) => fieldByLabel(app.root, label) as HTMLInputElement
 
 /** Opens the page and waits until its form can be sent. */
-async function open(at: string, label: Label, refusal?: Code): Promise<RenderedApp> {
+async function open(at: string, label: Label, refusal?: Parameters<typeof staffForms>[0]): Promise<RenderedApp> {
   const app = await renderApp(at, staffForms(refusal))
   await findBy(app, () => field(app, label))
   return app
@@ -204,6 +205,46 @@ describe('a form the server refuses', () => {
     await type(app, taken, `${taken.value}2`)
     expect(hasText(app.root, says)).toBe(false)
     expect(taken.getAttribute('aria-invalid')).toBe('false')
+  })
+
+  it.each<{ at: string; label: Label; button: Label }>([
+    { at: '/admin/products/p-1', label: 'Địa chỉ trang', button: 'Lưu' },
+    { at: '/admin/users/u-2', label: 'Email', button: 'Lưu' },
+    { at: '/admin/roles/r-1', label: 'Tên', button: 'Lưu' },
+    { at: '/operations/menu/items/i-1', label: 'Tên món', button: 'Lưu thay đổi' },
+    { at: '/operations/menu/modifier-groups/g-1', label: 'Tên nhóm', button: 'Lưu thay đổi' },
+  ])('says no more that a value is taken once it was saved on $at', async ({ at, label, button }) => {
+    let saves = 0
+    const app = await open(at, label, () => (++saves === 1 ? Code.AlreadyExists : undefined))
+    const marked = () => field(app, label).getAttribute('aria-invalid')
+    await type(app, field(app, label), `${field(app, label).value.replace('@', '9@')}${at.includes('users') ? '' : '9'}`)
+    await send(app, button)
+    await findBy(app, () => {
+      expect(marked()).toBe('true')
+    })
+    await send(app, button)
+    await findBy(app, () => {
+      expect(saves).toBe(2)
+      expect(marked()).toBe('false')
+    })
+  })
+
+  it('leaves out an error of another form on the page', async () => {
+    const answers = [Code.Internal]
+    const app = await open('/operations/menu/items/i-1', 'Tên món', () => answers.shift())
+    const [group] = await findBy(app, () => allByText(app.root, 'vs-item-modifier-groups button', /^Bỏ nhóm/))
+    if (!group) throw new Error('the item has no group')
+    await click(app, group)
+    await click(app, byText(app.root, 'button', 'Lưu nhóm tùy chọn'))
+    await findBy(app, () => {
+      expect(app.root.querySelector('vs-item-modifier-groups vs-error-alert')).not.toBeNull()
+    })
+    await type(app, field(app, 'Tên món'), 'Trà')
+    await send(app, 'Lưu thay đổi')
+    await findBy(app, () => {
+      expect(answers).toHaveLength(0)
+    })
+    expect(document.activeElement?.localName).not.toBe('vs-error-alert')
   })
 
   it('names a taken name of a new menu item at its field', async () => {

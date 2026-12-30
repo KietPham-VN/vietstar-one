@@ -43,7 +43,11 @@ abstract class GrantForm {
   protected readonly choiceBranchable = computed(() => this.branchAllowed(this.choice()))
 
   constructor() {
-    askBeforeLeavingEntry(this.values)
+    // A branch chosen before the scope was changed stays in the form, unseen.
+    askBeforeLeavingEntry(() => {
+      const values = this.values()
+      return values.scope === 'branch' ? values : { ...values, branchId: '' }
+    })
     // Another role or permission: system-wide is set only where nothing else is possible, and one chosen for the role
     // before is not taken over.
     effect(() => {

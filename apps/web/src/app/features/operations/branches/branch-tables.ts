@@ -253,11 +253,11 @@ export class BranchTables {
 
   protected add(): void {
     void submit(this.addModel, async () => {
-      const input = { branchId: this.branch().id, code: this.addValues().code.trim() }
-      if ((await this.send(this.keys.create, input, (key) => this.create.mutate({ ...input, idempotencyKey: key }))) !== 'done') {
-        this.codeTaken.claim(this.create)
-        return undefined
-      }
+      const { code } = this.addValues()
+      const input = { branchId: this.branch().id, code: code.trim() }
+      const sent = await this.send(this.keys.create, input, (key) => this.create.mutate({ ...input, idempotencyKey: key }))
+      this.codeTaken.settle(this.create, code)
+      if (sent !== 'done') return undefined
       // Text typed while the table was added stays: only the code just added is cleared.
       if (this.addValues().code.trim() === input.code) this.addModel().reset({ code: '' })
       this.notify.success(`Đã thêm bàn ${input.code}.`)

@@ -20,6 +20,8 @@ import { PageHeader, Panel } from '../../../shared/ui/page-header'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
 
+const loginOf = ({ username, email }: { username: string; email: string }) => `${username} ${email}`
+
 @Component({
   selector: 'vs-user-create-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -105,10 +107,10 @@ export class UserCreatePage {
   private readonly entry = askBeforeLeavingEntry(this.values)
   private readonly focusMistake = injectFocusMistake()
   /** The server does not say which of the two, so both are looked at. */
-  private readonly taken = new TakenValue(() => {
-    const { username, email } = this.values()
-    return `${username} ${email}`
-  }, 'Tên đăng nhập này hoặc email bên dưới đã được dùng. Kiểm tra cả hai.')
+  private readonly taken = new TakenValue(
+    () => loginOf(this.values()),
+    'Tên đăng nhập này hoặc email bên dưới đã được dùng. Kiểm tra cả hai.',
+  )
   protected readonly errors = {
     username: () => shownError(this.model.username()) ?? this.taken.error(),
     displayName: () => shownError(this.model.displayName()),
@@ -124,10 +126,10 @@ export class UserCreatePage {
         const res = await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.create.mutate({ ...input, idempotencyKey }))
         userId = res.user?.id
       } catch {
-        this.taken.claim(this.create)
+        this.taken.settle(this.create, loginOf(value))
         return undefined
       }
-      this.entry.saved()
+      this.entry.saved(value)
       this.queryClient.invalidate(UserService)
       await (userId
         ? this.router.navigate(['/admin/users', userId], { queryParams: { created: true } })

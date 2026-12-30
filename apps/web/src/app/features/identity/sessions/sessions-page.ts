@@ -57,7 +57,7 @@ function deviceLabel(session: Session): string {
                   <th>Bắt đầu</th>
                   <th>Hoạt động gần nhất</th>
                   <th>Hết hạn nếu không hoạt động</th>
-                  <th>Tự đăng xuất lúc</th>
+                  <th>Tự đăng xuất muộn nhất</th>
                   <th class="text-right"><span class="sr-only">Thao tác</span></th>
                 </tr>
               </thead>

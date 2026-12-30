@@ -43,15 +43,18 @@ const SUGAR = { id: 'g-1', name: 'Đường', baseUnit: BaseUnit.GRAM, active: t
 /**
  * Every service the forms use. An answer to a save holds what was sent, with the next version; the reads go on answering
  * with the record before it, so a form cannot rely on a read to know that it was saved.
- * With a `refusal` every save is answered with that code instead.
+ * With a `refusal` every save is answered with that code instead, or with the one it gives for that save. `held` keeps the
+ * answers to the saves back until it is resolved.
  */
 export const staffForms =
-  (refusal?: Code) =>
+  (refusal?: Code | (() => Code | undefined), held?: Promise<void>) =>
   (router: ConnectRouter): void => {
     const save =
       <I, O>(answer: (request: I) => O) =>
-      (request: I): O => {
-        if (refusal !== undefined) throw new ConnectError('refused', refusal)
+      async (request: I): Promise<O> => {
+        await held
+        const code = typeof refusal === 'function' ? refusal() : refusal
+        if (code !== undefined) throw new ConnectError('refused', code)
         return answer(request)
       }
     const me = currentUser(Object.values(P))
@@ -66,7 +69,7 @@ export const staffForms =
       listProducts: () => ({ products: [] }),
       createProduct: save(() => ({ product: PRODUCT })),
       uploadProductImage: save(() => ({ product: PRODUCT })),
-      updateProduct: save(({ fields }) => ({ product: { ...PRODUCT, priceVnd: fields?.priceVnd, version: 2n } })),
+      updateProduct: save(({ fields }) => ({ product: { ...PRODUCT, slug: fields?.slug, priceVnd: fields?.priceVnd, version: 2n } })),
     })
     router.service(PublicCatalogService, { getSiteContact: () => ({ contact: CONTACT }) })
     router.service(SiteSettingsService, {
@@ -102,6 +105,7 @@ export const staffForms =
       getMenu: menuFixture,
       ...menuLists(),
       createMenuItem: save(() => ({})),
+      setItemModifierGroups: save(() => ({ item: menuFixture().items[0] })),
       updateMenuItem: save(({ name }) => ({ item: { ...menuFixture().items[0], name, version: 5n } })),
       createModifierGroup: save(() => ({})),
       updateModifierGroup: save(({ name }) => ({ group: { ...menuFixture().modifierGroups[0], name, version: 3n } })),

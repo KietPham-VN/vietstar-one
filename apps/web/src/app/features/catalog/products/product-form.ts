@@ -319,10 +319,8 @@ export class ProductForm {
     void submit(this.model, async () => {
       const sent = this.values()
       const stored = await this.save()(sent, expectedVersion)
-      if (!stored) {
-        this.slugTaken.claim(this.command())
-        return undefined
-      }
+      this.slugTaken.settle(this.command(), sent.slug)
+      if (!stored) return undefined
       this.baseline.saved(productValues(stored), stored.version, sent)
       await this.leave()?.(stored)
       return undefined

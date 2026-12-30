@@ -57,12 +57,19 @@ const arrives = (app: RenderedApp, at: string | RegExp) =>
 /** Whether closing or reloading the tab is held up. */
 const tabHeld = () => !window.dispatchEvent(new window.Event('beforeunload', { cancelable: true }))
 
+/** The guard waits for a reload that a missing script may cause. */
+const HELD_AGAIN = { timeout: 3000 }
+
 interface Page {
   name: string
   at: string
   label: string | RegExp
   /** Opens the form on the page. */
   open?: (app: RenderedApp) => Promise<void>
+}
+
+const typeAll = async (app: RenderedApp, values: readonly (readonly [string | RegExp, string])[]) => {
+  for (const [label, value] of values) await type(app, field(app, label), value)
 }
 
 const PAGES: Page[] = [
@@ -86,8 +93,13 @@ const PAGES: Page[] = [
   { name: 'goods received', at: '/operations/stock/receive', label: 'Số chứng từ' },
 ]
 
-async function open(at: string, label: string | RegExp, ready?: (app: RenderedApp) => Promise<void>): Promise<RenderedApp> {
-  const app = await renderApp(at, staffForms())
+async function open(
+  at: string,
+  label: string | RegExp,
+  ready?: (app: RenderedApp) => Promise<void>,
+  held?: Promise<void>,
+): Promise<RenderedApp> {
+  const app = await renderApp(at, staffForms(undefined, held))
   if (ready) await findBy(app, () => ready(app))
   await findBy(app, () => field(app, label))
   return app
@@ -244,10 +256,6 @@ describe('leaving a form that was saved', () => {
     expect(asked()).toBe(false)
   })
 
-  const typeAll = async (app: RenderedApp, values: readonly (readonly [string | RegExp, string])[]) => {
-    for (const [label, value] of values) await type(app, field(app, label), value)
-  }
-
   it('leads on from a new product', async () => {
     const app = await open('/admin/products/new', 'Tên sản phẩm')
     await type(app, field(app, 'Tên sản phẩm'), 'Máy xay EK43')
@@ -350,6 +358,121 @@ describe('leaving a form that was saved', () => {
     await press(app, 'Ghi nhận nhập kho')
     await arrives(app, /^\/operations\/stock\?/)
     expect(asked()).toBe(false)
+  })
+})
+
+describe('what is typed while the form is being saved', () => {
+  /** Types without waiting for the application, which does not settle while the answer is held. */
+  const typeHeld = (app: RenderedApp, label: string, value: string) => {
+    const control = field(app, label)
+    control.value = value
+    control.dispatchEvent(new window.Event('input', { bubbles: true }))
+  }
+
+  it.each<{ at: string; values: [string, string][]; button: string }>([
+    {
+      at: '/admin/users/new',
+      values: [
+        ['Tên đăng nhập', 'an.nguyen'],
+        ['Email', 'an@example.test'],
+        ['Tên hiển thị', 'An'],
+      ],
+      button: 'Tạo người dùng',
+    },
+    {
+      at: '/operations/branches/new',
+      values: [
+        ['Mã chi nhánh', 'Q1'],
+        ['Tên chi nhánh', 'Quận 1'],
+        ['Địa chỉ', '1 Lê Lợi'],
+      ],
+      button: 'Tạo chi nhánh',
+    },
+  ])('is not taken for saved on $at', async ({ at, values, button }) => {
+    const { promise, open: answerSave } = gate()
+    const [label] = values.at(-1) ?? ['']
+    const app = await open(at, label, undefined, promise)
+    await typeAll(app, values)
+    byText(app.root, 'button', button).click()
+    typeHeld(app, label, 'Khác')
+    answerSave()
+    await answer(app, 'Ở lại')
+    expect(field(app, label).value).toBe('Khác')
+  })
+
+  it('is not taken for saved on a new menu item', async () => {
+    const { promise, open: answerSave } = gate()
+    const app = await open('/operations/menu/items/new', 'Tên món', undefined, promise)
+    await choose(app, field(app, 'Danh mục'), 'c-1')
+    await click(app, checkboxNamed(app.root, 'Món chỉ có một cỡ'))
+    await typeAll(app, [
+      ['Tên món', 'Trà đào'],
+      ['Giá (VND)', '39.000'],
+    ])
+    byText(app.root, 'button', 'Thêm món').click()
+    typeHeld(app, 'Tên món', 'Trà vải')
+    answerSave()
+    await answer(app, 'Ở lại')
+    expect(field(app, 'Tên món').value).toBe('Trà vải')
+  })
+
+  it.each(['Ghi nhận và nhập tiếp', 'Ghi nhận nhập kho'])('is not taken for saved after "%s"', async (button) => {
+    const { promise, open: answerSave } = gate()
+    const app = await open('/operations/stock/receive', 'Nguyên liệu', undefined, promise)
+    await choose(app, field(app, 'Nguyên liệu'), 'g-1')
+    await choose(app, field(app, 'Đơn vị'), field(app, 'Đơn vị').querySelectorAll('option')[1]?.value ?? '')
+    await typeAll(app, [
+      ['Số lượng', '2'],
+      [/^Đơn giá/, '20'],
+      ['Số chứng từ', 'PN-01'],
+    ])
+    byText(app.root, 'button', button).click()
+    typeHeld(app, 'Số chứng từ', 'PN-02')
+    answerSave()
+    if (button === 'Ghi nhận nhập kho') await answer(app, 'Ở lại')
+    else
+      await findBy(app, () => {
+        expect(field(app, 'Số lượng').value).toBe('')
+      })
+    expect(field(app, 'Số chứng từ').value).toBe('PN-02')
+    expect(tabHeld()).toBe(true)
+  })
+})
+
+describe('a page that cannot be opened', () => {
+  it('leaves the form guarded', async () => {
+    const app = await open('/admin/users/new', 'Email')
+    await type(app, field(app, 'Email'), 'an@example.test')
+    const router = TestBed.inject(Router)
+    router.resetConfig([{ path: 'broken', loadComponent: () => Promise.reject(new Error('broken')) }, ...router.config])
+    const opened = router.navigateByUrl('/broken').catch(() => false)
+    await answer(app, 'Bỏ thay đổi')
+    await opened
+    await vi.waitFor(() => {
+      expect(tabHeld()).toBe(true)
+    }, HELD_AGAIN)
+    expect(field(app, 'Email').value).toBe('an@example.test')
+  })
+})
+
+describe('a branch chosen for a role, then no scope', () => {
+  it('is nothing to lose', async () => {
+    const app = await open('/admin/users/u-2?tab=access', 'Vai trò')
+    const pick = async (id: string, value: string) => {
+      const select = await findBy(app, () => {
+        const found = document.getElementById(id)
+        if (!found?.querySelector(`[value="${value}"]:enabled`)) throw new Error(`${value} cannot be chosen`)
+        return found as HTMLSelectElement
+      })
+      select.value = value
+      select.dispatchEvent(new window.Event('input', { bubbles: true }))
+      await app.stable()
+    }
+    await pick('assign-scope', 'branch')
+    await pick('assign-branch', 'b-1')
+    expect(tabHeld()).toBe(true)
+    await pick('assign-scope', '')
+    expect(tabHeld()).toBe(false)
   })
 })
 
