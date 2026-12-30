@@ -1,18 +1,19 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { form, FormField, submit, validate } from '@angular/forms/signals'
 import { Router, RouterLink } from '@angular/router'
-import { Code } from '@connectrpc/connect'
 import { BranchService } from '@vietstar/api-client/operations/branches'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { TakenValue } from '../../../core/forms/taken-value'
 import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { canOpenStaffPath } from '../../../core/routing/staff-routes'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { invalid, textError } from '../shared/validation'
@@ -30,7 +31,7 @@ const CODE_PATTERN = /^[A-Z0-9]{2,10}$/
       <form novalidate (submit)="$event.preventDefault(); save()">
         <div class="space-y-4 p-4">
           @if (create.error()) {
-            <vs-error-alert [error]="create.error()" [overrides]="overrides" />
+            <vs-error-alert [error]="create.error()" />
           }
           <div class="grid gap-4 sm:grid-cols-2">
             <vs-form-field label="Mã chi nhánh" for="branch-code" [required]="true" [error]="errors.code()" [hint]="codeHint">
@@ -89,7 +90,6 @@ export class BranchCreatePage {
   protected readonly create = injectMutation(BranchService.method.createBranch)
   protected readonly describedBy = describedBy
   protected readonly codeHint = 'Từ 2 đến 10 chữ in hoa hoặc chữ số, ví dụ Q1. Không đổi được sau khi tạo.'
-  protected readonly overrides = { [Code.AlreadyExists]: 'Mã chi nhánh này đã được dùng.' }
 
   private readonly values = signal({ code: '', name: '', address: '' })
   protected readonly model = form(this.values, (path) => {
@@ -100,8 +100,10 @@ export class BranchCreatePage {
     validate(path.address, ({ value }) => invalid(textError(value(), 300)))
   })
   private readonly entry = askBeforeLeavingEntry(this.values)
+  private readonly focusMistake = injectFocusMistake()
+  private readonly codeTaken = new TakenValue(() => this.values().code, 'Mã chi nhánh này đã được dùng.')
   protected readonly errors = {
-    code: () => shownError(this.model.code()),
+    code: () => shownError(this.model.code()) ?? this.codeTaken.error(),
     name: () => shownError(this.model.name()),
     address: () => shownError(this.model.address()),
   }
@@ -113,6 +115,7 @@ export class BranchCreatePage {
       try {
         await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.create.mutate({ ...input, idempotencyKey }))
       } catch {
+        this.codeTaken.claim(this.create)
         return undefined
       }
       this.entry.saved()
@@ -121,6 +124,6 @@ export class BranchCreatePage {
       const created = `/operations/branches/${input.code}`
       await this.router.navigateByUrl(this.canOpen(created) ? created : this.back())
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 }

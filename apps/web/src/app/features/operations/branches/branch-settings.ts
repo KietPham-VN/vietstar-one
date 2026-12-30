@@ -13,6 +13,7 @@ import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -150,6 +151,7 @@ export class BranchSettings {
     validate(path.address, ({ value }) => invalid(textError(value(), 300)))
   })
   protected readonly baseline = signalFormBaseline(this.values, this.model)
+  private readonly focusMistake = injectFocusMistake()
   protected readonly errors = {
     name: () => shownError(this.model.name()),
     address: () => shownError(this.model.address()),
@@ -190,7 +192,7 @@ export class BranchSettings {
       this.queryClient.invalidate(BranchService)
       this.notify.success('Đã lưu thông tin chi nhánh.')
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 
   protected async apply(action: 'deactivate' | 'reactivate'): Promise<void> {

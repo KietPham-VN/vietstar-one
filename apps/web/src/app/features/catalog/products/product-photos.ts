@@ -25,6 +25,7 @@ import { askBeforeLeaving, askBeforeLeavingEntry } from '../../../core/forms/uns
 import { injectMutation } from '../../../core/query/query'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Hint } from '../../../shared/ui/hint'
 import { Panel } from '../../../shared/ui/page-header'
@@ -94,6 +95,7 @@ export class PhotoUploadForm {
   protected readonly upload = injectMutation(ProductService.method.uploadProductImage)
   protected readonly accept = ACCEPTED_IMAGE_TYPES.join(',')
   protected readonly describedBy = describedBy
+  private readonly focusMistake = injectFocusMistake()
   private readonly values = signal<{ file: File | null; altText: string }>({ file: null, altText: '' })
   protected readonly model = form(this.values, (path) => {
     validate(path.file, ({ value }) => {
@@ -131,7 +133,7 @@ export class PhotoUploadForm {
   }
 
   protected save(): void {
-    void submit(this.model, () => this.send())
+    void submit(this.model, () => this.send()).then(this.focusMistake)
   }
 
   private async send(): Promise<undefined> {
@@ -193,6 +195,7 @@ export class AltTextForm {
   readonly index = input.required<number>()
   readonly editable = input.required<boolean>()
   private readonly store = injectStoreProduct()
+  private readonly focusMistake = injectFocusMistake()
   protected readonly update = injectMutation(ProductService.method.updateProductImage)
   /** A new saved caption (or another image) replaces the edit, as the legacy form's key did. */
   private readonly value = linkedSignal(() => this.image().altText)
@@ -221,7 +224,7 @@ export class AltTextForm {
         // Shown by the error alert.
       }
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 }
 

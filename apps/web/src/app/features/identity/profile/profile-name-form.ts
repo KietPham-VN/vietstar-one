@@ -11,6 +11,7 @@ import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 
 /** The server's limit (identity `DisplayName`). */
@@ -59,6 +60,7 @@ export class ProfileNameForm {
 
   private readonly queries = inject(QueryClient)
   private readonly notify = inject(NzMessageService)
+  private readonly focusMistake = injectFocusMistake()
   protected readonly update = injectMutation(AuthService.method.updateMyProfile)
   protected readonly describedBy = describedBy
 
@@ -97,6 +99,6 @@ export class ProfileNameForm {
       this.queries.invalidate(AuthService)
       this.closed.emit(true)
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 }

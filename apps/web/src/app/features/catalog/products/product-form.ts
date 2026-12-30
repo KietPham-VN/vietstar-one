@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, effect, input, signal, untracked } from '@angular/core'
 import { applyEach, disabled, form, FormField, maxLength, submit, validate } from '@angular/forms/signals'
+import type { DescMessage } from '@bufbuild/protobuf'
 import { LucidePlus, LucideTrash } from '@lucide/angular'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
@@ -7,13 +8,24 @@ import type { Product } from '@vietstar/api-client/catalog'
 import { CATEGORY_LABELS, CONDITION_LABELS } from '../../../core/catalog/catalog-codes'
 import { CATEGORY_LIST, CONDITION_LIST, slugify } from '../../../core/catalog/catalog'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
+import { TakenValue } from '../../../core/forms/taken-value'
 import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
-import { ChangedElsewhereAlert } from '../../../shared/ui/alerts'
+import type { MutationRef } from '../../../core/query/query'
+import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Hint } from '../../../shared/ui/hint'
 import { Panel } from '../../../shared/ui/page-header'
 import { EMPTY_PRODUCT, MAX_SPECIFICATIONS, type ProductFormValues, productValues } from './product-form-values'
-import { choiceError, lengthError, PRODUCT_LIMITS, priceError, slugError, specificationsError } from './product-validation'
+import {
+  choiceError,
+  lengthError,
+  PRODUCT_LIMITS,
+  priceError,
+  slugError,
+  specificationProblem,
+  specificationsError,
+} from './product-validation'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
 
@@ -21,10 +33,23 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
 @Component({
   selector: 'vs-product-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormField, LucidePlus, LucideTrash, NzButtonModule, NzInputModule, ChangedElsewhereAlert, FormFieldFrame, Hint, Panel],
+  imports: [
+    FormField,
+    LucidePlus,
+    LucideTrash,
+    NzButtonModule,
+    NzInputModule,
+    ChangedElsewhereAlert,
+    ErrorAlert,
+    FormFieldFrame,
+    Hint,
+    Panel,
+  ],
   template: `
     <form novalidate class="block space-y-4" (submit)="$event.preventDefault(); submitForm()">
-      <ng-content select="[vsError]" />
+      @if (command().error()) {
+        <vs-error-alert [error]="command().error()" />
+      }
       <vs-changed-elsewhere-alert [baseline]="baseline" />
       <vs-panel title="Thông tin">
         <div class="grid gap-4 p-4 sm:grid-cols-2">
@@ -143,10 +168,22 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
           @for (spec of model.specifications; track $index; let i = $index) {
             <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-end gap-2">
               <vs-form-field [label]="'Thông số ' + (i + 1)" [for]="'spec-label-' + i">
-                <input nz-input [id]="'spec-label-' + i" [formField]="spec.label" />
+                <input
+                  nz-input
+                  [id]="'spec-label-' + i"
+                  [formField]="spec.label"
+                  [attr.aria-invalid]="wrongSpec(i) === 'label'"
+                  [attr.aria-describedby]="wrongSpec(i) === 'label' ? 'specifications-error' : null"
+                />
               </vs-form-field>
               <vs-form-field label="Giá trị" [for]="'spec-value-' + i">
-                <input nz-input [id]="'spec-value-' + i" [formField]="spec.value" />
+                <input
+                  nz-input
+                  [id]="'spec-value-' + i"
+                  [formField]="spec.value"
+                  [attr.aria-invalid]="wrongSpec(i) === 'value'"
+                  [attr.aria-describedby]="wrongSpec(i) === 'value' ? 'specifications-error' : null"
+                />
               </vs-form-field>
               <button nz-button nzType="text" type="button" vsHint [attr.aria-label]="'Xóa thông số ' + (i + 1)" (click)="removeSpec(i)">
                 <svg lucideTrash class="size-4" aria-hidden="true"></svg>
@@ -156,7 +193,7 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
             <p class="text-body-md text-muted">Chưa có thông số nào.</p>
           }
           @if (err.specifications()) {
-            <p role="alert" class="text-body-sm text-error">{{ err.specifications() }}</p>
+            <p id="specifications-error" role="alert" class="text-body-sm text-error">{{ err.specifications() }}</p>
           }
           @if (values().specifications.length < maxSpecifications) {
             <button nz-button nzSize="small" type="button" (click)="addSpec()">
@@ -185,6 +222,8 @@ export class ProductForm {
   readonly disabled = input(false)
   readonly submitLabel = input.required<string>()
   readonly submittingLabel = input.required<string>()
+  /** The command `save` sends, for its error. */
+  readonly command = input.required<Pick<MutationRef<DescMessage, DescMessage>, 'error' | 'reset'>>()
   /** Receives the version the edits are based on (see EditBaseline); answers with the stored product, or nothing when refused. */
   readonly save = input.required<(values: ProductFormValues, expectedVersion: bigint) => Promise<Product | undefined>>()
   /** Where a stored product leads, once the form has nothing left to lose. */
@@ -230,9 +269,11 @@ export class ProductForm {
     validate(path.specifications, ({ value }) => message(specificationsError(value())))
   })
   protected readonly baseline = signalFormBaseline(this.values, this.model)
+  private readonly focusMistake = injectFocusMistake()
+  private readonly slugTaken = new TakenValue(() => this.values().slug, 'Slug này đã được dùng cho một sản phẩm khác.')
   protected readonly err = {
     name: () => shownError(this.model.name()),
-    slug: () => shownError(this.model.slug()),
+    slug: () => shownError(this.model.slug()) ?? this.slugTaken.error(),
     brand: () => shownError(this.model.brand()),
     model: () => shownError(this.model.model()),
     category: () => shownError(this.model.category()),
@@ -277,10 +318,19 @@ export class ProductForm {
     void submit(this.model, async () => {
       const sent = this.values()
       const stored = await this.save()(sent, expectedVersion)
-      if (!stored) return undefined
+      if (!stored) {
+        this.slugTaken.claim(this.command())
+        return undefined
+      }
       this.baseline.saved(productValues(stored), stored.version, sent)
       await this.leave()?.(stored)
       return undefined
-    })
+    }).then(this.focusMistake)
+  }
+
+  /** The part of the row that is missing or too long, once the rows are checked. */
+  protected wrongSpec(index: number): 'label' | 'value' | undefined {
+    const row = this.values().specifications[index]
+    return row && this.err.specifications() ? specificationProblem(row)?.part : undefined
   }
 }

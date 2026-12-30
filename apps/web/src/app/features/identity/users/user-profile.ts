@@ -7,11 +7,13 @@ import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { emailError, requiredError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
+import { TakenValue } from '../../../core/forms/taken-value'
 import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { P } from '../../../core/identity/permissions'
 import { injectMutation } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { DateTime, describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
 import { injectRefreshAccess } from '../shared/access'
@@ -97,9 +99,11 @@ export class UserProfile {
     validate(path.email, ({ value }) => message(emailError(value())))
   })
   protected readonly baseline = signalFormBaseline(this.values, this.model)
+  private readonly focusMistake = injectFocusMistake()
+  private readonly emailTaken = new TakenValue(() => this.values().email, 'Email này đã được dùng cho một người dùng khác.')
   protected readonly errors = {
     displayName: () => shownError(this.model.displayName()),
-    email: () => shownError(this.model.email()),
+    email: () => shownError(this.model.email()) ?? this.emailTaken.error(),
   }
 
   constructor() {
@@ -127,11 +131,12 @@ export class UserProfile {
         })
         if (user) this.baseline.saved(valuesOf(user), user.version, value)
       } catch {
+        this.emailTaken.claim(this.update)
         return undefined
       }
       this.notify.success('Đã lưu thay đổi.')
       this.refresh()
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 }

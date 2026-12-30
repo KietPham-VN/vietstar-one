@@ -43,13 +43,21 @@ export function choiceError(value: string): string | undefined {
   return value ? undefined : 'Vui lòng nhập trường này.'
 }
 
-/** Every row needs both a label and a value, each within its limit. */
-export function specificationsError(rows: ProductFormValues['specifications']): string | undefined {
-  if (rows.some(({ label, value }) => Boolean(label.trim()) !== Boolean(value.trim()))) {
-    return 'Nhập đủ tên và giá trị cho mỗi thông số.'
+/** What is wrong with a row, and with which part of it: it needs both a label and a value, each within its limit. */
+export function specificationProblem(
+  row: ProductFormValues['specifications'][number],
+): { part: 'label' | 'value'; message: string } | undefined {
+  const label = length(row.label.trim())
+  const value = length(row.value.trim())
+  if ((label === 0) !== (value === 0)) {
+    return { part: label === 0 ? 'label' : 'value', message: 'Nhập đủ tên và giá trị cho mỗi thông số.' }
   }
-  if (rows.some(({ label, value }) => length(label.trim()) > PRODUCT_LIMITS.specLabel || length(value.trim()) > PRODUCT_LIMITS.specValue)) {
-    return `Tối đa ${PRODUCT_LIMITS.specValue} ký tự.`
-  }
+  if (label > PRODUCT_LIMITS.specLabel) return { part: 'label', message: `Tên thông số tối đa ${PRODUCT_LIMITS.specLabel} ký tự.` }
+  if (value > PRODUCT_LIMITS.specValue) return { part: 'value', message: `Giá trị tối đa ${PRODUCT_LIMITS.specValue} ký tự.` }
   return undefined
+}
+
+/** The problem of the first row that has one. */
+export function specificationsError(rows: ProductFormValues['specifications']): string | undefined {
+  return rows.map(specificationProblem).find(Boolean)?.message
 }

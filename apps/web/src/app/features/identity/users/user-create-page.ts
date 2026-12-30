@@ -7,10 +7,12 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { emailError, requiredError, usernameError } from '../../../core/format/validation'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { TakenValue } from '../../../core/forms/taken-value'
 import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ErrorAlert } from '../../../shared/ui/alerts'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 
@@ -97,8 +99,14 @@ export class UserCreatePage {
     validate(path.email, ({ value }) => message(emailError(value())))
   })
   private readonly entry = askBeforeLeavingEntry(this.values)
+  private readonly focusMistake = injectFocusMistake()
+  /** The server does not say which of the two, so both are looked at. */
+  private readonly taken = new TakenValue(() => {
+    const { username, email } = this.values()
+    return `${username} ${email}`
+  }, 'Tên đăng nhập này hoặc email bên dưới đã được dùng. Kiểm tra cả hai.')
   protected readonly errors = {
-    username: () => shownError(this.model.username()),
+    username: () => shownError(this.model.username()) ?? this.taken.error(),
     displayName: () => shownError(this.model.displayName()),
     email: () => shownError(this.model.email()),
   }
@@ -112,6 +120,7 @@ export class UserCreatePage {
         const res = await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.create.mutate({ ...input, idempotencyKey }))
         userId = res.user?.id
       } catch {
+        this.taken.claim(this.create)
         return undefined
       }
       this.entry.saved()
@@ -120,6 +129,6 @@ export class UserCreatePage {
         ? this.router.navigate(['/admin/users', userId], { queryParams: { created: true } })
         : this.router.navigate(['/admin/users']))
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 }

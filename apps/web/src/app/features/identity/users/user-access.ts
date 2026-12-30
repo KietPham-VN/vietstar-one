@@ -17,6 +17,7 @@ import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { DetailLink } from '../../../shared/ui/detail-link'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { DateTime, describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -41,6 +42,7 @@ abstract class GrantForm {
     validate(path.branchId, ({ value, valueOf }) => message(valueOf(path.scope) === 'branch' ? requiredError(value()) : undefined))
     validate(path.scope, ({ value }) => message(requiredError(value())))
   })
+  private readonly focusMistake = injectFocusMistake()
   protected readonly choice = computed(() => this.values().choice)
   protected readonly choiceError = () => shownError(this.model.choice())
   protected readonly describedBy = describedBy
@@ -82,7 +84,7 @@ abstract class GrantForm {
         this.model().reset({ ...EMPTY })
       }
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 }
 

@@ -29,6 +29,7 @@ import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { DateTimePicker, readDateTime } from '../../../shared/ui/date-time-picker'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { combineQueries, QueryState } from '../../../shared/ui/query-state'
@@ -211,6 +212,8 @@ const UNANSWERED = 'Máy chủ chưa trả lời, nên chưa rõ hàng đã đư
                       maxlength="60"
                       [ngModel]="reference()"
                       (ngModelChange)="reference.set($event)"
+                      [attr.aria-invalid]="!!shown()['reference']"
+                      [attr.aria-describedby]="describedBy('receipt-reference', shown()['reference'])"
                     />
                   </vs-form-field>
                   <vs-form-field label="Ghi chú" for="receipt-note" [error]="shown()['note']" class="sm:col-span-2">
@@ -222,6 +225,8 @@ const UNANSWERED = 'Máy chủ chưa trả lời, nên chưa rõ hàng đã đư
                       maxlength="200"
                       [ngModel]="note()"
                       (ngModelChange)="note.set($event)"
+                      [attr.aria-invalid]="!!shown()['note']"
+                      [attr.aria-describedby]="describedBy('receipt-note', shown()['note'])"
                     />
                   </vs-form-field>
                 </div>
@@ -301,6 +306,7 @@ export class StockReceivePage {
   /** Where the receipt being sent leads: to the stock, or to the next line here. */
   protected readonly saving = signal<'leave' | 'stay' | undefined>(undefined)
   private readonly submitted = signal(false)
+  private readonly focusMistake = injectFocusMistake()
 
   private readonly ingredient = computed(() => this.ingredients().find((i) => i.id === this.ingredientId()))
   protected readonly units = computed(() => receiptUnits(this.ingredient()))
@@ -367,7 +373,11 @@ export class StockReceivePage {
     this.clock.set(Date.now())
     const unit = this.selectedUnit()
     const at = this.receivedInstant()
-    if (!unit || !at || Object.keys(this.errors()).length > 0 || this.saving()) return
+    if (this.saving()) return
+    if (!unit || !at || Object.keys(this.errors()).length > 0) {
+      this.focusMistake()
+      return
+    }
     const input = {
       branchId: this.branchId(),
       ingredientId: this.ingredientId(),
@@ -396,6 +406,7 @@ export class StockReceivePage {
       await this.router.navigate(['/operations/stock'], { queryParams: { branch: branchCode } })
     } catch {
       // The error alert shows the server's answer.
+      this.focusMistake()
     } finally {
       this.saving.set(undefined)
     }

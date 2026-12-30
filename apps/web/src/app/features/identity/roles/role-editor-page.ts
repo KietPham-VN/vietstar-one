@@ -16,6 +16,7 @@ import { compareCodeUnits } from '../../../core/format/text'
 import { requiredError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { TakenValue } from '../../../core/forms/taken-value'
 import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { permissionLabel, roleDescriptionLabel, roleNameLabel } from '../../../core/identity/labels'
 import { P } from '../../../core/identity/permissions'
@@ -24,6 +25,7 @@ import { QueryClient } from '../../../core/query/query-client'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -243,7 +245,9 @@ export class RoleForm {
     validate(path.name, ({ value }) => message(requiredError(value())))
   })
   protected readonly baseline = signalFormBaseline(this.values, this.model)
-  protected readonly nameError = () => shownError(this.model.name())
+  private readonly focusMistake = injectFocusMistake()
+  private readonly nameTaken = new TakenValue(() => this.values().name, 'Tên này đã được dùng cho một vai trò khác.')
+  protected readonly nameError = () => shownError(this.model.name()) ?? this.nameTaken.error()
 
   constructor() {
     askBeforeLeaving(this.baseline.dirty)
@@ -299,6 +303,7 @@ export class RoleForm {
           )
           roleId = created.role?.id
         } catch {
+          this.nameTaken.claim(this.create)
           return undefined
         }
         this.baseline.saved(value, 0n, value)
@@ -311,12 +316,13 @@ export class RoleForm {
         const { role: stored } = await this.update.mutate({ roleId: role.id, expectedVersion, ...input })
         if (stored) this.baseline.saved(valuesOf(stored), stored.version, value)
       } catch {
+        this.nameTaken.claim(this.update)
         return undefined
       }
       this.notify.success('Đã lưu vai trò.')
       this.refresh()
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 
   protected async confirmRemove(): Promise<void> {

@@ -5,15 +5,17 @@ import { MenuService, type ModifierGroup } from '@vietstar/api-client/operations
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { P } from '../../../core/identity/permissions'
+import { TakenValue } from '../../../core/forms/taken-value'
 import { injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { textError } from '../shared/validation'
-import { injectDraftBaseline, injectMenuCommand, MENU_ERRORS } from './menu-command'
+import { injectDraftBaseline, injectMenuCommand, MENU_ERRORS, NAME_TAKEN } from './menu-command'
 import { type PricedRow, pricedRowErrors, PricedRows, rowChanges, rowsFrom } from './priced-rows'
 import { MenuStatus, StatusToggle } from './status-toggle'
 
@@ -217,7 +219,12 @@ export class ModifierGroupPage {
   })
   private readonly submitted = signal(false)
   private readonly errors = computed(() => modifierGroupErrors(this.draft()))
-  protected readonly shown = computed(() => (this.submitted() ? this.errors() : {}))
+  private readonly focusMistake = injectFocusMistake()
+  private readonly nameTaken = new TakenValue(() => this.draft().name, NAME_TAKEN)
+  protected readonly shown = computed<Record<string, string>>(() => {
+    const taken = this.nameTaken.error()
+    return { ...(taken && { name: taken }), ...(this.submitted() && this.errors()) }
+  })
   /** A new group can always be sent; an edited one against the values last accepted. */
   protected readonly dirty = computed(() => !this.group() || this.baseline.dirty())
 
@@ -239,7 +246,11 @@ export class ModifierGroupPage {
 
   protected async save(): Promise<void> {
     this.submitted.set(true)
-    if (Object.keys(this.errors()).length > 0 || this.saving()) return
+    if (this.saving()) return
+    if (Object.keys(this.errors()).length > 0) {
+      this.focusMistake()
+      return
+    }
     const draft = this.draft()
     const values = { name: draft.name.trim(), minSelected: Number(draft.min.trim()), maxSelected: Number(draft.max.trim()) }
     const modifiers = rowChanges(draft.modifiers)
@@ -255,12 +266,15 @@ export class ModifierGroupPage {
         }
       } else {
         const input = { ...values, modifiers: modifiers.map(({ name, priceVnd }) => ({ name, priceVnd })) }
-        if (!(await this.create.run(input, 'Đã thêm nhóm tùy chọn.'))) return
-        this.baseline.accept(draft, 0n)
-        await this.router.navigate(['/operations/menu'])
+        if (await this.create.run(input, 'Đã thêm nhóm tùy chọn.')) {
+          this.baseline.accept(draft, 0n)
+          await this.router.navigate(['/operations/menu'])
+        }
       }
     } finally {
       this.saving.set(false)
     }
+    this.nameTaken.claim(this.command().mutation)
+    this.focusMistake()
   }
 }

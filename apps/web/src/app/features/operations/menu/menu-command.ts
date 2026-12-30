@@ -9,11 +9,14 @@ import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { injectMutation, type MutationRef } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 
+/** Another item, group or category of the menu has the name. */
+export const NAME_TAKEN = 'Tên này đã được dùng. Chọn tên khác.'
+
 /** The menu commands' refusals in the words of the screen (ConcurrencyConflict is Aborted, a duplicate name AlreadyExists). */
 export const MENU_ERRORS: Partial<Record<Code, string>> = {
   // No claim that the latest data loaded: the read that follows a refusal can fail too, and says so itself.
   [Code.Aborted]: 'Thực đơn vừa được thay đổi ở nơi khác. Kiểm tra dữ liệu mới nhất rồi làm lại.',
-  [Code.AlreadyExists]: 'Tên này đã được dùng. Chọn tên khác.',
+  [Code.AlreadyExists]: NAME_TAKEN,
 }
 
 /** One menu command of a screen, with the idempotency key its retries share. */
