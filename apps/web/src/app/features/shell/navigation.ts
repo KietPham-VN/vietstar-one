@@ -2,22 +2,22 @@ import {
   LucideBookOpenText,
   LucideBoxes,
   LucideChartColumn,
-  LucideClipboardList,
   LucideContact,
-  LucidePhoneIncoming,
   LucideCupSoda,
-  LucideShoppingCart,
-  LucideStore,
-  LucideWheat,
+  LucideFileText,
   LucideGlobe,
-  LucideRotateCcwClock,
-  type LucideIcon,
   LucideLayoutDashboard,
   LucideMonitorSmartphone,
   LucidePackage,
+  LucidePhoneIncoming,
+  LucideRotateCcwClock,
   LucideShieldCheck,
+  LucideShoppingCart,
+  LucideStore,
   LucideUserRound,
   LucideUsers,
+  LucideWheat,
+  type LucideIcon,
 } from '@lucide/angular'
 import { P, type PermissionCode } from '../../core/identity/permissions'
 import { canOpenStaffPath } from '../../core/routing/staff-routes'
@@ -106,7 +106,7 @@ const stock = {
 const operationsAudit = {
   to: '/operations/audit',
   label: 'Nhật ký vận hành',
-  icon: LucideClipboardList,
+  icon: LucideFileText,
   permission: P.operationsAuditRead,
   hint: 'Ai đã thay đổi gì tại chi nhánh nào.',
 }
