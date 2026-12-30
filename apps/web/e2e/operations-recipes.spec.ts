@@ -346,7 +346,7 @@ test('stock is received in packs, and a takeaway sale consumes the packaging', a
   await page.getByRole('button', { name: '000 vào tiền đầu ca' }).click()
   await page.getByRole('button', { name: '0 vào tiền đầu ca', exact: true }).click()
   await page.getByRole('button', { name: '0 vào tiền đầu ca', exact: true }).click()
-  await page.getByRole('button', { name: 'Mở ca với 500.000 đ' }).click()
+  await page.getByRole('button', { name: 'Mở ca với 500.000' }).click()
   await page.getByRole('button', { name: new RegExp(`^${ITEM} · M`) }).click()
   const sheet = page.getByRole('dialog', { name: ITEM })
   await sheet.getByRole('button', { name: `Thêm 1 × ${ITEM} · M` }).click()

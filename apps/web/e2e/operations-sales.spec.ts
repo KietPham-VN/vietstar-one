@@ -175,10 +175,10 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await page.getByRole('button', { name: '0 vào tiền đầu ca', exact: true }).click()
   await expect(page.getByLabel('Tiền đầu ca (VND)')).toHaveValue('500.000')
   await checkSizes(page, 'open-shift', () => expect(page.getByRole('heading', { name: 'Mở ca' })).toBeVisible())
-  await page.getByRole('button', { name: 'Mở ca với 500.000 đ' }).click()
+  await page.getByRole('button', { name: 'Mở ca với 500.000' }).click()
 
   await late.getByLabel('Tiền đầu ca (VND)').fill('100000')
-  await late.getByRole('button', { name: 'Mở ca với 100.000 đ' }).click()
+  await late.getByRole('button', { name: 'Mở ca với 100.000' }).click()
   await expect(late.getByText('Chi nhánh đã có ca đang mở. Tải lại để bán hàng trong ca đó.')).toBeVisible()
   await late.close()
 

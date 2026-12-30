@@ -76,7 +76,7 @@ import { PosSession } from './pos-session'
           @if (opening.isPending()) {
             <span class="vs-spinner" aria-hidden="true"></span>
           }
-          Mở ca với {{ amount() === null ? '…' : vnd(amount()) }} đ
+          Mở ca với {{ amount() === null ? '…' : vnd(amount()) }}
         </button>
       </section>
     </form>
