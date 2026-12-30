@@ -127,12 +127,14 @@ try {
         }
     }
 
-    Test-Case 'an up that waited for the lock does not go past a stack made on the other engine meanwhile' {
-        Reset-Work
-        Assert-RuntimeStillRight @{ Name = 'podman' } 'vietstar-one-demo' $own
-        Set-CreatedStack '{ "container_runtime": "docker" }'
-        Assert-RuntimeStillRight @{ Name = 'docker' } 'vietstar-one-demo' $own
-        Assert-Fails { Assert-RuntimeStillRight @{ Name = 'podman' } 'vietstar-one-demo' $own } '*was created on docker meanwhile*Nothing was changed.*'
+    Test-Case 'a command that waited for the lock does not go past a stack made on the other engine meanwhile' {
+        foreach ($changes in $true, $false) {
+            Reset-Work
+            Assert-RuntimeStillRight @{ Name = 'podman' } 'vietstar-one-demo' $own -Changes:$changes
+            Set-CreatedStack '{ "container_runtime": "docker" }'
+            Assert-RuntimeStillRight @{ Name = 'docker' } 'vietstar-one-demo' $own -Changes:$changes
+            Assert-Fails { Assert-RuntimeStillRight @{ Name = 'podman' } 'vietstar-one-demo' $own -Changes:$changes } '*was created on docker meanwhile*Nothing was changed.*'
+        }
     }
 
     Test-Case 'the recorded engine is used or its absence said; the other one is never tried' {

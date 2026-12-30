@@ -60,10 +60,10 @@ function Get-MonitoringRuntimeChoice([string] $Watch, [string] $StateDirectory, 
     $recorded
 }
 
-# Inside the lock of plan and up: the engine was chosen before it, and another up may have made the stack on the other
-# one since.
-function Assert-RuntimeStillRight($Runtime, [string] $Watch, [string] $StateDirectory) {
-    $choice = Get-MonitoringRuntimeChoice $Watch $StateDirectory -Changes
+# Inside the lock of plan, up and remove: the engine was chosen before it, and another up may have made the stack on the
+# other one since.
+function Assert-RuntimeStillRight($Runtime, [string] $Watch, [string] $StateDirectory, [switch] $Changes) {
+    $choice = Get-MonitoringRuntimeChoice $Watch $StateDirectory -Changes:$Changes
     if ($choice -and $choice -cne $Runtime.Name) { throw "The monitoring stack of $Watch was created on $choice meanwhile, and this command chose $($Runtime.Name). Nothing was changed. Repeat it." }
 }
 
