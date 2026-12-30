@@ -17,6 +17,7 @@ import { BackLink } from '../../../shared/ui/back-link'
 import { Can } from '../../../shared/ui/can'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { PageHeader } from '../../../shared/ui/page-header'
+import { PanelPlaceholder, TabsPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { QueryState } from '../../../shared/ui/query-state'
 import { injectRefreshAccess } from '../shared/access'
 import { AccessLookups } from '../shared/access-lookups'
@@ -134,7 +135,10 @@ export class UserHeader {
     NzAlertModule,
     NzTabsModule,
     BackLink,
+    PageHeader,
+    PanelPlaceholder,
     QueryState,
+    TabsPlaceholder,
     UserHeader,
     UserProfile,
     UserAccess,
@@ -142,10 +146,14 @@ export class UserHeader {
   ],
   template: `
     <vs-back-link to="/admin/users" label="Người dùng" />
-    <vs-query-state [query]="userQuery">
+    @if (user(); as user) {
+      <vs-user-header [user]="user" />
+    } @else {
+      <vs-page-header title="Chi tiết người dùng" />
+    }
+    <vs-query-state [query]="userQuery" [loading]="shape" loadingLabel="Đang tải người dùng…">
       <ng-template>
         @if (user(); as user) {
-          <vs-user-header [user]="user" />
           @if (isCreated()) {
             <nz-alert
               class="mb-4 block"
@@ -176,6 +184,14 @@ export class UserHeader {
         }
       </ng-template>
     </vs-query-state>
+    <ng-template #shape>
+      <vs-tabs-placeholder>
+        <div class="grid gap-4 lg:grid-cols-[1fr_380px]">
+          <vs-panel-placeholder layout="sm:grid-cols-2" />
+          <vs-panel-placeholder [fields]="3" />
+        </div>
+      </vs-tabs-placeholder>
+    </ng-template>
   `,
 })
 export class UserDetailPage {

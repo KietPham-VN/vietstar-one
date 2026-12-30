@@ -59,7 +59,7 @@ export function priceTarget(branchId: string, item: string, size: BranchMenuList
       @if (itemError()) {
         <vs-error-alert class="block px-4 pt-3" [error]="itemError()" />
       }
-      <vs-query-state [query]="pages" [compact]="true" [skeleton]="{ columns: 5 }">
+      <vs-query-state [query]="pages" [compact]="true" [skeleton]="{ columns: 4 }">
         <ng-template>
           <div class="overflow-x-auto">
             <nz-table

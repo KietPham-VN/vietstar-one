@@ -19,6 +19,7 @@ import { ErrorAlert } from '../../../shared/ui/alerts'
 import { BackLink } from '../../../shared/ui/back-link'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { PageHeader } from '../../../shared/ui/page-header'
+import { PanelPlaceholder, TabsPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { QueryState } from '../../../shared/ui/query-state'
 import { ProductDetail } from '../../site'
 import { productCapabilities, type Transition } from './product-capabilities'
@@ -223,17 +224,24 @@ export class ProductEditor {
 @Component({
   selector: 'vs-product-edit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BackLink, QueryState, ProductEditor],
+  imports: [BackLink, PageHeader, PanelPlaceholder, QueryState, TabsPlaceholder, ProductEditor],
   providers: [{ provide: EDITED_PRODUCT, useExisting: forwardRef(() => ProductEditPage) }],
   template: `
     <vs-back-link to="/admin/products" label="Sản phẩm" />
-    <vs-query-state [query]="query">
+    <!-- The editor brings the product's own header, with its actions. -->
+    @if (!query.data()) {
+      <vs-page-header title="Chi tiết sản phẩm" />
+    }
+    <vs-query-state [query]="query" [loading]="shape" loadingLabel="Đang tải sản phẩm…">
       <ng-template>
         @if (query.data()?.product; as product) {
           <vs-product-editor [product]="product" [created]="isCreated()" [tab]="activeTab()" />
         }
       </ng-template>
     </vs-query-state>
+    <ng-template #shape>
+      <vs-tabs-placeholder><vs-panel-placeholder class="max-w-4xl" [fields]="8" layout="sm:grid-cols-2" /></vs-tabs-placeholder>
+    </ng-template>
   `,
 })
 export class ProductEditPage {

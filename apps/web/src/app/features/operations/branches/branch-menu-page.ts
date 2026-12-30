@@ -5,6 +5,7 @@ import { P, type PermissionCode } from '../../../core/identity/permissions'
 import { CurrentUser } from '../../../core/session/current-user'
 import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader } from '../../../shared/ui/page-header'
+import { PanelPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState, PermissionDeniedState } from '../../../shared/ui/states'
 import { BranchModifiersPanel } from '../menu/branch-modifiers-panel'
@@ -19,19 +20,19 @@ import { BranchMenuItems } from './branch-menu-items'
 @Component({
   selector: 'vs-branch-menu-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BackLink, PageHeader, QueryState, EmptyState, PermissionDeniedState, BranchMenuItems, BranchModifiersPanel],
+  imports: [BackLink, PageHeader, PanelPlaceholder, QueryState, EmptyState, PermissionDeniedState, BranchMenuItems, BranchModifiersPanel],
   template: `
     <vs-back-link [to]="branchPath()" [label]="'Chi nhánh ' + code()" />
-    <vs-query-state [query]="branches.query">
+    <vs-page-header
+      [title]="'Thực đơn chi nhánh ' + code()"
+      description="Giá bán là giá riêng của chi nhánh nếu có, nếu không là giá mặc định. Món hết hàng vẫn hiện tại POS nhưng không thêm được vào đơn."
+    />
+    <vs-query-state [query]="branches.query" [loading]="shape" loadingLabel="Đang tải thực đơn chi nhánh…">
       <ng-template>
         @if (branch(); as branch) {
           @if (!canRead()) {
             <vs-permission-denied-state [needed]="menuRead" />
           } @else {
-            <vs-page-header
-              [title]="'Thực đơn chi nhánh ' + branch.code"
-              description="Giá bán là giá riêng của chi nhánh nếu có, nếu không là giá mặc định. Món hết hàng vẫn hiện tại POS nhưng không thêm được vào đơn."
-            />
             <div class="flex flex-col gap-4">
               <vs-branch-menu-items [branchId]="branch.id" [canManage]="canManage()" />
               <vs-branch-modifiers-panel [branchId]="branch.id" [canManage]="canManage()" />
@@ -42,6 +43,12 @@ import { BranchMenuItems } from './branch-menu-items'
         }
       </ng-template>
     </vs-query-state>
+    <ng-template #shape>
+      <div class="flex flex-col gap-4">
+        <vs-panel-placeholder [columns]="4" [rows]="5" />
+        <vs-panel-placeholder [columns]="4" />
+      </div>
+    </ng-template>
   `,
 })
 export class BranchMenuPage {

@@ -7,6 +7,7 @@ import { injectQuery } from '../../../core/query/query'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
+import { PanelPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectMenuCommand, MENU_ERRORS } from './menu-command'
@@ -19,14 +20,26 @@ export { menuItemErrors } from './menu-item-fields'
 @Component({
   selector: 'vs-menu-item-create-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NzButtonModule, NzCheckboxModule, ErrorAlert, BackLink, PageHeader, Panel, QueryState, EmptyState, MenuItemFields],
+  imports: [
+    RouterLink,
+    NzButtonModule,
+    NzCheckboxModule,
+    ErrorAlert,
+    BackLink,
+    PageHeader,
+    Panel,
+    PanelPlaceholder,
+    QueryState,
+    EmptyState,
+    MenuItemFields,
+  ],
   template: `
     <vs-back-link to="/operations/menu" label="Thực đơn" />
     <vs-page-header
       title="Thêm món"
       description="Món thuộc thực đơn chung. Món bán được tại chi nhánh khi mọi cỡ đã có công thức. Tên, cỡ và giá sửa được tại trang của món."
     />
-    <vs-query-state [query]="menu">
+    <vs-query-state [query]="menu" [loading]="shape" loadingLabel="Đang tải danh mục…">
       <ng-template>
         @if (categories().length === 0) {
           <vs-empty-state title="Chưa có danh mục nào" description="Thêm danh mục tại trang Thực đơn trước khi thêm món." />
@@ -50,6 +63,7 @@ export { menuItemErrors } from './menu-item-fields'
         }
       </ng-template>
     </vs-query-state>
+    <ng-template #shape><vs-panel-placeholder class="max-w-3xl" [fields]="4" layout="sm:grid-cols-2" /></ng-template>
   `,
 })
 export class MenuItemCreatePage {

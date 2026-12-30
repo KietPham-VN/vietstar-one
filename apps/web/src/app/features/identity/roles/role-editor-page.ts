@@ -27,7 +27,9 @@ import { BackLink } from '../../../shared/ui/back-link'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
+import { PanelPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { QueryState } from '../../../shared/ui/query-state'
+import { CRUD_ACTIONS } from './permission-catalog'
 import { PermissionMatrix } from './permission-matrix'
 import { extraPermissionCodes, roleReadOnly } from './role-access'
 import { ROLE_TEMPLATES, type RoleTemplate, templateCodes } from './role-templates'
@@ -336,17 +338,27 @@ export class RoleForm {
 @Component({
   selector: 'vs-role-editor-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BackLink, PageHeader, QueryState, RoleForm],
+  imports: [BackLink, PageHeader, PanelPlaceholder, QueryState, RoleForm],
   template: `
     <vs-back-link to="/admin/roles" label="Vai trò &amp; phân quyền" />
     @if (roleId(); as roleId) {
-      <vs-query-state [query]="roleQuery">
+      <!-- The form brings the role's own header, with its actions. -->
+      @if (!roleQuery.data()) {
+        <vs-page-header title="Chi tiết vai trò" />
+      }
+      <vs-query-state [query]="roleQuery" [loading]="shape" loadingLabel="Đang tải vai trò…">
         <ng-template>
           @if (roleQuery.data()?.role; as role) {
             <vs-role-form [role]="role" />
           }
         </ng-template>
       </vs-query-state>
+      <ng-template #shape>
+        <div class="space-y-4">
+          <vs-panel-placeholder layout="md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" />
+          <vs-panel-placeholder [columns]="matrixColumns" [rows]="8" />
+        </div>
+      </ng-template>
     } @else {
       <vs-page-header title="Thêm vai trò" description="Nhóm các quyền để gán cho người dùng." />
       <vs-role-form />
@@ -354,6 +366,8 @@ export class RoleForm {
   `,
 })
 export class RoleEditorPage {
+  /** The matrix: the group, an action each, and the group's other actions. */
+  protected readonly matrixColumns = CRUD_ACTIONS.length + 2
   readonly roleId = input<string>()
   protected readonly roleQuery = injectQuery(() => {
     const roleId = this.roleId()

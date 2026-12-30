@@ -38,7 +38,7 @@ async function itemPage(codes: readonly PermissionCode[], commands: object = {},
     router.service(MenuService, { getMenu: () => menus[Math.min(loads++, menus.length - 1)] ?? menuFixture(), ...commands })
   })
   await findBy(app, () => {
-    expect(app.root.querySelector('vs-query-state vs-page-header, vs-empty-state')).not.toBeNull()
+    expect(app.root.querySelector('vs-query-state form, vs-empty-state')).not.toBeNull()
   })
   return app
 }
