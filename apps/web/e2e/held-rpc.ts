@@ -7,7 +7,7 @@ import {
   type MessageShape,
   toBinary,
 } from '@bufbuild/protobuf'
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 /** One frame of a gRPC-Web body: a flag (0 for the message, 0x80 for the trailers), the length and the bytes. */
 function frame(flag: number, bytes: Uint8Array): Buffer {
@@ -87,4 +87,12 @@ export async function holdCalls<I extends DescMessage, O extends DescMessage>(
     })
   })
   return calls
+}
+
+/** The `index`-th request, once the page has sent it and no other. */
+export async function call<T>(calls: readonly T[], index: number): Promise<T> {
+  await expect.poll(() => calls.length).toBe(index + 1)
+  const found = calls[index]
+  if (!found) throw new Error('no such request')
+  return found
 }
