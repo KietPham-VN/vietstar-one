@@ -29,10 +29,17 @@ import { PaymentTag, PreparationTag } from './pos-tags'
 import { applyOrder, freshBoard, mergeBoard, PREP_FILTERS, type PrepCard, type PrepFilter, waitingMinutes } from './prep-board'
 
 const POLL_MS = 10_000
-const ACTIONS: Partial<Record<LineStatus, { label: string; method: 'start' | 'prepared' | 'served' }>> = {
-  [LineStatus.CREATED]: { label: 'Bắt đầu pha', method: 'start' },
-  [LineStatus.PREPARING]: { label: 'Pha xong', method: 'prepared' },
-  [LineStatus.PREPARED]: { label: 'Đã giao khách', method: 'served' },
+/** How long a card takes no tap after its step changed: the button of the next step is in the same place. */
+const SETTLE_MS = 1_000
+/** The step each status waits for. Its button has the look of the status it ends, so a card that moved on is seen to have. */
+const ACTIONS: Partial<Record<LineStatus, { label: string; method: 'start' | 'prepared' | 'served'; look: string }>> = {
+  [LineStatus.CREATED]: { label: 'Bắt đầu pha', method: 'start', look: 'vs-button-primary' },
+  [LineStatus.PREPARING]: { label: 'Pha xong', method: 'prepared', look: 'border border-info bg-info-container text-on-info-container' },
+  [LineStatus.PREPARED]: {
+    label: 'Đã giao khách',
+    method: 'served',
+    look: 'border border-success bg-success-container text-on-success-container',
+  },
 }
 
 const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
@@ -129,8 +136,9 @@ const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digi
                     @if (action(card); as a) {
                       <button
                         type="button"
-                        class="vs-button vs-button-primary mt-auto w-full"
-                        [disabled]="busy() !== null || card.changedElsewhere || active.isOutdated()"
+                        class="vs-button mt-auto w-full"
+                        [class]="a.look"
+                        [disabled]="busy() !== null || settling() === card.lineId || card.changedElsewhere || active.isOutdated()"
                         [attr.aria-busy]="busy() === card.lineId"
                         (click)="act(card, a.method)"
                       >
@@ -176,6 +184,9 @@ export class PreparationPage {
   /** When the list last answered; empty while how many lines wait is not known yet. */
   protected readonly refreshedAt = linkedSignal({ source: this.board, computation: () => '' })
   protected readonly busy = signal<string | null>(null)
+  /** The line whose step just changed. */
+  protected readonly settling = signal<string | null>(null)
+  private settled: ReturnType<typeof setTimeout> | undefined
   protected readonly actionError = linkedSignal<string, unknown>({ source: this.board, computation: () => undefined })
   private readonly start = injectMutation(OrderService.method.startLinePreparation)
   private readonly prepared = injectMutation(OrderService.method.markLinePrepared)
@@ -215,7 +226,10 @@ export class PreparationPage {
         this.active.refetch()
       },
     })
-    inject(DestroyRef).onDestroy(stop)
+    inject(DestroyRef).onDestroy(() => {
+      stop()
+      clearTimeout(this.settled)
+    })
   }
 
   protected count(id: PrepFilter): number {
@@ -256,6 +270,7 @@ export class PreparationPage {
       const response = await key.run(fingerprintOf({ ...input, method }), send)
       this.session.report(undefined)
       if (response.order) this.applyOwn(response.order)
+      this.settle(card.lineId)
     } catch (error) {
       this.session.report(error)
       if (board !== this.board()) return
@@ -266,6 +281,14 @@ export class PreparationPage {
     } finally {
       this.busy.set(null)
     }
+  }
+
+  private settle(lineId: string): void {
+    clearTimeout(this.settled)
+    this.settling.set(lineId)
+    this.settled = setTimeout(() => {
+      this.settling.set(null)
+    }, SETTLE_MS)
   }
 
   private applyOwn(order: Order): void {

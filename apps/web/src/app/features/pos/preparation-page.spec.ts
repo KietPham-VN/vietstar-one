@@ -42,12 +42,20 @@ const board = (branchId: string) => ({
   ],
 })
 
+/** The order of the first branch once its line went to `status`. */
+const moved = (status: LineStatus, version: bigint) => {
+  const order = board('b-1')
+  return { ...order, version, lines: order.lines.map((line) => ({ ...line, status, version })) }
+}
+
 interface Backend {
   /** The list of a branch, by its id, waits for this. */
   hold: Record<string, Promise<void> | undefined>
   fail: boolean
   empty: boolean
   start: Promise<void> | undefined
+  /** The actions succeed (they are refused otherwise). */
+  moves: boolean
   branches: Promise<void> | undefined
   branchesFail: boolean
 }
@@ -55,7 +63,16 @@ interface Backend {
 /** Renders `url` over a backend that starts as `initial` and changes with `state`. */
 async function open(initial: Partial<Backend> = {}, url = '/pos/Q1/preparation') {
   const { sent, answer } = recorder()
-  const state: Backend = { hold: {}, fail: false, empty: false, start: undefined, branches: undefined, branchesFail: false, ...initial }
+  const state: Backend = {
+    hold: {},
+    fail: false,
+    empty: false,
+    start: undefined,
+    moves: false,
+    branches: undefined,
+    branchesFail: false,
+    ...initial,
+  }
   const app = await renderStaff(url, { global: [P.branchesRead, P.ordersRead, P.ordersPrepare] }, (router) => {
     router.service(BranchService, {
       listBranches: async (request) => {
@@ -77,15 +94,20 @@ async function open(initial: Partial<Backend> = {}, url = '/pos/Q1/preparation')
       startLinePreparation: async (request) => {
         answer('start', undefined)(request.lineId)
         await state.start
-        throw new ConnectError('changed', Code.FailedPrecondition)
+        if (!state.moves) throw new ConnectError('changed', Code.FailedPrecondition)
+        return { order: moved(LineStatus.PREPARING, 2n) }
+      },
+      markLinePrepared: (request) => {
+        answer('prepared', undefined)(request.lineId)
+        return { order: moved(LineStatus.PREPARED, 3n) }
       },
     })
   })
   return { app, sent, state, start: () => byText(app.root, 'button', 'Bắt đầu pha') as HTMLButtonElement }
 }
 
-async function preparation() {
-  const opened = await open()
+async function preparation(initial: Partial<Backend> = {}) {
+  const opened = await open(initial)
   await findBy(opened.app, () => {
     expect(hasText(opened.app.root, 'Vé 11')).toBe(true)
   })
@@ -133,6 +155,25 @@ describe('the preparation list', () => {
     })
     expect(sent['start']).toBeUndefined()
     expect(sent['list']).toHaveLength(3)
+  })
+
+  it('takes one step for two taps 400 ms apart, and the next step a moment later', async () => {
+    const { app, sent, start } = await preparation({ moves: true })
+    const card = () => part(app.root, 'ul[aria-label="Món cần pha"] > li')
+    const button = () => part(card(), 'button') as HTMLButtonElement
+    const look = start().className
+    await click(app, start())
+    await findBy(app, () => byText(card(), 'button', 'Pha xong'))
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    await click(app, button())
+    expect([sent['start']?.length, sent['prepared']]).toEqual([1, undefined])
+    expect(button().className, 'another step looks different').not.toBe(look)
+    await findBy(app, () => {
+      expect(button().disabled).toBe(false)
+    })
+    await click(app, button())
+    await findBy(app, () => byText(card(), 'button', 'Đã giao khách'))
+    expect(sent['prepared']).toHaveLength(1)
   })
 
   it('shows that it is loading, not an empty list, until the branches answered', async () => {
