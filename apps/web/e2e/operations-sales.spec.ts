@@ -404,7 +404,9 @@ test('operations screens follow the permissions of the signed-in user', async ({
   await page.goto(`/admin/users/${user.id}`)
   await page.getByRole('tab', { name: 'Vai trò & quyền trực tiếp' }).click()
   await page.getByLabel('Vai trò', { exact: true }).selectOption({ label: roleName })
-  await page.getByRole('button', { name: 'Gán vai trò' }).click()
+  const assign = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Gán vai trò' }) })
+  await assign.getByLabel('Phạm vi').selectOption({ label: 'Toàn hệ thống' })
+  await assign.getByRole('button', { name: 'Gán vai trò' }).click()
   await expect(page.getByText('Đã gán vai trò.')).toBeVisible()
 
   // Reading orders shows the POS entry and leads to the order history: offered at each branch, or opened at once when

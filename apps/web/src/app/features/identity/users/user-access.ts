@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core'
 import type { Timestamp } from '@bufbuild/protobuf/wkt'
 import { disabled, form, FormField, submit, validate } from '@angular/forms/signals'
 import { RouterLink } from '@angular/router'
@@ -9,7 +9,7 @@ import { NzMessageService } from 'ng-zorro-antd/message'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { timestampFromLocalInput } from '../../../core/format/format'
 import { requiredError } from '../../../core/format/validation'
-import { roleNameLabel } from '../../../core/identity/labels'
+import { roleDescriptionLabel, roleNameLabel } from '../../../core/identity/labels'
 import { branchable, P, permissionLabel } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
@@ -25,7 +25,7 @@ import { ExpiresField, injectRefreshAccess, SCOPE_REFUSED, type ScopeChoice, Sco
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
 
-const EMPTY = { choice: '', expiresAt: '', scope: 'global' as ScopeChoice, branchId: '' }
+const EMPTY = { choice: '', expiresAt: '', scope: '' as ScopeChoice, branchId: '' }
 
 /**
  * One assign-role or grant-permission form: a required choice, its scope (system-wide or one active branch, ADR 0014)
@@ -37,20 +37,29 @@ abstract class GrantForm {
     validate(path.choice, ({ value }) => message(requiredError(value())))
     disabled(path.choice, { when: () => this.optionsLoading() })
     validate(path.branchId, ({ value, valueOf }) => message(valueOf(path.scope) === 'branch' ? requiredError(value()) : undefined))
-    validate(path.scope, ({ value, valueOf }) =>
-      message(
-        value() === 'branch' && !this.branchAllowed(valueOf(path.choice))
-          ? 'Vai trò hoặc quyền này chỉ cấp được toàn hệ thống.'
-          : undefined,
-      ),
-    )
+    validate(path.scope, ({ value }) => message(requiredError(value())))
   })
+  protected readonly choice = computed(() => this.values().choice)
   protected readonly choiceError = () => shownError(this.model.choice())
-  protected readonly branchError = () => shownError(this.model.branchId()) ?? shownError(this.model.scope())
   protected readonly describedBy = describedBy
   protected readonly scopeRefused = SCOPE_REFUSED
   /** Whether the choice made so far may be granted at a branch. */
-  protected readonly choiceBranchable = computed(() => this.branchAllowed(this.values().choice))
+  protected readonly choiceBranchable = computed(() => this.branchAllowed(this.choice()))
+
+  constructor() {
+    // Another role or permission: system-wide is set only where nothing else is possible, and one chosen for the role
+    // before is not taken over.
+    effect(() => {
+      this.choice()
+      const branchable = this.choiceBranchable()
+      untracked(() => {
+        this.values.update((values) => {
+          if (!branchable) return { ...values, scope: 'global', branchId: '' }
+          return values.scope === 'global' ? { ...values, scope: '' } : values
+        })
+      })
+    })
+  }
 
   /** While the choices load, the choice is disabled. */
   protected abstract optionsLoading(): boolean
@@ -88,13 +97,13 @@ abstract class GrantForm {
         <vs-error-alert [error]="roles.error()" />
       }
       <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-        <vs-form-field label="Vai trò" for="assign-role" [required]="true" [error]="choiceError()">
+        <vs-form-field label="Vai trò" for="assign-role" [required]="true" [error]="choiceError()" [hint]="description()">
           <select
             id="assign-role"
             class="vs-native-select w-full"
             [formField]="model.choice"
             [attr.aria-invalid]="!!choiceError()"
-            [attr.aria-describedby]="describedBy('assign-role', choiceError())"
+            [attr.aria-describedby]="describedBy('assign-role', choiceError(), description())"
           >
             <option value="">Chọn vai trò</option>
             @for (role of roles.data()?.roles ?? []; track role.id) {
@@ -102,13 +111,7 @@ abstract class GrantForm {
             }
           </select>
         </vs-form-field>
-        <vs-scope-field
-          id="assign"
-          [scope]="model.scope"
-          [branch]="model.branchId"
-          [branchError]="branchError()"
-          [branchAllowed]="choiceBranchable()"
-        />
+        <vs-scope-field id="assign" [scope]="model.scope" [branch]="model.branchId" [branchAllowed]="choiceBranchable()" />
         <vs-expires-field id="assign-expires" [field]="model.expiresAt" />
         <button nz-button nzType="primary" type="submit" class="xl:mt-[22px]" [nzLoading]="model().submitting()">Gán vai trò</button>
       </div>
@@ -121,13 +124,22 @@ export class AssignRoleForm extends GrantForm {
   private readonly refresh = injectRefreshAccess()
   protected readonly roles = injectQuery(() => ({ method: RoleService.method.listRoles, input: {} }))
   protected readonly assign = injectMutation(RoleService.method.assignRole)
+  /** What the chosen role is for. */
+  protected readonly description = computed(() => {
+    const role = this.role(this.choice())
+    return role && roleDescriptionLabel(role)
+  })
 
   protected optionsLoading(): boolean {
     return this.roles.isPending()
   }
 
+  private role(id: string) {
+    return this.roles.data()?.roles.find((candidate) => candidate.id === id)
+  }
+
   protected branchAllowed(roleId: string): boolean {
-    const role = this.roles.data()?.roles.find((candidate) => candidate.id === roleId)
+    const role = this.role(roleId)
     return !role || role.permissionCodes.every(branchable)
   }
 
@@ -173,13 +185,7 @@ export class AssignRoleForm extends GrantForm {
             }
           </select>
         </vs-form-field>
-        <vs-scope-field
-          id="grant"
-          [scope]="model.scope"
-          [branch]="model.branchId"
-          [branchError]="branchError()"
-          [branchAllowed]="choiceBranchable()"
-        />
+        <vs-scope-field id="grant" [scope]="model.scope" [branch]="model.branchId" [branchAllowed]="choiceBranchable()" />
         <vs-expires-field id="grant-expires" [field]="model.expiresAt" />
         <button nz-button nzType="primary" type="submit" class="xl:mt-[22px]" [nzLoading]="model().submitting()">Cấp quyền</button>
       </div>
