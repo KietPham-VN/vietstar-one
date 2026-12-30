@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { contentSecurityPolicy } from './csp'
 import { telemetryTag, withTelemetryTag } from './telemetry-tag'
 
@@ -22,7 +22,17 @@ describe('the telemetry tag', () => {
     expect(telemetryTag({ [NAME]: '1' })).toContain('content="1;unknown"')
   })
 
-  it.each(['1.5', '-1', 'yes', 'NaN', '1e-1'])('refuses to start with %s', (sample) => {
-    expect(() => telemetryTag({ [NAME]: sample })).toThrow(NAME)
+  it.each(['0.1234567', '0.0000001', '1.0', '.5'])('passes on the share %s, whatever its digits', (sample) => {
+    expect(telemetryTag({ [NAME]: sample, VIETSTAR_RELEASE: 'sha-1' })).toContain(`content="${sample};sha-1"`)
   })
+
+  it.each(['1.5', '-1', 'yes', 'NaN', '1e-1', '0.1.2', '"><script>'])(
+    'measures nothing for %s, says so and lets the site start',
+    (sample) => {
+      const warn = vi.spyOn(console, 'warn').mockReturnValue()
+      expect(telemetryTag({ [NAME]: sample })).toBe('')
+      expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(NAME))
+      warn.mockRestore()
+    },
+  )
 })

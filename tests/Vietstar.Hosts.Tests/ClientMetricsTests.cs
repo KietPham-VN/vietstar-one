@@ -30,6 +30,12 @@ public sealed class ClientMetricsTests
     [InlineData(null, HttpStatusCode.NotFound, 0)]
     [InlineData("0", HttpStatusCode.NotFound, 0)]
     [InlineData("0.25", HttpStatusCode.NoContent, 1)]
+    [InlineData("0.1234567", HttpStatusCode.NoContent, 1)]
+    // No share: nothing is measured, and the server runs.
+    [InlineData("1.5", HttpStatusCode.NotFound, 0)]
+    [InlineData("-1", HttpStatusCode.NotFound, 0)]
+    [InlineData("NaN", HttpStatusCode.NotFound, 0)]
+    [InlineData("yes", HttpStatusCode.NotFound, 0)]
     public async Task The_setting_decides_whether_the_endpoint_exists_and_a_gauge_says_so(string? sample, HttpStatusCode expected, int enabled)
     {
         using var measured = new BrowserReports.Measurements();
@@ -39,14 +45,6 @@ public sealed class ClientMetricsTests
         measured.Observe();
         Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"vietstar.client.metrics.enabled {enabled}"), measured.Taken);
     }
-
-    [Theory]
-    [InlineData("1.5")]
-    [InlineData("-1")]
-    [InlineData("NaN")]
-    [InlineData("yes")]
-    public async Task A_setting_that_is_no_share_stops_the_server(string sample) =>
-        await Assert.ThrowsAsync<InvalidOperationException>(() => TransportLayerTests.StartServerAsync(reflection: false, browserSample: sample));
 
     [Fact]
     public async Task Vitals_become_measurements_in_seconds_by_route_and_device()

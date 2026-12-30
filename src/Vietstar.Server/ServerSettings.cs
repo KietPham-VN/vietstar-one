@@ -59,18 +59,13 @@ public sealed record ServerSettings(
 
     /// <summary>
     /// The share of page views that measure themselves. The web renderer reads the same setting and tells the pages;
-    /// the server only needs to know whether it is more than none.
+    /// the server only needs to know whether it is more than none. A setting for measuring never stops the site: what is
+    /// no share is none, the dashboard says "off" and the renderer names the setting in its log.
     /// </summary>
     private static double BrowserSample()
     {
-        const string Name = "VIETSTAR_BROWSER_TELEMETRY_SAMPLE";
-        if (Settings.Read(Name) is not { } value)
-        {
-            return 0;
-        }
-        return double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var share) && share is >= 0 and <= 1
-            ? share
-            : throw new InvalidOperationException($"{Name} must be a number between 0 and 1");
+        var value = Settings.Read("VIETSTAR_BROWSER_TELEMETRY_SAMPLE");
+        return double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var share) && share <= 1 ? share : 0;
     }
 
     private static WebSecurity WebSecurityFromEnvironment(HostEnvironment environment, IPEndPoint grpc, CookieMode cookie)

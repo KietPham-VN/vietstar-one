@@ -35,6 +35,20 @@ run "on_where_asked" {
   }
 }
 
+# As plain digits, never as 1e-07: the renderer reads digits and a point.
+run "a_small_share_keeps_its_digits" {
+  command = plan
+
+  variables {
+    browser_telemetry_sample = 0.0000001
+  }
+
+  assert {
+    condition     = contains(docker_container.web["blue"].env, "VIETSTAR_BROWSER_TELEMETRY_SAMPLE=0.0000001")
+    error_message = "The renderer must receive a small share as plain digits."
+  }
+}
+
 run "a_share_only" {
   command = plan
 
