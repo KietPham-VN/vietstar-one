@@ -158,6 +158,22 @@ public sealed class MediaProcessingTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData(3200, 2400, 1600, 1200)] // decoded at the rendition's own size
+    [InlineData(4033, 3025, 1600, 1200)]
+    [InlineData(2400, 6400, 600, 1600)] // decoded at a quarter
+    [InlineData(6400, 240, 1600, 60)] // still above the smallest side, which is that of the upload
+    public void large_jpegs_look_as_if_decoded_in_full(int width, int height, int fittedWidth, int fittedHeight)
+    {
+        using var source = new MagickImage(TestImages.PhotoPng(width, height)) { Quality = 92 };
+        var processed = ImageProcessor.Process(source.ToByteArray(MagickFormat.Jpeg));
+        Assert.Equal((fittedWidth, fittedHeight), (processed.Width, processed.Height));
+        source.FilterType = FilterType.Lanczos;
+        source.Resize(new MagickGeometry(1600, 1600));
+        using var display = new MagickImage(processed.Display);
+        Assert.InRange(display.Compare(source, ErrorMetric.RootMeanSquared), 0, 0.01);
+    }
+
+    [Theory]
     [InlineData(6000, 4000, 1067)]
     [InlineData(8000, 6000, 1200)] // the legacy `media_peak` example's largest RGB source
     public async Task large_photographs_are_processed_within_bounds(int width, int height, int fittedHeight)
