@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isAccountEmail, isContactEmail, isContactPhone, isMapUrl, phoneError, requiredPhoneError } from './validation'
+import { isContactPhone, phoneError, requiredPhoneError } from './phone'
+import { isAccountEmail, isContactEmail, isMapUrl } from './validation'
 
 // Cases mirror the server's unit tests and rules in
 // 213da57:crates/modules/identity/src/domain.rs (EmailAddress) and
@@ -82,13 +83,13 @@ describe('phoneError and requiredPhoneError (catalog PhoneNumbers)', () => {
 
   it('explains the rule for malformed numbers', () => {
     for (const invalid of ['0901', '0901 234 567 ext 2', '+84 90 123 4567 890 12']) {
-      expect(requiredPhoneError(invalid), invalid).toContain('8–15 chữ số')
+      expect(requiredPhoneError(invalid), invalid).toContain('Số điện thoại gồm 8–15 chữ số')
     }
     expect(requiredPhoneError('+84 90 123 4567')).toBeUndefined()
   })
 
   it('limits the typed form to 40 characters', () => {
-    expect(phoneError(`0901234567${' '.repeat(31)}8`)).toBe('Tối đa 40 ký tự.')
+    expect(phoneError(`0901234567${' '.repeat(31)}8`)).toBe('Số điện thoại tối đa 40 ký tự.')
   })
 })
 

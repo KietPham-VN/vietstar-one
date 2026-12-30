@@ -15,7 +15,7 @@ import { Code } from '@connectrpc/connect'
 import { LeadSource } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { connectCode, errorMessage } from '../../core/errors'
-import { requiredError, requiredPhoneError } from '../../core/format/validation'
+import { requiredPhoneError } from '../../core/format/phone'
 import { injectMutation, injectQuery } from '../../core/query/query'
 import { describedBy, FormFieldFrame, shownError } from '../../shared/ui/form-field'
 
@@ -27,7 +27,8 @@ export const NAME_MAX = 100
 export const NOTE_MAX = 1000
 
 const invalid = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
-const tooLong = (value: string, limit: number) => (Array.from(value.trim()).length > limit ? `Tối đa ${String(limit)} ký tự.` : undefined)
+const tooLong = (field: string, value: string, limit: number) =>
+  Array.from(value.trim()).length > limit ? `${field} tối đa ${String(limit)} ký tự.` : undefined
 
 interface LeadValues {
   name: string
@@ -135,7 +136,7 @@ const EMPTY: LeadValues = { name: '', phone: '', note: '', consent: false, websi
               [attr.aria-invalid]="!!err.consent()"
               [attr.aria-describedby]="err.consent() ? id('consent') + '-error' : null"
             />
-            <span>{{ wording.text }}</span>
+            <span class="vs-required">{{ wording.text }}</span>
           </label>
           @if (err.consent(); as text) {
             <p [id]="id('consent') + '-error'" role="alert" class="text-body-sm text-error">{{ text }}</p>
@@ -163,6 +164,8 @@ export class LeadForm implements OnInit {
   readonly placement = input.required<LeadFormPlacement>()
   /** The id of the heading that names the form. */
   readonly labelledBy = input<string>()
+  /** What the visitor asks about, when the link they followed says so: written into an empty note, theirs to change. */
+  readonly topic = input<string>()
 
   protected readonly consent = injectQuery(() => ({ method: PublicCatalogService.method.getLeadConsent, input: {} }))
   private readonly submitLead = injectMutation(PublicCatalogService.method.submitLead)
@@ -193,9 +196,9 @@ export class LeadForm implements OnInit {
     disabled(path.consent, { when: () => this.sending() || this.consent.isFetching() })
     maxLength(path.name, NAME_MAX)
     maxLength(path.note, NOTE_MAX)
-    validate(path.name, ({ value }) => invalid(requiredError(value()) ?? tooLong(value(), NAME_MAX)))
+    validate(path.name, ({ value }) => invalid(value().trim() ? tooLong('Họ tên', value(), NAME_MAX) : 'Vui lòng nhập họ tên.'))
     validate(path.phone, ({ value }) => invalid(requiredPhoneError(value())))
-    validate(path.note, ({ value }) => invalid(tooLong(value(), NOTE_MAX)))
+    validate(path.note, ({ value }) => invalid(tooLong('Nhu cầu', value(), NOTE_MAX)))
     validate(path.consent, ({ value }) => invalid(value() ? undefined : 'Vui lòng đánh dấu đồng ý để Vietstar liên hệ với bạn.'))
   })
   protected readonly err = {
@@ -216,6 +219,10 @@ export class LeadForm implements OnInit {
         })
       }
       shown = version
+    })
+    effect(() => {
+      const topic = this.topic()
+      if (topic) this.values.update((current) => (current.note ? current : { ...current, note: `Tôi quan tâm: ${topic}` }))
     })
   }
 

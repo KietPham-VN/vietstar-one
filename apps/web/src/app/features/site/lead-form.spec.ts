@@ -3,6 +3,7 @@ import { LeadSource } from '@vietstar/api-client/catalog'
 import { PublicCatalogService, type SubmitLeadRequest } from '@vietstar/api-client/catalog/public'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { byText, click, fieldByLabel, findBy, hasText, PRELOAD_TIMEOUT_MS, preloadApp, renderApp, type } from '../../../testing/render-app'
+import { NAME_MAX, NOTE_MAX } from './lead-form'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
@@ -88,17 +89,30 @@ describe('lead form', () => {
     const errors = [...app.root.querySelectorAll('[role="alert"]')].map((element) => element.textContent.trim())
     expect(errors).toEqual(
       expect.arrayContaining([
-        'Vui lòng nhập trường này.',
-        'Nhập 8–15 chữ số; có thể dùng khoảng trắng và các ký tự + ( ) . -',
+        'Vui lòng nhập họ tên.',
+        'Số điện thoại gồm 8–15 chữ số; có thể dùng khoảng trắng và các ký tự + ( ) . -',
         'Vui lòng đánh dấu đồng ý để Vietstar liên hệ với bạn.',
       ]),
     )
+    expect(errors).toHaveLength(3)
     expect(fieldByLabel(app.root, 'Số điện thoại').getAttribute('aria-invalid')).toBe('true')
+    expect(byText(app.root, '#contact-form .vs-required', FIRST.text)).toBeTruthy()
     expect(submitted).toHaveLength(0)
     // The trap field is out of reach of people and screen readers.
     const trap = app.root.querySelector<HTMLInputElement>('#lead-contact-website')
     expect(trap?.tabIndex).toBe(-1)
     expect(trap?.closest('[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  it.each([
+    ['Họ tên', NAME_MAX, 'Họ tên tối đa 100 ký tự.'],
+    ['Nhu cầu của bạn', NOTE_MAX, 'Nhu cầu tối đa 1000 ký tự.'],
+  ])('names the field that is too long: %s', async (label, limit, message) => {
+    const app = await backend([])
+    await findBy(app, () => byText(app.root, 'button', 'Gửi yêu cầu'))
+    await type(app, fieldByLabel(app.root, label), 'x'.repeat(limit + 1))
+    await click(app, byText(app.root, 'button', 'Gửi yêu cầu'))
+    expect(byText(app.root, '[role="alert"]', message)).toBeTruthy()
   })
 
   it('shows the new consent wording and asks again when it changed meanwhile', async () => {

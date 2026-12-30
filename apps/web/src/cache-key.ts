@@ -7,7 +7,8 @@ export const PAGE_PARAMETERS: Readonly<Record<string, readonly string[]>> = {
   '': [],
   products: ['category', 'condition', 'q'],
   'products/:slug': [],
-  contact: [],
+  // What the form's note starts with: a page that names one visitor's product must not reach another visitor.
+  contact: ['product', 'q', 'topic'],
 }
 
 function route(path: string): string | undefined {
