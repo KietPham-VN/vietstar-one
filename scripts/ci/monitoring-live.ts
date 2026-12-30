@@ -143,6 +143,26 @@ async function scope() {
     expectThat((await printed(STRANGER)).includes(`${MARK}stranger`), 'the other stack printed nothing')
     expectThat(!(await logs(`{role="server"} |= "${MARK}stranger"`)).length, "another stack's log was collected")
   })
+  await check('the engine is read through the proxy only by the collector, and only what it needs', async () => {
+    // From a container's network position: the collector's own, or another one in this network.
+    const ask = async (network: string, requests: string[][]) => {
+      const script = `const found = []
+        for (const [method, path] of ${JSON.stringify(requests)}) found.push(await fetch('http://socket-proxy:2375' + path, { method }).then((r) => r.status, () => 0))
+        console.log(JSON.stringify(found))`
+      return JSON.parse(await docker(['run', '--rm', '--network', network, images.bun, 'bun', '-e', script])) as number[]
+    }
+    const [allowed, ...refused] = await ask(`container:${PREFIX}-alloy`, [
+      ['GET', '/version'],
+      // Would change the engine, read any file of a container, and use Podman's own interface.
+      ['POST', '/containers/create'],
+      ['GET', `/containers/${PREFIX}-grafana/archive?path=/etc/hostname`],
+      ['GET', '/v5.0.0/libpod/info'],
+      ['GET', '/libpod/info'],
+    ])
+    expectThat(allowed === 200 && refused.every((status) => status === 403 || status === 405), `the collector got ${allowed}; ${refused.join(', ')}`)
+    const [other] = await ask(`${PREFIX}-network`, [['GET', '/version']])
+    expectThat(other === 403, `another container got ${other}`)
+  })
   await check('the disks are the two that hold data, and no memory file system', async () => {
     const disks = (await query('node_filesystem_size_bytes')).map(({ metric }) => metric.mountpoint).sort((a, b) => a.localeCompare(b))
     expectThat(disks.join() === '/host/metrics,/var/lib/alloy/data', `measured: ${disks.join(', ')}`)
