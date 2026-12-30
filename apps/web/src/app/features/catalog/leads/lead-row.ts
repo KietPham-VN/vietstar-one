@@ -54,6 +54,8 @@ const SHORT_NOTE = 70
   selector: 'vs-lead-note',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NzButtonModule],
+  // A block, so that the space between the parts of a card applies to it.
+  host: { class: 'block' },
   template: `
     @if (lead().note; as note) {
       <p class="text-body-md break-words whitespace-pre-line" [class.line-clamp-2]="long() && !open()">{{ note }}</p>

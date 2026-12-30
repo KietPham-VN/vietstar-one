@@ -29,7 +29,7 @@ import { PosSession } from './pos-session'
             @for (place of places(); track place.branch.id) {
               @let branch = place.branch;
               <li class="flex flex-col gap-3 rounded-md border border-border bg-surface p-4">
-                <div>
+                <div class="space-y-1">
                   <h2 class="text-headline-sm">{{ branch.name }}</h2>
                   <p class="text-body-sm text-muted">{{ branch.code }} · {{ branch.address }}</p>
                 </div>
