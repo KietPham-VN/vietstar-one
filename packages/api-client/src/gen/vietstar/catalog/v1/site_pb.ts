@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { SiteContact } from "./catalog_pb";
+import type { BusinessSchedule, SiteContact } from "./catalog_pb";
 import { file_vietstar_catalog_v1_catalog } from "./catalog_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/catalog/v1/site.proto.
  */
 export const file_vietstar_catalog_v1_site: GenFile = /*@__PURE__*/
-  fileDesc("Ch52aWV0c3Rhci9jYXRhbG9nL3YxL3NpdGUucHJvdG8SE3ZpZXRzdGFyLmNhdGFsb2cudjEitgEKGFVwZGF0ZVNpdGVDb250YWN0UmVxdWVzdBIYChBleHBlY3RlZF92ZXJzaW9uGAEgASgDEhQKDGNvbXBhbnlfbmFtZRgCIAEoCRINCgVwaG9uZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIPCgdhZGRyZXNzGAUgASgJEhYKDmJ1c2luZXNzX2hvdXJzGAYgASgJEg8KB21hcF91cmwYByABKAkSEgoKemFsb19waG9uZRgIIAEoCSJOChlVcGRhdGVTaXRlQ29udGFjdFJlc3BvbnNlEjEKB2NvbnRhY3QYASABKAsyIC52aWV0c3Rhci5jYXRhbG9nLnYxLlNpdGVDb250YWN0MokBChNTaXRlU2V0dGluZ3NTZXJ2aWNlEnIKEVVwZGF0ZVNpdGVDb250YWN0Ei0udmlldHN0YXIuY2F0YWxvZy52MS5VcGRhdGVTaXRlQ29udGFjdFJlcXVlc3QaLi52aWV0c3Rhci5jYXRhbG9nLnYxLlVwZGF0ZVNpdGVDb250YWN0UmVzcG9uc2ViBnByb3RvMw", [file_vietstar_catalog_v1_catalog]);
+  fileDesc("Ch52aWV0c3Rhci9jYXRhbG9nL3YxL3NpdGUucHJvdG8SE3ZpZXRzdGFyLmNhdGFsb2cudjEitwIKGFVwZGF0ZVNpdGVDb250YWN0UmVxdWVzdBIYChBleHBlY3RlZF92ZXJzaW9uGAEgASgDEhQKDGNvbXBhbnlfbmFtZRgCIAEoCRINCgVwaG9uZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIPCgdhZGRyZXNzGAUgASgJEhYKDmJ1c2luZXNzX2hvdXJzGAYgASgJEg8KB21hcF91cmwYByABKAkSEgoKemFsb19waG9uZRgIIAEoCRJGChVzZXRfYnVzaW5lc3Nfc2NoZWR1bGUYCSABKAsyJS52aWV0c3Rhci5jYXRhbG9nLnYxLkJ1c2luZXNzU2NoZWR1bGVIABIeChRjbGVhcl9idXNpbmVzc19ob3VycxgKIAEoCEgAQhcKFWJ1c2luZXNzX2hvdXJzX2NoYW5nZSJOChlVcGRhdGVTaXRlQ29udGFjdFJlc3BvbnNlEjEKB2NvbnRhY3QYASABKAsyIC52aWV0c3Rhci5jYXRhbG9nLnYxLlNpdGVDb250YWN0MokBChNTaXRlU2V0dGluZ3NTZXJ2aWNlEnIKEVVwZGF0ZVNpdGVDb250YWN0Ei0udmlldHN0YXIuY2F0YWxvZy52MS5VcGRhdGVTaXRlQ29udGFjdFJlcXVlc3QaLi52aWV0c3Rhci5jYXRhbG9nLnYxLlVwZGF0ZVNpdGVDb250YWN0UmVzcG9uc2ViBnByb3RvMw", [file_vietstar_catalog_v1_catalog]);
 
 /**
  * @generated from message vietstar.catalog.v1.UpdateSiteContactRequest
@@ -46,6 +46,10 @@ export type UpdateSiteContactRequest = Message<"vietstar.catalog.v1.UpdateSiteCo
   address: string;
 
   /**
+   * Free text. Ignored when business_hours_change is set. While a weekly
+   * schedule is stored it must be the text SiteContact returned: ABORTED
+   * otherwise, so a client that does not know the schedule cannot replace it.
+   *
    * @generated from field: string business_hours = 6;
    */
   businessHours: string;
@@ -59,6 +63,29 @@ export type UpdateSiteContactRequest = Message<"vietstar.catalog.v1.UpdateSiteCo
    * @generated from field: string zalo_phone = 8;
    */
   zaloPhone: string;
+
+  /**
+   * Absent keeps a stored schedule.
+   *
+   * @generated from oneof vietstar.catalog.v1.UpdateSiteContactRequest.business_hours_change
+   */
+  businessHoursChange: {
+    /**
+     * Replaces the schedule, or the free text, with this week.
+     *
+     * @generated from field: vietstar.catalog.v1.BusinessSchedule set_business_schedule = 9;
+     */
+    value: BusinessSchedule;
+    case: "setBusinessSchedule";
+  } | {
+    /**
+     * Removes the schedule and the free text; must be true.
+     *
+     * @generated from field: bool clear_business_hours = 10;
+     */
+    value: boolean;
+    case: "clearBusinessHours";
+  } | { case: undefined; value?: undefined };
 };
 
 /**

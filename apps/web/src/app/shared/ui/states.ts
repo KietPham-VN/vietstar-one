@@ -76,7 +76,10 @@ export const AWAITED_ROWS = new InjectionToken<Signal<TemplateRef<unknown> | und
   selector: 'vs-empty-state',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LucideInbox, NgTemplateOutlet],
-  host: { '[class]': "awaited?.() ? 'block' : 'flex flex-col items-center justify-center gap-3 px-6 py-12 text-center'" },
+  host: {
+    '[attr.title]': 'null',
+    '[class]': "awaited?.() ? 'block' : 'flex flex-col items-center justify-center gap-3 px-6 py-12 text-center'",
+  },
   template: `
     @if (awaited?.(); as rows) {
       <ng-container [ngTemplateOutlet]="rows" />
@@ -135,6 +138,7 @@ export class PermissionDeniedState {
   selector: 'vs-error-state',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LucideTriangleExclamationPoint, LucideRefreshCw, PermissionDeniedState],
+  host: { '[attr.title]': 'null' },
   template: `
     @if (denied()) {
       <vs-permission-denied-state [compact]="compact()" />

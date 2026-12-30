@@ -29,6 +29,7 @@ let nextId = 0
   selector: 'vs-confirm-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NzButtonModule, ErrorAlert],
+  host: { '[attr.title]': 'null' },
   template: `
     <ng-template #panel>
       <div class="w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-md border border-border bg-surface shadow-overlay">

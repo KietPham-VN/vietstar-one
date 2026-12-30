@@ -17,7 +17,7 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224150000_OperationsStockHistoryOrder";
+    public override string LastMigrationId => "20261229151258_CatalogBusinessSchedule";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -412,6 +412,10 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("business_hours");
 
+                b.Property<string>("BusinessSchedule")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("business_schedule");
+
                 b.Property<string>("CompanyName")
                     .IsRequired()
                     .HasColumnType("text")
@@ -454,7 +458,10 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.ToTable("catalog_site_settings");
+                b.ToTable("catalog_site_settings", t =>
+                    {
+                        t.HasCheckConstraint("catalog_site_settings_business_schedule_check", "business_schedule IS NULL OR jsonb_array_length(business_schedule -> 'days') IS NOT DISTINCT FROM 7");
+                    });
             });
 
         modelBuilder.Entity("Vietstar.Database.Persistence.AuditRecordRow", b =>

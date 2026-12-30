@@ -55,8 +55,8 @@ import { ProfileNameForm } from './profile-name-form'
                   >{{ initials() }}</span
                 >
                 <div class="min-w-0">
-                  <p class="truncate text-headline-sm text-foreground">{{ name() }}</p>
-                  <p class="truncate text-body-md text-muted">{{ user.email }}</p>
+                  <p class="text-headline-sm break-words text-foreground">{{ name() }}</p>
+                  <p class="text-body-md break-words text-muted">{{ user.email }}</p>
                 </div>
               </div>
             }

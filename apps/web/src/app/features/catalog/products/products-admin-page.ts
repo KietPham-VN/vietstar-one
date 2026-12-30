@@ -24,6 +24,7 @@ import { Can } from '../../../shared/ui/can'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DetailLink } from '../../../shared/ui/detail-link'
 import { DateTime } from '../../../shared/ui/form-field'
+import { Hint } from '../../../shared/ui/hint'
 import { ListStatus } from '../../../shared/ui/list-status'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -55,6 +56,7 @@ const LAST_CHANGED_FIRST = '-updated_at'
     CursorFooter,
     DateTime,
     DetailLink,
+    Hint,
     ListStatus,
     PageHeader,
     QueryState,
@@ -161,6 +163,7 @@ const LAST_CHANGED_FIRST = '-updated_at'
                       <div class="min-w-0">
                         <a
                           [routerLink]="['/admin/products', product.id]"
+                          vsHint
                           class="block truncate text-label-lg text-primary hover:underline"
                           >{{ product.name }}</a
                         >

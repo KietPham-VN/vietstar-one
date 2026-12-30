@@ -71,14 +71,20 @@ function deviceLabel(session: Session): string {
                         </span>
                         <div class="min-w-0">
                           <div class="flex flex-wrap items-center gap-2">
-                            <span class="text-label-lg text-foreground" [attr.title]="session.userAgent || null">{{
-                              device(session)
-                            }}</span>
+                            <span class="text-label-lg text-foreground">{{ device(session) }}</span>
                             @if (session.current) {
                               <nz-tag nzColor="green">Phiên hiện tại</nz-tag>
                             }
                           </div>
                           <code class="font-mono text-body-sm text-muted">{{ kindLabel(session.kind) }}</code>
+                          @if (session.userAgent) {
+                            <details class="text-muted">
+                              <summary class="min-h-11 w-fit cursor-pointer py-3 text-body-md text-primary hover:underline">
+                                Chuỗi nhận dạng<span class="sr-only"> của {{ device(session) }}</span>
+                              </summary>
+                              <code class="block max-w-md font-mono text-mono-sm break-words">{{ session.userAgent }}</code>
+                            </details>
+                          }
                         </div>
                       </div>
                     </td>

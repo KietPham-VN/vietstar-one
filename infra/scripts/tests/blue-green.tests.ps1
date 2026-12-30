@@ -29,7 +29,8 @@ Initialize-EdgeTest 'blue-green' '172.31.246' 'demo.example.ts.net'
 $prefix = $tag
 $privateDir = $work
 . (Join-Path $root 'infra/scripts/lib/private-files.ps1')
-. (Join-Path $root 'infra/scripts/demo/slots.ps1')
+$scriptsDir = Join-Path $root 'infra/scripts'
+. (Join-Path $scriptsDir 'demo/slots.ps1')
 
 function Assert-Equal($Actual, $Expected, [string] $What) {
     if ("$Actual" -cne "$Expected") { throw "$What was '$Actual', expected '$Expected'" }

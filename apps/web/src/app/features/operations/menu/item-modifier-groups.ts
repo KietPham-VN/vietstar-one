@@ -5,6 +5,7 @@ import { LucideArrowDown, LucideArrowUp, LucidePlus, LucideX } from '@lucide/ang
 import { type MenuItem, MenuService, type ModifierGroup } from '@vietstar/api-client/operations/menu'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
+import { Hint } from '../../../shared/ui/hint'
 import { Panel } from '../../../shared/ui/page-header'
 import { injectDraftBaseline, injectMenuCommand, MENU_ERRORS } from './menu-command'
 import { MenuStatus } from './status-toggle'
@@ -35,6 +36,7 @@ export function moved(ids: readonly string[], index: number, by: number): string
     NzButtonModule,
     ChangedElsewhereAlert,
     ErrorAlert,
+    Hint,
     Panel,
     MenuStatus,
   ],
@@ -67,6 +69,7 @@ export function moved(ids: readonly string[], index: number, by: number): string
                       nzSize="small"
                       type="button"
                       [disabled]="i === 0"
+                      vsHint
                       [attr.aria-label]="'Đưa ' + name(id) + ' lên trước'"
                       (click)="draft.set(moved(draft(), i, -1))"
                     >
@@ -78,6 +81,7 @@ export function moved(ids: readonly string[], index: number, by: number): string
                       nzSize="small"
                       type="button"
                       [disabled]="last"
+                      vsHint
                       [attr.aria-label]="'Đưa ' + name(id) + ' xuống sau'"
                       (click)="draft.set(moved(draft(), i, 1))"
                     >
@@ -88,6 +92,7 @@ export function moved(ids: readonly string[], index: number, by: number): string
                       nzType="text"
                       nzSize="small"
                       type="button"
+                      vsHint
                       [attr.aria-label]="'Bỏ nhóm ' + name(id)"
                       (click)="remove(id)"
                     >

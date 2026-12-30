@@ -20,6 +20,7 @@ $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar demo recovery $([Guid]
 $privateDir = $scratch
 $Instance = 'verify'
 $purpose = 'verify'
+$scriptsDir = Join-Path $PSScriptRoot '..'
 $prefix = 'vietstar-one-demo-verify'
 $dockerArgs = @()
 $containerExecutable = 'docker'
@@ -247,6 +248,25 @@ try {
     function New-Report { [ordered] @{ id = 'r1'; status = 'running'; slot = $null; switchedAt = $null; resources = $null; steps = [Collections.Generic.List[object]]::new() } }
     $script:standbyDown = $true
     function Reset-Flow { $script:calls.Clear(); $script:history.Clear(); $script:standbyDown = $true; $script:edge = @{ live = 'green'; preview = 'blue' }; Reset-Instance }
+
+    Test-Case 'a failure is recorded at once, and neither that record nor the logs can stop the clean-up or the way back' {
+        $save = ${function:Save-SlotState}
+        foreach ($broken in 'nothing', 'record', 'logs') {
+            $script:records = [Collections.Generic.List[string]]::new()
+            function Save-SlotState($State) {
+                $what = "$($State['operation']?['state'])"
+                if ($broken -ceq 'record' -and $what -ceq 'failed' -and 'failed' -cnotin $script:records) { $script:records.Add($what); throw 'No space left on device' }
+                $script:records.Add($what); & $save $State
+            }
+            function Save-SlotLogs { if ($broken -ceq 'logs') { throw 'the engine did not answer' }; $script:calls.Add("logs after $($script:records[-1])") }
+            $run = Invoke-FailingDeploy @{ candidate = 'Injected fault: pre-switch' }
+            Assert-Equal "$broken $($run.Live) $($run.Slots) $($run.Edge) $($run.Removed)" "$broken green green green/green True"
+            if ($run.Thrown -notlike '*failed before the switch*Injected fault: pre-switch*') { throw $run.Thrown }
+            if ($broken -cne 'logs' -and 'logs after failed' -cnotin $script:calls) { throw "$($broken): the failure was not recorded first." }
+            $run = Invoke-FailingDeploy @{ 'post-switch' = 'Injected fault: post-switch' }
+            Assert-Equal "$broken $($run.Recovery) $($run.Live) $($run.Edge)" "$broken rolled-back green green/green"
+        }
+    }
 
     Test-Case 'an instant rollback from a crashed active slot switches to the standby and records it' {
         $state = Reset-Flow

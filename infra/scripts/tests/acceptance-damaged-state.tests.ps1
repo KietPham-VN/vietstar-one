@@ -78,16 +78,7 @@ try {
     }
 
     Test-Case 'R2i an instance from before blue-green slots is still converted by up' {
-        # One server and one renderer without a slot in their names, no slot state and no routing files.
-        New-DeployedInstance
-        Remove-Item -LiteralPath $slotStateFile
-        Remove-Item -LiteralPath (Get-EdgeDirectory) -Recurse
-        foreach ($role in 'server', 'web') {
-            $old = $fx.containers["$prefix-$role-blue"]; $fx.containers.Remove("$prefix-$role-blue")
-            $old.Name = "$prefix-$role"; $fx.containers["$prefix-$role"] = $old
-        }
-        foreach ($address in @($fx.tfState.Keys | Where-Object { $_ -match '\["blue"\]$' })) { $fx.tfState.Remove($address) }
-        $fx.tfState['module.backend.docker_container.server'] = "$prefix-server"; $fx.tfState['module.web.docker_container.web'] = "$prefix-web"
+        New-InstanceBeforeSlots
         $volumes = @($fx.volumes) -join ','
         Assert-Done (Invoke-DemoAction 'up') 'the conversion'
         Assert-Equal "$(Get-SlotSummary) | $(Get-CaddyView) | $(@((Get-SlotIds 'blue') -split ' ' | Where-Object { $_ }).Count) slot containers | $(@($fx.volumes) -join ',')" "blue: blue $releaseA live verified | blue/blue | 2 slot containers | $volumes"

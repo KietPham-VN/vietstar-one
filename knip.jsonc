@@ -1,0 +1,34 @@
+{
+  // Finds dead TypeScript and unused or unlisted npm packages (task check:dead-code).
+  // scripts/fitness/surface.ts does the same for the .NET packages, which Knip cannot read.
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  // An export that its own file uses is not dead: many exist for a test's sake or are used by a component of the file.
+  "ignoreExportsUsedInFile": true,
+  "workspaces": {
+    ".": {
+      // Knip finds what the tasks and workflows start. These are started by containers, shell and PowerShell scripts, or
+      // by hand (perf). An unused file under infra/scripts is therefore not reported.
+      "entry": [
+        "scripts/ci/{alert-delivery,alert-messages,log-redaction,monitoring-traffic}.ts",
+        "scripts/perf/{first-view,journeys}.ts",
+        "infra/scripts/**/*.ts",
+      ],
+      "project": ["scripts/**/*.ts", "infra/scripts/**/*.ts"],
+      // Pinned in mise.toml, not an npm package.
+      "ignoreBinaries": ["buf"],
+    },
+    "apps/web": {
+      // public-stack.ts bundles the stub backend and imports the result by its path.
+      "entry": ["e2e/**/*.{spec,setup}.ts", "e2e/playwright*.config.ts", "scripts/ssr-stub-backend.ts", "proxy.conf.mjs"],
+      "project": ["src/**/*.{ts,css,less}", "e2e/**/*.ts", "scripts/*.ts"],
+    },
+    // Not part of the Bun workspace: it has its own package.json and lock file.
+    "apps/keycloak-theme": {
+      "entry": ["src/dev/*.ts", "scripts/*.mjs", "vitest-base.config.ts"],
+      "project": ["src/**/*.ts", "scripts/*.mjs"],
+      // Written by keycloakify (scripts/update-kc-gen.mjs).
+      "ignore": ["src/kc.gen.ts"],
+    },
+    "packages/*": {},
+  },
+}

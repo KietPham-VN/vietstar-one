@@ -16,6 +16,7 @@ $prefix = 'vietstar-one-demo-verify'
 $dockerArgs = @()
 $containerExecutable = 'Invoke-FakeEngine'
 . (Join-Path $PSScriptRoot '../demo/report.ps1')
+. (Join-Path $PSScriptRoot '../demo/lifecycle.ps1')
 
 # One history line as the history file gives it back; a release's backend and web images are its own, Keycloak is shared.
 function New-Entry([string] $Release, [string] $Status, [string] $Action = 'deploy', [hashtable] $Extra = @{}) {

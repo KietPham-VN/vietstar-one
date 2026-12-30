@@ -1,6 +1,9 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
 using Vietstar.Application;
+using Vietstar.Catalog.Domain;
 using Vietstar.Catalog.Persistence;
 using Vietstar.Catalog.Views;
 using Vietstar.Database;
@@ -23,14 +26,27 @@ internal sealed class GetSiteContactHandler(DatabaseSession session) : IQueryHan
 
 internal static class SiteContactStore
 {
+    private static readonly JsonSerializerOptions ScheduleJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false) },
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+    };
+
+    public static string WriteSchedule(BusinessSchedule schedule) => JsonSerializer.Serialize(schedule, ScheduleJson);
+
     public static async Task<SiteContactView> LoadAsync(DatabaseSession session, CancellationToken cancellationToken)
     {
         var row = await session.Db<CatalogDbContext>().Set<SiteSettingsRow>().AsNoTracking()
             .Where(s => s.Id == 1).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        return row is null
-            ? SiteContactView.Empty
-            : new SiteContactView(
-                row.CompanyName, row.Phone, row.Email, row.Address, row.BusinessHours, row.MapUrl, row.ZaloPhone, row.Version,
-                row.UpdatedAt.ToUniversalTime());
+        if (row is null)
+        {
+            return SiteContactView.Empty;
+        }
+        var schedule = row.BusinessSchedule is null ? null : JsonSerializer.Deserialize<BusinessSchedule>(row.BusinessSchedule, ScheduleJson);
+        return new SiteContactView(
+            row.CompanyName, row.Phone, row.Email, row.Address, schedule?.ToText() ?? row.BusinessHours, row.MapUrl, row.ZaloPhone, row.Version,
+            row.UpdatedAt.ToUniversalTime(), schedule);
     }
 }
