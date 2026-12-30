@@ -87,7 +87,7 @@ export const staffForms =
     })
     router.service(RoleService, {
       getRole: () => ({ role: ROLE }),
-      listRoles: () => ({ roles: [ROLE] }),
+      listRoles: () => ({ roles: [ROLE, { ...ROLE, id: 'r-2', name: 'Kiểm kê' }] }),
       listRoleAssignments: () => ({ assignments: [] }),
       createRole: save(({ name }) => ({ role: { ...ROLE, name } })),
       updateRole: save(({ name, permissionCodes }) => ({ role: { ...ROLE, name, permissionCodes, version: 4n } })),

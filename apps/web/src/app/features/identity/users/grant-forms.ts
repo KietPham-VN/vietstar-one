@@ -7,6 +7,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { timestampFromLocalInput } from '../../../core/format/format'
 import { requiredError } from '../../../core/format/validation'
+import { fingerprintOf } from '../../../core/forms/idempotency'
 import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { permissionLabel, roleDescriptionLabel } from '../../../core/identity/labels'
 import { branchable } from '../../../core/identity/permissions'
@@ -75,9 +76,11 @@ abstract class GrantForm {
     // A disabled field counts as valid: nothing can be chosen before the choices arrive.
     if (this.optionsLoading()) return
     void submit(this.model, async () => {
-      const { choice, expiresAt, scope, branchId } = this.values()
+      const sent = this.values()
+      const { choice, expiresAt, scope, branchId } = sent
       if (await send(choice, { scope: scopeOf(scope, branchId), expiresAt: timestampFromLocalInput(expiresAt) })) {
-        this.model().reset({ ...EMPTY })
+        // What was chosen meanwhile is the next one, and stays.
+        if (fingerprintOf(this.values()) === fingerprintOf(sent)) this.model().reset({ ...EMPTY })
       }
       return undefined
     }).then(this.focusMistake)

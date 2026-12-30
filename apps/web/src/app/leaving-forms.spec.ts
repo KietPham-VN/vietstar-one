@@ -439,6 +439,32 @@ describe('what is typed while the form is being saved', () => {
   })
 })
 
+describe('a role assigned while the next one is being chosen', () => {
+  it.each(['', 'r-2'])('empties the form only when nothing was chosen meanwhile (%j)', async (meanwhile) => {
+    const { promise, open: answerSave } = gate()
+    const app = await open('/admin/users/u-2?tab=access', 'Vai trò', undefined, promise)
+    const select = (id: string) => document.getElementById(id) as HTMLSelectElement
+    const pick = (id: string, value: string) => {
+      select(id).value = value
+      select(id).dispatchEvent(new window.Event('input', { bubbles: true }))
+    }
+    await findBy(app, () => {
+      expect(select('assign-role').querySelector('[value="r-1"]')).not.toBeNull()
+      expect(select('assign-role').disabled).toBe(false)
+    })
+    pick('assign-role', 'r-1')
+    await app.stable()
+    byText(app.root, 'button', 'Gán vai trò').click()
+    if (meanwhile) pick('assign-role', meanwhile)
+    answerSave()
+    await findBy(app, () => {
+      expect(byText(app.root, 'button', 'Gán vai trò').classList.contains('ant-btn-loading')).toBe(false)
+    })
+    expect(select('assign-role').value).toBe(meanwhile)
+    expect(tabHeld()).toBe(meanwhile !== '')
+  })
+})
+
 describe('a page that cannot be opened', () => {
   it('leaves the form guarded', async () => {
     const app = await open('/admin/users/new', 'Email')
