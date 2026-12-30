@@ -23,7 +23,16 @@ import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectPermissionCatalog } from '../shared/access-lookups'
-import { ExpiresField, injectRefreshAccess, SCOPE_REFUSED, type ScopeChoice, ScopeField, ScopeLabel, scopeOf } from '../shared/access'
+import {
+  ExpiresField,
+  expiryError,
+  injectRefreshAccess,
+  SCOPE_REFUSED,
+  type ScopeChoice,
+  ScopeField,
+  ScopeLabel,
+  scopeOf,
+} from '../shared/access'
 import { Expiry } from '../shared/expiry'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
@@ -41,6 +50,7 @@ abstract class GrantForm {
     disabled(path.choice, { when: () => this.optionsLoading() })
     validate(path.branchId, ({ value, valueOf }) => message(valueOf(path.scope) === 'branch' ? requiredError(value()) : undefined))
     validate(path.scope, ({ value }) => message(requiredError(value())))
+    validate(path.expiresAt, ({ value }) => message(expiryError(value())))
   })
   private readonly focusMistake = injectFocusMistake()
   protected readonly choice = computed(() => this.values().choice)

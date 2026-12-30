@@ -140,7 +140,9 @@ const LAST_CHANGED_FIRST = '-updated_at'
                 <th vsSort="name" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Sản phẩm</th>
                 <th>Nhóm sản phẩm</th>
                 <th>Trạng thái</th>
-                <th vsSort="price" class="text-right" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Giá tham khảo (VND)</th>
+                <th vsSort="price" class="text-right" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">
+                  Giá tham khảo (VND)
+                </th>
                 <th>Ảnh</th>
                 <th vsSort="updated_at" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Cập nhật lần cuối</th>
                 <th><span class="sr-only">Thao tác</span></th>

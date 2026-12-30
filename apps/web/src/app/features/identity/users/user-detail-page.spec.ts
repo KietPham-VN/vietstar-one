@@ -1,4 +1,5 @@
 import { create } from '@bufbuild/protobuf'
+import { timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { ScopeKind, UserSchema, UserStatus } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
@@ -19,6 +20,7 @@ import {
   renderApp,
   tableByCaption,
   type,
+  typeDay,
   preloadApp,
   PRELOAD_TIMEOUT_MS,
   type RenderedApp,
@@ -232,6 +234,40 @@ describe('user detail page (characterization)', () => {
       expect([role.value, scope.value]).toEqual(['', ''])
     })
     expect(role.getAttribute('aria-invalid')).toBe('false')
+  })
+
+  it('takes an expiry as dd/mm/yyyy and 24 hours, complete and to come', async () => {
+    const { app, sent } = await backend('/admin/users/u-2?tab=access')
+    await findBy(app, () => usableSelect('assign-role'))
+    const day = document.getElementById('assign-expires') as HTMLInputElement
+    const time = document.getElementById('assign-expires-time') as HTMLInputElement
+    expect([day, time].map((field) => field.labels?.[0]?.textContent.trim())).toEqual(['Hết hạn (không bắt buộc)', 'Giờ hết hạn'])
+    const assign = () => click(app, byText(app.root, 'button', 'Gán vai trò'))
+    const enter = async (field: HTMLInputElement, value: string) => {
+      await typeDay(app, field, value)
+      field.blur()
+      await app.stable()
+    }
+    await choose(app, 'assign-role', 'r-3')
+
+    await enter(day, '24/12/2019')
+    await assign()
+    expect(shown('assign-expires-error')).toContain('Nhập đủ ngày và giờ')
+    expect(day.getAttribute('aria-invalid')).toBe('true')
+    await enter(time, '1730')
+    expect(shown('assign-expires-error')).toBe('Thời điểm hết hạn phải ở tương lai.')
+    const year = new Date().getFullYear()
+    await enter(day, `24/12/${year + 9}`)
+    expect(shown('assign-expires-error')).toContain('5 năm')
+    expect(sent.assign).toEqual([])
+
+    await enter(day, `5/2/${year + 2}`)
+    expect([day.value, time.value]).toEqual([`05/02/${year + 2}`, '17:30'])
+    await assign()
+    await findBy(app, () => {
+      expect(sent.assign).toMatchObject([{ roleId: 'r-3', expiresAt: timestampFromDate(new Date(year + 2, 1, 5, 17, 30)) }])
+      expect([day.value, time.value]).toEqual(['', ''])
+    })
   })
 
   it('assigns a branch role everywhere only when that is chosen for this role', async () => {
