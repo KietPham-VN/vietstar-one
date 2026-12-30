@@ -159,7 +159,7 @@ function Test-MountedConfiguration($Directories, [string] $PublicUrl) {
 function Get-GrafanaPort($Settings) { $Settings['grafanaPort'] ?? $(if ($watchesDemo) { 3300 } else { 3301 }) }
 
 function Invoke-Terraform([switch] $Apply) {
-    Assert-RuntimeStillRight $runtime $Watch $stateDir
+    Assert-RuntimeStillRight $runtime $Watch $stateDir -Changes
     Initialize-State
     $settings = Read-Json $settingsFile
     if ($GrafanaPort) { $settings['grafanaPort'] = $GrafanaPort; if ($Apply) { Write-PrivateJson $settingsFile $settings } }
@@ -271,6 +271,7 @@ function Invoke-Tailscale {
 
 function Invoke-Remove {
     if (-not $Confirm) { throw "remove deletes $prefix with every metric, log and trace it collected; repeat with -Confirm. The watched stack is not touched." }
+    Assert-RuntimeStillRight $runtime $Watch $stateDir
     $filter = "label=io.vietstar-one.instance=$prefix"
     $containers = @(Invoke-Docker ps -aq --filter $filter)
     if ($containers) { Invoke-Docker rm -f @containers | Out-Null }
