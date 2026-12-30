@@ -24,7 +24,7 @@ async function checkSizes(page: Page, name: string, ready: () => Promise<void>):
 
 /**
  * The row of a keyset-paged list that names `name`: on a stack that kept the data of earlier runs it may be on a later
- * page, so the pages are followed with the footer's "Sau" until it shows.
+ * page, so the pages are followed with the footer's "Sau" until it shows. A list of one page has no footer.
  */
 async function findRow(page: Page, name: string): Promise<void> {
   const cell = page.getByRole('cell', { name, exact: true })
@@ -32,7 +32,7 @@ async function findRow(page: Page, name: string): Promise<void> {
   // Opened afresh: right after a change the list still shows the rows from before it.
   await page.reload()
   await page.waitForLoadState('networkidle')
-  while (!(await cell.isVisible()) && (await next.isEnabled().catch(() => false))) {
+  while (!(await cell.isVisible()) && (await next.isEnabled({ timeout: 2_000 }).catch(() => false))) {
     const shown = await page.getByText(/^Trang \d+$/).textContent()
     await next.click()
     await expect(page.getByText(/^Trang \d+$/)).not.toHaveText(shown ?? '')

@@ -48,8 +48,9 @@ import { MenuStatus } from './status-toggle'
             </thead>
             <tbody>
               @for (item of table.data; track item.id) {
-                @for (variant of item.variants; track variant.id; let first = $first) {
-                  <tr>
+                @for (variant of item.variants; track variant.id; let first = $first, last = $last) {
+                  <!-- The sizes of an item are one group: a line only below the last. -->
+                  <tr [class]="last ? '' : '[&>td]:border-b-0'">
                     <td class="text-label-lg">
                       @if (first) {
                         <a class="text-primary hover:underline" [routerLink]="['/operations/menu/items', item.id]">{{ item.name }}</a>

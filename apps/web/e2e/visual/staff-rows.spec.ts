@@ -56,3 +56,21 @@ test('the initials and the warning icon keep their size at 360 px (#226)', async
   const icon = await boxOf(main(page).locator('section', { hasText: 'Đăng xuất khỏi mọi thiết bị' }).locator('svg').first())
   expect([icon.width, icon.height]).toEqual([16, 16])
 })
+
+test('the sizes of an item are one group without a line between them, and one page has no footer (#228)', async ({ page }) => {
+  await openStaff(page, '/operations/menu', 1366)
+  const category = main(page).getByRole('table', { name: 'Cà phê truyền thống' })
+  const lines = await category.locator('tbody tr').evaluateAll((rows) =>
+    rows.map((row) => {
+      const [name] = row.children
+      return [name?.textContent.trim() !== '', name ? getComputedStyle(name).borderBottomWidth : '']
+    }),
+  )
+  expect(lines.slice(0, 4)).toEqual([
+    [true, '0px'],
+    [false, '1px'],
+    [true, '0px'],
+    [false, '1px'],
+  ])
+  await expect(main(page).getByRole('navigation', { name: 'Phân trang' })).toHaveCount(0)
+})

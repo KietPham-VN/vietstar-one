@@ -125,6 +125,17 @@ describe('MenuPage', () => {
     expect(calls).toEqual([])
   })
 
+  it('shows the sizes of an item as one group, and no pages for a category that fits one', async () => {
+    const app = await menuPage(MANAGER)
+    const coffee = part(app.root, 'section[aria-labelledby="category-c-1"]')
+    expect(coffee.querySelector('nav[aria-label="Phân trang"]')).toBeNull()
+    // A line below the last size of an item only.
+    const sizes = menuFixture().items.filter(({ categoryId }) => categoryId === 'c-1')
+    const grouped = sizes.flatMap(({ variants }) => variants.map((_, index) => index < variants.length - 1))
+    expect(grouped).toContain(true)
+    expect([...coffee.querySelectorAll('tbody tr')].map((row) => row.className.includes('border-b-0'))).toEqual(grouped)
+  })
+
   it("pages through a category's items with the token of the page before", async () => {
     const [milk, bacXiu] = menuFixture().items
     const items = pagedAnswer([{ items: [milk] }, { items: [bacXiu] }])

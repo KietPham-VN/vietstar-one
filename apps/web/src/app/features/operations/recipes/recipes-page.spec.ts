@@ -105,10 +105,10 @@ describe('RecipesPage', () => {
         expect.stringMatching(/^Cà phê sữaLChưa có/),
       ])
     })
-    // The server keeps to what is on sale and pages it; the footer offers the page size.
+    // The server keeps to what is on sale and pages it; what fits one page has no footer.
     expect(sent.items).toMatchObject([{ activeOnly: true, pageSize: 25, pageToken: '' }])
     expect(sent.groups).toMatchObject([{ activeOnly: true, pageSize: 25, pageToken: '' }])
-    expect(panelOf(app.root, 'Công thức theo cỡ món').querySelector('nav[aria-label="Phân trang"]')).not.toBeNull()
+    expect(panelOf(app.root, 'Công thức theo cỡ món').querySelector('nav[aria-label="Phân trang"]')).toBeNull()
   })
 
   it('requests the next page of items with the first page token and reads the recipes of that page only', async () => {
@@ -117,6 +117,7 @@ describe('RecipesPage', () => {
         '': { items: [COFFEE], nextPageToken: 'items-2' },
         'items-2': { items: [{ id: 'i-2', name: 'Trà đào', active: true, variants: [{ id: 'v-9', name: '' }] }] },
       },
+      groups: { '': { modifierGroups: [TOPPING], nextPageToken: 'groups-2' } },
     })
     const panel = await findBy(app, () => {
       expect(texts(tableByCaption(app.root, 'Công thức theo cỡ món'), 'tbody tr')).toHaveLength(2)

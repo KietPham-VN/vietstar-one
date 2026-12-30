@@ -12,8 +12,10 @@ export const PAGE_SIZES = [10, 25, 50] as const
 /**
  * Table footer for cursor-paginated lists: rows per page, the page number
  * and previous/next, plus an inline error with a retry when the next page
- * failed to load. Renders nothing for a single page of results. The server
- * only knows cursors: there is no page count and no jump to a page.
+ * failed to load. Renders nothing for a single page of results, unless a
+ * larger page size was just chosen here: the footer then stays, so that it can
+ * be made smaller again. The server only knows cursors: there is no page count
+ * and no jump to a page.
  */
 @Component({
   selector: 'vs-cursor-footer',
@@ -83,11 +85,12 @@ export class CursorFooter {
   protected readonly sizeId = `vs-page-size-${Math.random().toString(36).slice(2, 8)}`
   protected readonly nextErrorMessage = computed(() => errorMessage(this.pages().nextError()))
   /** While the rows of new criteria load the footer stays as it was, with the focus of the page size just chosen. */
-  protected readonly visible = linkedSignal<{ pending: boolean; needed: boolean }, boolean>({
+  protected readonly visible = linkedSignal<{ pending: boolean; needed: boolean; splittable: boolean }, boolean>({
     source: () => ({
       pending: this.pages().isPending(),
-      needed: this.pages().hasPrevious() || this.pages().hasNext() || (this.sizable() && this.rowCount() > 0),
+      needed: this.pages().hasPrevious() || this.pages().hasNext(),
+      splittable: this.sizable() && this.rowCount() > Math.min(...this.pageSizeOptions()),
     }),
-    computation: ({ pending, needed }, previous) => (pending ? (previous?.value ?? false) : needed),
+    computation: ({ pending, needed, splittable }, previous) => needed || ((pending || splittable) && (previous?.value ?? false)),
   })
 }
