@@ -302,6 +302,26 @@ try {
         $null = Invoke-SlotCleanup 6>&1
         Assert-Equal "$($script:calls -join ',') | $(Get-Slots)" ' | blue: blue release-d live verified, green release-c standby verified'
     }
+
+    Test-Case 'a rollback classifies the migrations by the release of the live slot, not by settings an interrupted switch left behind' {
+        Reset-Instance -Standby 'release-a'
+        # The switch to release-b was killed before it recorded the release: the settings still name release-a.
+        $script:settings.release = 'release-a'; $script:settings.images = Get-Image 'release-a'
+        Set-Item function:Assert-RollbackSafe $realRollbackSafe
+        Set-Item function:Get-MigratePlan $realMigratePlan
+        function Invoke-Admin($State, [string] $Reference, [string[]] $Arguments, [switch] $Capture) {
+            $script:calls.Add("admin $Reference $Arguments")
+            $script:adminOutput = switch ("$Reference $Arguments") {
+                'release-a-backend migrate-status' { 'schema: Current; applied 1, pending [], unknown to this release [M2]' }
+                'release-b-backend migrate-plan' { '{"migrations":[{"id":"M1","phase":"expand"},{"id":"M2","phase":"expand"}]}' }
+                default { '{"migrations":[{"id":"M1","phase":"expand"}]}' }
+            }
+        }
+        $run = Invoke-TestRollback
+        Assert-Equal "[$($run.Thrown)] $(Get-Slots)" '[] blue: blue release-a live verified, green release-b standby verified'
+        Assert-Like $run.Said '*Schema: release-a does not know M2, all expansions it tolerates.*'
+        Assert-Equal "$('admin release-b-backend migrate-plan' -in $script:calls) $('admin release-a-backend migrate-plan' -in $script:calls)" 'True False'
+    }
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
 }

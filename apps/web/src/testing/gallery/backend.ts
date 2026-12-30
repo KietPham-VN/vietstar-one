@@ -161,12 +161,12 @@ const FIGURES: MessageInitShape<typeof DailyFiguresSchema> = {
   ],
 }
 
-/** Invented people with made-up numbers. The first has a long name and a note longer than its two lines. */
+/** Invented people with made-up numbers. The first has a long name, the longest number and a note longer than its two lines. */
 const LEADS: readonly MessageInitShape<typeof LeadSchema>[] = [
   {
     id: 'l-1',
     name: 'Nguyễn Thị Hoàng Phương Khánh Quỳnh (Cà phê mẫu Bến Nghé)',
-    phone: '0900000001',
+    phone: '999900000000001',
     note: 'Cần tư vấn máy pha hai họng cho quán khoảng 120 ly một buổi sáng, đang dùng máy một họng đã cũ và muốn đổi trước Tết.',
     source: LeadSource.HOME_PAGE,
     zalo: ZaloStatus.UNCHECKED,

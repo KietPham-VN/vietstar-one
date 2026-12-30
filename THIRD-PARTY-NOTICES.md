@@ -10,7 +10,8 @@ generate a complete inventory (an SBOM) and include the licence texts it require
 
 | Component | Version | Licence |
 |---|---|---|
-| Microsoft ASP.NET Core and Entity Framework Core (`Microsoft.AspNetCore.Authentication.OpenIdConnect`, `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore`, `Microsoft.EntityFrameworkCore.Relational`, `Microsoft.EntityFrameworkCore.Design`, `Microsoft.Extensions.Hosting`, `Microsoft.Extensions.Http`, `Microsoft.Extensions.Logging.Console`) | 11.0.1 | MIT |
+| Microsoft ASP.NET Core and Entity Framework Core (`Microsoft.AspNetCore.Authentication.OpenIdConnect`, `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore`, `Microsoft.EntityFrameworkCore.Relational`, `Microsoft.EntityFrameworkCore.Design`, `Microsoft.Extensions.Hosting`, `Microsoft.Extensions.Logging.Console`) | 11.0.1 | MIT |
+| Microsoft.Extensions.Http.Resilience (brings Polly: `Polly.Core`, `.Extensions`, `.RateLimiting` 8.7.0, BSD-3-Clause) | 11.1.0 | MIT |
 | Npgsql, Npgsql.EntityFrameworkCore.PostgreSQL | 11.0.0 | PostgreSQL Licence |
 | gRPC for .NET (`Grpc.AspNetCore`, `.Server`, `.Server.Reflection`, `.Web`, `.HealthChecks`, `Grpc.Net.Client`), `Grpc.Tools` (build only) | 2.85.0, 2.86.0 | Apache-2.0 |
 | Google.Protobuf | 3.37.0 | BSD-3-Clause |

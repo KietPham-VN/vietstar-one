@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core'
-import { LucideExternalLink, LucidePhone } from '@lucide/angular'
+import { LucideExternalLink } from '@lucide/angular'
 import { LeadSource } from '@vietstar/api-client/catalog'
 import type { Lead, ZaloStatus } from '@vietstar/api-client/catalog/leads'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzTagModule } from 'ng-zorro-antd/tag'
-import { telHref, zaloHref } from '../../../core/catalog/catalog'
+import { zaloHref } from '../../../core/catalog/catalog'
 import { P } from '../../../core/identity/permissions'
 import { CurrentUser } from '../../../core/session/current-user'
 import { Can } from '../../../shared/ui/can'
@@ -24,34 +24,25 @@ export interface LeadMark {
   readonly contacted: boolean
 }
 
-/** Who left the number, with the ways to reach them side by side. */
+/** The number, which opens the visitor's Zalo: the one link of a lead. */
 @Component({
-  selector: 'vs-lead-customer',
+  selector: 'vs-lead-phone',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LucideExternalLink, LucidePhone],
+  imports: [LucideExternalLink],
+  host: { class: 'block' },
   template: `
-    <div class="text-label-lg break-words text-foreground">{{ lead().name }}</div>
-    <div class="-ml-2 flex flex-wrap items-center">
-      <a
-        class="inline-flex min-h-11 items-center gap-1.5 rounded-sm px-2 text-body-md whitespace-nowrap text-primary tabular-nums hover:underline"
-        [href]="tel(lead().phone)"
-        [attr.aria-label]="'Gọi ' + lead().name + ': ' + lead().phone"
-        ><svg lucidePhone class="size-4" aria-hidden="true"></svg>{{ lead().phone }}</a
-      >
-      <a
-        class="inline-flex min-h-11 items-center gap-1.5 rounded-sm px-2 text-body-md whitespace-nowrap text-primary hover:underline"
-        [href]="zalo(lead().phone)"
-        target="_blank"
-        rel="noopener noreferrer"
-        [attr.aria-label]="'Mở Zalo của ' + lead().name + ' (mở trong thẻ mới)'"
-        >Mở Zalo<svg lucideExternalLink class="size-3.5" aria-hidden="true"></svg
-      ></a>
-    </div>
+    <a
+      class="flex min-h-11 w-fit items-center gap-1 rounded-sm text-body-md whitespace-nowrap text-primary tabular-nums hover:underline"
+      [href]="zalo(lead().phone)"
+      target="_blank"
+      rel="noopener noreferrer"
+      [attr.aria-label]="lead().phone + ', mở Zalo của ' + lead().name + ' (mở trong thẻ mới)'"
+      >{{ lead().phone }}<svg lucideExternalLink class="size-3.5" aria-hidden="true"></svg
+    ></a>
   `,
 })
-export class LeadCustomer {
+export class LeadPhone {
   readonly lead = input.required<Lead>()
-  protected readonly tel = telHref
   protected readonly zalo = zaloHref
 }
 
@@ -99,7 +90,7 @@ export class LeadNote {
     @if (canManage()) {
       <select
         #field
-        class="vs-native-select h-11 w-44"
+        class="vs-native-select h-11 w-38"
         [attr.aria-label]="'Zalo của ' + lead().name"
         [disabled]="disabled()"
         (change)="change(field)"
@@ -182,7 +173,7 @@ export class LeadContact {
   host: { class: 'block' },
   template: `
     <details>
-      <summary class="flex min-h-11 w-fit cursor-pointer items-center text-body-md text-primary hover:underline">
+      <summary class="min-h-11 w-fit cursor-pointer py-3 text-body-md text-primary hover:underline">
         Chi tiết<span class="sr-only"> của {{ lead().name }}</span>
       </summary>
       <p class="text-body-sm text-muted">Tự động xóa lúc<br /><vs-date-time class="text-foreground" [value]="lead().expiresAt" /></p>

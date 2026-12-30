@@ -80,4 +80,36 @@ describe('EditBaseline (D6)', () => {
     expect(view.baseline.version()).toBe(2n)
     expect(view.values().name).toBe('Trimmed')
   })
+
+  it('knows its own save from the answer, before the reload that arrives after the submit', async () => {
+    const view = editor('Original', 1n)
+    view.type('  Trimmed  ')
+    await view.save(() => {
+      view.baseline.saved({ name: 'Trimmed' }, 2n, { name: '  Trimmed  ' })
+    })
+    expect(view.values().name).toBe('Trimmed')
+    view.type('Next')
+    view.baseline.sync({ name: 'Trimmed' }, 2n)
+    expect(view.baseline.changedElsewhere()).toBe(false)
+    expect(view.baseline.version()).toBe(2n)
+    expect(view.values().name).toBe('Next')
+
+    // Somebody else's change is still one.
+    view.baseline.sync({ name: 'Theirs' }, 3n)
+    expect(view.baseline.changedElsewhere()).toBe(true)
+    expect(view.baseline.version()).toBe(2n)
+  })
+
+  it('keeps what was typed while the save was running, based on what the save stored', async () => {
+    const view = editor('Original', 1n)
+    view.type('Sent')
+    await view.save(() => {
+      view.type('Sent, and more')
+      view.baseline.saved({ name: 'Sent' }, 2n, { name: 'Sent' })
+    })
+    view.baseline.sync({ name: 'Sent' }, 2n)
+    expect(view.values().name).toBe('Sent, and more')
+    expect(view.baseline.changedElsewhere()).toBe(false)
+    expect(view.baseline.version()).toBe(2n)
+  })
 })

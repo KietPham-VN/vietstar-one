@@ -4,6 +4,7 @@
   "name_prefix": "vietstar-one-demo",
   "instance_purpose": "demo",
   "subnet": "172.31.250.0/24",
+  "dynamic_range": true,
   "http_port": 18090,
   "public_url": "https://<device>.<tailnet>.ts.net",
   "noindex": true,

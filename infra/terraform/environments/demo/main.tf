@@ -23,6 +23,9 @@ locals {
     server  = cidrhost(var.subnet, 20)
   }
 
+  # Containers without a fixed address get theirs from the upper half, where no fixed address is (var.dynamic_range).
+  dynamic_range = var.dynamic_range ? cidrsubnet(var.subnet, 1, 1) : null
+
   public_host = regex("^https://([^/:]+)", var.public_url)[0]
 
   # Blue-green (vietstar-docs:blue-green): each slot's server listens on its
@@ -41,6 +44,8 @@ module "network" {
   name_prefix       = var.name_prefix
   labels            = local.labels
   subnet            = var.subnet
+  dynamic_range     = local.dynamic_range
+  fixed_addresses   = values(local.address)
 }
 
 module "postgres" {

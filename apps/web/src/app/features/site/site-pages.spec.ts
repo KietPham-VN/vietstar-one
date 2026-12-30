@@ -103,6 +103,26 @@ describe('contact page', () => {
     expect(main.textContent.match(/gọi lại hoặc nhắn Zalo/g)).toHaveLength(1)
   })
 
+  it('shows the weekly hours line by line, and no heading for them without any', async () => {
+    const hours = 'Thứ hai – Thứ bảy: 07:00–11:30, 13:00–22:00\nChủ nhật: Nghỉ'
+    const withHours = async (businessHours: string) => {
+      TestBed.resetTestingModule()
+      const app = await renderApp('/contact', (router) =>
+        router.service(PublicCatalogService, { getSiteContact: () => ({ contact: { phone: '0900000000', businessHours } }) }),
+      )
+      await findBy(app, () => {
+        expect(app.root.querySelector('main')?.textContent).toContain('0900 000 000')
+      })
+      return app.root
+    }
+    const shown = await withHours(hours)
+    const places = [...shown.querySelectorAll('main dd, footer *')].filter((element) => element.textContent.trim() === hours)
+    expect(places.length).toBeGreaterThan(0)
+    for (const place of places) expect(place.classList).toContain('whitespace-pre-line')
+
+    expect((await withHours('')).textContent).not.toContain('Giờ làm việc')
+  })
+
   it.each([
     ['0901234568', '0901 234 568'],
     ['+84901234568', '+84 901 234 568'],

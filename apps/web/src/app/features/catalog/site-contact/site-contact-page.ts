@@ -1,11 +1,25 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core'
-import { form, FormField, maxLength, submit, validate } from '@angular/forms/signals'
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core'
+import { applyEach, form, FormField, maxLength, submit, validate } from '@angular/forms/signals'
 import type { SiteContact } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { SiteSettingsService } from '@vietstar/api-client/catalog/site'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
+import { dayProblem, type HoursDraft, hoursOf, hoursRequest, NO_HOURS } from '../../../core/catalog/business-hours'
 import { formatTimestamp } from '../../../core/format/format'
 import { isContactEmail, isMapUrl, phoneError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
@@ -15,6 +29,7 @@ import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
+import { BusinessHoursEditor } from './business-hours-editor'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
 const tooLong = (value: string, limit: number) => (Array.from(value.trim()).length > limit ? `Tối đa ${limit} ký tự.` : undefined)
@@ -26,21 +41,32 @@ export function mapUrlError(value: string): string | undefined {
   return tooLong(value, 500) ?? (isMapUrl(value) ? undefined : MAP_ERROR)
 }
 
-type ContactValues = Pick<SiteContact, 'companyName' | 'phone' | 'email' | 'address' | 'businessHours' | 'mapUrl' | 'zaloPhone'>
+type ContactValues = Pick<SiteContact, 'companyName' | 'phone' | 'email' | 'address' | 'mapUrl' | 'zaloPhone'> & { hours: HoursDraft }
+
+/** The saved details as the form edits them. */
+const valuesOf = (contact: SiteContact): ContactValues => ({
+  companyName: contact.companyName,
+  phone: contact.phone,
+  email: contact.email,
+  address: contact.address,
+  hours: hoursOf(contact),
+  mapUrl: contact.mapUrl,
+  zaloPhone: contact.zaloPhone,
+})
 
 @Component({
   selector: 'vs-site-contact-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormField, NzButtonModule, NzInputModule, ChangedElsewhereAlert, ErrorAlert, FormFieldFrame, Panel],
+  imports: [FormField, NzButtonModule, NzInputModule, BusinessHoursEditor, ChangedElsewhereAlert, ErrorAlert, FormFieldFrame, Panel],
   template: `
-    <vs-panel title="Thông tin liên hệ" [description]="'Cập nhật lần cuối: ' + (contact().updatedAt ? updatedAt() : 'Chưa được thiết lập')">
+    <vs-panel title="Thông tin liên hệ" [description]="'Cập nhật lần cuối: ' + (stored().updatedAt ? updatedAt() : 'Chưa được thiết lập')">
       <form novalidate (submit)="$event.preventDefault(); save()">
-        <div class="space-y-4 p-4">
+        <div class="space-y-section p-panel">
           <vs-changed-elsewhere-alert [baseline]="baseline" />
           @if (update.error()) {
-            <vs-error-alert [error]="update.error()" />
+            <vs-error-alert tabindex="-1" [error]="update.error()" />
           }
-          <div class="grid gap-4 sm:grid-cols-2">
+          <div class="grid gap-fields sm:grid-cols-2">
             <vs-form-field class="sm:col-span-2" label="Tên đơn vị" for="site-company" [error]="err.companyName()">
               <input
                 nz-input
@@ -95,16 +121,7 @@ type ContactValues = Pick<SiteContact, 'companyName' | 'phone' | 'email' | 'addr
                 [attr.aria-describedby]="describedBy('site-address', err.address())"
               ></textarea>
             </vs-form-field>
-            <vs-form-field class="sm:col-span-2" label="Giờ làm việc" for="site-hours" [error]="err.businessHours()">
-              <textarea
-                nz-input
-                id="site-hours"
-                rows="2"
-                [formField]="model.businessHours"
-                [attr.aria-invalid]="!!err.businessHours()"
-                [attr.aria-describedby]="describedBy('site-hours', err.businessHours())"
-              ></textarea>
-            </vs-form-field>
+            <vs-business-hours-editor class="sm:col-span-2" [field]="model.hours" [contact]="stored()" />
             <vs-form-field class="sm:col-span-2" label="Liên kết bản đồ" for="site-map" [error]="err.mapUrl()" [hint]="mapHint">
               <input
                 nz-input
@@ -116,9 +133,9 @@ type ContactValues = Pick<SiteContact, 'companyName' | 'phone' | 'email' | 'addr
               />
             </vs-form-field>
           </div>
-          <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">
-            {{ model().submitting() ? 'Đang lưu…' : 'Lưu' }}
-          </button>
+        </div>
+        <div class="flex justify-end gap-actions border-t border-border bg-surface-subtle px-panel py-bar">
+          <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">Lưu</button>
         </div>
       </form>
     </vs-panel>
@@ -126,20 +143,24 @@ type ContactValues = Pick<SiteContact, 'companyName' | 'phone' | 'email' | 'addr
 })
 export class SiteContactForm {
   readonly contact = input.required<SiteContact>()
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
+  private readonly injector = inject(Injector)
   private readonly notify = inject(NzMessageService)
   private readonly queryClient = inject(QueryClient)
   protected readonly update = injectMutation(SiteSettingsService.method.updateSiteContact)
   protected readonly describedBy = describedBy
   protected readonly zaloHint = 'Số điện thoại đã đăng ký Zalo. Website hiển thị nút “Nhắn Zalo” khi có số này.'
   protected readonly mapHint = 'Đường dẫn https:// tới bản đồ, ví dụ Google Maps.'
-  protected readonly updatedAt = computed(() => formatTimestamp(this.contact().updatedAt))
+  /** The details as they are saved: read last, or answered to this form's own save, which the next read follows later. */
+  protected readonly stored = linkedSignal(() => this.contact())
+  protected readonly updatedAt = computed(() => formatTimestamp(this.stored().updatedAt))
 
   private readonly values = signal<ContactValues>({
     companyName: '',
     phone: '',
     email: '',
     address: '',
-    businessHours: '',
+    hours: NO_HOURS,
     mapUrl: '',
     zaloPhone: '',
   })
@@ -149,41 +170,38 @@ export class SiteContactForm {
     maxLength(path.zaloPhone, 40)
     maxLength(path.email, 254)
     maxLength(path.address, 500)
-    maxLength(path.businessHours, 200)
     maxLength(path.mapUrl, 500)
     validate(path.companyName, ({ value }) => message(tooLong(value(), 200)))
     validate(path.phone, ({ value }) => message(phoneError(value())))
     validate(path.zaloPhone, ({ value }) => message(phoneError(value())))
     validate(path.email, ({ value }) => message(isContactEmail(value()) ? undefined : 'Địa chỉ email không hợp lệ.'))
     validate(path.address, ({ value }) => message(tooLong(value(), 500)))
-    validate(path.businessHours, ({ value }) => message(tooLong(value(), 200)))
+    applyEach(path.hours.days, (day) => {
+      validate(day, ({ value }) => message(dayProblem(value())?.message))
+    })
     validate(path.mapUrl, ({ value }) => message(mapUrlError(value())))
   })
-  protected readonly baseline = signalFormBaseline(this.values, this.model)
+  /** `save` tells it what this form stored: a change that is read while a save runs is not taken for this form's own. */
+  protected readonly baseline = signalFormBaseline(this.values, () => ({
+    submitting: () => false,
+    reset: (next) => {
+      this.model().reset(next)
+    },
+  }))
   protected readonly err = {
     companyName: () => shownError(this.model.companyName()),
     phone: () => shownError(this.model.phone()),
     zaloPhone: () => shownError(this.model.zaloPhone()),
     email: () => shownError(this.model.email()),
     address: () => shownError(this.model.address()),
-    businessHours: () => shownError(this.model.businessHours()),
     mapUrl: () => shownError(this.model.mapUrl()),
   }
 
   constructor() {
     effect(() => {
-      const c = this.contact()
-      const saved: ContactValues = {
-        companyName: c.companyName,
-        phone: c.phone,
-        email: c.email,
-        address: c.address,
-        businessHours: c.businessHours,
-        mapUrl: c.mapUrl,
-        zaloPhone: c.zaloPhone,
-      }
+      const stored = this.stored()
       untracked(() => {
-        this.baseline.sync(saved, c.version)
+        this.baseline.sync(valuesOf(stored), stored.version)
       })
     })
   }
@@ -193,23 +211,37 @@ export class SiteContactForm {
     void submit(this.model, async () => {
       const v = this.values()
       try {
-        await this.update.mutate({
+        const { contact } = await this.update.mutate({
           expectedVersion,
           companyName: v.companyName.trim(),
           phone: v.phone.trim(),
           email: v.email.trim().toLowerCase(),
           address: v.address.trim(),
-          businessHours: v.businessHours.trim(),
+          ...hoursRequest(v.hours),
           mapUrl: v.mapUrl.trim(),
           zaloPhone: v.zaloPhone.trim(),
         })
+        if (contact) {
+          this.baseline.saved(valuesOf(contact), contact.version, v)
+          this.stored.set(contact)
+        }
         this.notify.success('Đã lưu thông tin liên hệ.')
         this.queryClient.invalidate(PublicCatalogService)
       } catch {
-        // Shown by the error alert.
+        this.focusLater(() => this.host.querySelector<HTMLElement>('vs-error-alert'))
       }
       return undefined
     })
+    if (this.model().invalid())
+      this.focusLater(() => {
+        const mistake = this.host.querySelector<HTMLElement>('[aria-invalid="true"]')
+        return mistake?.matches('input, textarea') ? mistake : mistake?.querySelector('input')
+      })
+  }
+
+  /** The hours make the form longer than a screen: what went wrong may be far above the button. */
+  private focusLater(find: () => HTMLElement | null | undefined): void {
+    afterNextRender({ read: () => find()?.focus() }, { injector: this.injector })
   }
 }
 

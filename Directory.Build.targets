@@ -9,5 +9,7 @@
     <Using Include="Xunit" />
     <!-- Code coverage for every test project (vietstar-docs:ci-pipeline); settings in tests/coverage.config.xml. -->
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <!-- Approved texts of tests/Vietstar.TestSupport/Snapshot.cs. -->
+    <None Include="Snapshots/*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -8,6 +8,10 @@
 #   session-client.ts  one BFF session (signed in through Keycloak once), checked
 #                      every 250 ms with GetCurrentUser: it must never lapse
 #
+# Before them, the instance's network (demo/network.ps1), on whichever engine runs the rehearsal: 112 container
+# starts take their addresses from the dynamic range only, Caddy and the pod get their fixed ones back afterwards,
+# and a second plan is empty.
+#
 # Scenarios, each checked against the slot state, history and reports:
 #   0. a deploy that would also change the edge: refused before the backup, no slot left behind
 #   1. a deploy whose validation fails before the switch: the live slot never changes
@@ -117,6 +121,53 @@ function Stop-Probe($Probe, [string] $Name) {
     $output | ConvertFrom-Json -AsHashtable
 }
 
+function Get-Address([string[]] $Names) {
+    @(Invoke-Docker container inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' @Names)
+}
+
+# 28 containers beside the instance's, started together four times while Caddy, whose fixed address is then free, is
+# at rest. Several at once, because Docker gives out the lowest free address where Podman goes on from the last one.
+function Test-DynamicRange {
+    $network, $caddy, $image = "$prefix-network", "$prefix-caddy", (Resolve-ContainerImage $pinnedImages.pause)
+    Write-Host "      network: $(Invoke-Docker network inspect $network | ConvertFrom-Json -AsHashtable | ForEach-Object { ($_['IPAM'] ?? $_['subnets']) | ConvertTo-Json -Compress -Depth 5 })"
+    $base = $Subnet -replace '\.\d+/24$', ''
+    $names = @(1..28 | ForEach-Object { "$prefix-range-$_" })
+    $seen = [Collections.Generic.List[int]]::new()
+    try {
+        foreach ($name in $names) { Invoke-Docker create --name $name --network $network --label "io.vietstar-one.rehearsal=$prefix" $image | Out-Null }
+        foreach ($round in 1..4) {
+            Invoke-Docker stop $caddy | Out-Null
+            Invoke-Docker start @names | Out-Null
+            $given = @(Get-Address $names)
+            if (@($given | Select-Object -Unique).Count -ne $names.Count) { throw "$($names.Count) running containers have $(@($given | Select-Object -Unique).Count) different addresses" }
+            foreach ($address in $given) {
+                if (-not $address.StartsWith("$base.")) { throw "a container got '$address', outside $Subnet" }
+                $seen.Add([int] ($address -split '\.')[-1])
+            }
+            Invoke-Docker start $caddy | Out-Null
+            Invoke-Docker stop --time 1 @names | Out-Null
+        }
+    } finally {
+        # Caddy too, where a start above failed: the cases after this one, and an instance kept with -Keep, need it.
+        & $containerExecutable @dockerArgs rm --force @names 2>$null | Out-Null
+        & $containerExecutable @dockerArgs start $caddy 2>$null | Out-Null
+    }
+    # After the block above, so that a probe that failed is what is reported.
+    $left = @(Invoke-Docker container ls --all --quiet --filter "label=io.vietstar-one.rehearsal=$prefix")
+    if ($left.Count) { throw "$($left.Count) probe containers could not be removed; the instance cannot be removed beside them" }
+    $range = $seen | Measure-Object -Minimum -Maximum
+    Write-Host "      $($seen.Count) starts took .$($range.Minimum) to .$($range.Maximum) ($(@($seen | Select-Object -Unique).Count) different addresses)"
+    if ($seen.Count -lt 100 -or $range.Minimum -lt 128 -or $range.Maximum -gt 254) { throw 'an address outside .128 to .254 was given out' }
+    Assert-Equal ((Get-Address @("$prefix-app", $caddy)) -join ' ') "$base.20 $base.10" 'fixed addresses'
+    # Not the containers in the pod's network namespace either: Podman shows the pod's address for them, Docker none.
+    $all = @(Invoke-Docker container ls --quiet --filter "label=io.vietstar-one.instance=$prefix")
+    $others = @(Invoke-Docker container inspect --format '{{.Name}} {{.HostConfig.NetworkMode}}' @all | Where-Object { $_ -notlike '* container:*' } |
+        ForEach-Object { ($_ -split ' ')[0].TrimStart('/') } | Where-Object { $_ -notin "$prefix-app", $caddy })
+    if (-not $others.Count) { throw 'no container of the instance has an address of its own' }
+    $low = @(Get-Address $others | Where-Object { $_ -and [int] ($_ -split '\.')[-1] -lt 128 })
+    if ($low.Count) { throw "a container of the instance without a fixed address has $($low -join ', ')" }
+}
+
 $load = $null
 $session = $null
 try {
@@ -130,6 +181,11 @@ try {
     }
     $first = (Get-Slots).active
     $second = if ($first -eq 'blue') { 'green' } else { 'blue' }
+
+    Test-Case 'the engine gives dynamic addresses from the reserved range only, and a second plan is empty' {
+        Test-DynamicRange
+        if ((Invoke-Demo 'plan') -ne 0 -or $lastOutput -notmatch 'Plan summary: no changes') { throw 'the plan after the deployment is not empty' }
+    }
 
     # A synthetic administrator for the session probe: a random password held in memory, on standard input only.
     $user = $AdminUser

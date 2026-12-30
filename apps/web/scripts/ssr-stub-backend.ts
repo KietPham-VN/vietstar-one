@@ -77,7 +77,7 @@ const contact = create(SiteContactSchema, {
   phone: '0901 234 567',
   email: 'sales@example.test',
   address: '12  Nguyễn Huệ,\nQuận 1, TP.HCM',
-  businessHours: '8:00 – 17:30',
+  businessHours: 'Thứ hai – Thứ năm: 07:00–17:00\nThứ sáu – Thứ bảy: 07:00–11:30, 13:00–22:00\nChủ nhật: Nghỉ',
   zaloPhone: '0901234567',
 })
 

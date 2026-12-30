@@ -45,6 +45,12 @@ variable "subnet" {
   }
 }
 
+variable "dynamic_range" {
+  description = "Whether the engine gives containers without a fixed address one from the subnet's upper half only. demo:init sets it for a new instance. False, the default, keeps the network of an instance from before it: switching it replaces the network, which no ordinary action does."
+  type        = bool
+  default     = false
+}
+
 variable "edge_forwarders" {
   description = "Peers of the edge that may name the client in X-Forwarded-For, each one IPv4 host of the subnet in CIDR form (\"172.31.250.1/32\"). Null derives the one peer the engine delivers the loopback port's connections from (modules/caddy, published_port_peer). Set it only for an engine that delivers them from elsewhere, after measuring, or to add a connector with a fixed address beside that peer (vietstar-docs:demo-runbook)."
   type        = list(string)
@@ -76,6 +82,16 @@ variable "edge_forwarders" {
       try(cidrsubnet("${split("/", peer)[0]}/24", 0, 0) == cidrsubnet(var.subnet, 0, 0) && !contains([cidrhost(var.subnet, 0), cidrhost(var.subnet, 255)], cidrhost(peer, 0)), false)
     ])
     error_message = "edge_forwarders must be hosts inside subnet: an address outside the instance network, or its network or broadcast address, is never a peer of the edge."
+  }
+
+  # The edge believes what a peer says about the client, so no other container
+  # may ever be given its address.
+  validation {
+    condition = !var.dynamic_range || alltrue([
+      for peer in(var.edge_forwarders == null ? [] : var.edge_forwarders) :
+      try(cidrhost("${split("/", peer)[0]}/25", 0) != cidrhost(cidrsubnet(var.subnet, 1, 1), 0), true)
+    ])
+    error_message = "edge_forwarders must be outside the dynamic range (the upper half of subnet): the engine could give a trusted peer's address to any container."
   }
 
   # The engine's port forwarder and one connector are every peer a documented
