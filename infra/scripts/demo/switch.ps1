@@ -19,6 +19,9 @@
 #                      not live it is kept for diagnostics, not as a way back
 #   operator-selected  a rollback returned to it with -Force although it was none
 #                      of the first two
+#   outcome-unknown    read from the history: a line of it was cut after the last entry that says
+#                      it stood, and may have been its failure. Recorded only for a slot that a
+#                      reconcile makes live (Sync-SlotState); a deploy or rollback replaces it
 #
 # task demo:rollback returns at once to a verified standby, and to a degraded
 # one that passes validation again. A slot state from before the field is read
@@ -27,12 +30,16 @@
 # release failed, and verified otherwise. A recorded 'verified' is held against the history the same way: a
 # rollback that failed behind its switch writes 'failed' to the state and then to the history, and where the first
 # write failed the second is what keeps the slot from being a rollback target. With $Slot, only entries about that
-# slot count (an entry from before the field counts for any).
+# slot count (an entry from before the field counts for any). A line that was cut puts a verified and a
+# degraded standby in doubt alike (Test-OutcomeLost), but not the live slot: it serves, and nothing chooses it.
 function Get-SlotStanding($Entry, [string] $Slot) {
-    if ($Entry['standing'] -and $Entry['standing'] -cne 'verified') { return $Entry['standing'] }
+    if ($Entry['standing'] -and $Entry['standing'] -cnotin 'verified', 'degraded') { return $Entry['standing'] }
     if (-not $Entry['standing'] -and $Entry.role -eq 'candidate') { return 'unverified' }
-    $last = @(@(Get-DemoHistory) | Where-Object { $_['release'] -ceq $Entry.release -and (Test-SwitchReached $_) -and (-not $Slot -or -not $_['slot'] -or $_['slot'] -ceq $Slot) }) | Select-Object -Last 1
-    if ($last -and $last['status'] -ceq 'failed') { 'failed' } else { 'verified' }
+    $history = Read-DemoHistory
+    $last = @($history.Entries | Where-Object { $_['release'] -ceq $Entry.release -and (Test-SwitchReached $_) -and (-not $Slot -or -not $_['slot'] -or $_['slot'] -ceq $Slot) }) | Select-Object -Last 1
+    if ($last -and $last['status'] -ceq 'failed' -and $Entry['standing'] -cne 'degraded') { return 'failed' }
+    if ($Entry['role'] -cne 'live' -and (Test-OutcomeLost $history $Entry.release $Slot)) { return 'outcome-unknown' }
+    $Entry['standing'] ?? 'verified'
 }
 
 # A switch that was undone, or interrupted while Caddy was not seen on the slot, says nothing about the slot it
@@ -58,6 +65,7 @@ function Assert-StandbyEligible($State, [string] $Slot) {
     $why = switch ($standing) {
         'failed' { 'its deployment failed behind the switch and it is kept for diagnostics' }
         'unverified' { 'it never completed its validation as the live slot' }
+        'outcome-unknown' { "$outcomeLost (task demo:history -- -Repair shows the line, or the repair that took it out)" }
         default { 'an operator returned to it with -Force and it has not been verified since' }
     }
     if (-not $Force) {
@@ -67,20 +75,25 @@ function Assert-StandbyEligible($State, [string] $Slot) {
     'operator-selected'
 }
 
+# Why a release that has not stood since a line of the history was cut is no rollback target (Test-OutcomeLost).
+$outcomeLost = 'a line of the history was cut after the last entry that says it stood, and may have recorded its failure'
+
 # The history entry a rollback redeploys when there is no standby: the last one that stood (neither failed nor
 # interrupted) of another release than the live one. A release is held to its latest outcome, as a standby is:
 # an entry that stood proves nothing once the release failed behind a switch afterwards (status failed), was
 # left live by an interrupted switch (interrupted), or failed while live and was rolled back automatically, which
 # only the 'failed' field of the auto-rollback entry of the other release records. Such a release is passed
 # over, with a warning that names it and the reason, for the last release before it that stood; a later entry
-# of it that stood makes it a target again. Where none is left the rollback stops, and nothing was changed.
+# of it that stood makes it a target again. So is one that has not stood since a line that a repair took out of
+# the history (demo/history-repair.ps1): the line may have recorded its failure. Where none is left the rollback stops, and nothing was changed.
 # -Force takes the last entry regardless, which is said and returned as 'override' for the history;
 # -Image names a release and does not come here.
 function Get-RollbackEntry([string] $Current) {
-    $history = @(Get-DemoHistory)
+    $read = Read-DemoHistory
+    $history = $read.Entries
     # A line that was cut may be the failure of a release whose earlier entry stood: nothing is chosen over it unasked.
-    if (Get-Variable -Name historyWarned -Scope Script -ErrorAction Ignore) {
-        throw "A line of the history is not an entry (a write that was cut), so what it recorded, possibly a failure, is not known and no release is chosen from the history, with -Force either. Nothing was changed. task demo:rollback -- -Image <release> redeploys the release it names; removing that line from deployments.jsonl, once it is understood, is the owner's decision."
+    if ($read.Cuts.Count) {
+        throw "A line of the history is not an entry (a write that was cut), so what it recorded, possibly a failure, is not known and no release is chosen from the history, with -Force either. Nothing was changed. task demo:rollback -- -Image <release> redeploys the release it names. task demo:history -- -Repair shows the line and what taking it out of the history would do."
     }
     $ruled = [ordered] @{}
     foreach ($entry in $history) {
@@ -95,8 +108,11 @@ function Get-RollbackEntry([string] $Current) {
         elseif (Test-SwitchReached $entry) { $ruled[$entry['release']] = @('failed', "its last $($entry['action']) failed behind the switch ($($entry['recovery']))$report") }
     }
     $ruled.Remove($Current)
-    $stood = @($history | Where-Object { $_['images'] -and $_['release'] -cne $Current -and $_['status'] -cnotin 'failed', 'interrupted' })
+    $stood = @($history | Where-Object { $_['images'] -and $_['release'] -cne $Current -and (Test-EntryStood $_) })
     [array]::Reverse($stood)
+    foreach ($entry in $stood) {
+        if (-not $ruled.Contains($entry['release']) -and (Test-OutcomeLost $read $entry['release'])) { $ruled[$entry['release']] = @('outcome-unknown', $outcomeLost) }
+    }
     $chosen = $stood | Where-Object { $Force -or -not $ruled.Contains($_['release']) } | Select-Object -First 1
     if (-not $chosen) {
         if (-not $ruled.Count) { throw 'No earlier release in the history. Pass -Image <repo>:sha-<commit>.' }
@@ -371,8 +387,9 @@ function Sync-SlotState($State, [string] $Live) {
     $worker = "the worker runs $($entry.release)"
     try { Update-SharedServices $State $entry.images $State.keycloak; Save-Release $entry.release (Get-ServiceImages $entry.images $State.keycloak) }
     catch { $worker = "the worker did not follow ($_), which a deploy or rollback that completes corrects" }
-    $standing = Get-SlotStanding $entry $Live
-    $message = "$what The saved state now follows the routing: slot $Live ($($entry.release), $standing) is live, slot $recorded is the standby until $($State.slots[$recorded].retainUntil), and $worker. Nothing else was done, since this action was chosen for another state: check task demo:status, then repeat it. task demo:rollback returns to slot $recorded."
+    $standing, $left = (Get-SlotStanding $entry $Live), (Get-SlotStanding $State.slots[$recorded] $recorded)
+    $back = if ($left -in 'verified', 'degraded') { "task demo:rollback returns to slot $recorded." } else { "Slot $recorded is not a rollback target ($left): task demo:rollback refuses it without -Force." }
+    $message = "$what The saved state now follows the routing: slot $Live ($($entry.release), $standing) is live, slot $recorded is the standby until $($State.slots[$recorded].retainUntil), and $worker. Nothing else was done, since this action was chosen for another state: check task demo:status, then repeat it. $back"
     $extra = @{ slot = $Live; previous = $State.slots[$recorded].release; status = 'interrupted'; recovery = 'reconciled'; live = $Live; standing = $standing }
     try { Add-ReleaseHistory 'reconcile' $entry.release $entry.images $null $extra } catch { $message += " The history entry could not be written: $_" }
     throw $message

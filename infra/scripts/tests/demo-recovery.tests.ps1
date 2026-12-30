@@ -26,6 +26,7 @@ $containerExecutable = 'docker'
 $ObserveSeconds = -1
 $RetainMinutes = -1
 $runtime = [pscustomobject] @{ Name = 'podman' }
+. (Join-Path $PSScriptRoot '../demo/history.ps1')
 . (Join-Path $PSScriptRoot '../demo/slots.ps1')
 . (Join-Path $PSScriptRoot '../demo/switch.ps1')
 . (Join-Path $PSScriptRoot '../demo/recovery.ps1')
@@ -39,6 +40,7 @@ function Get-Settings { @{ http_port = 18190; preview_port = 18290; release = 'r
 function Save-Release { }
 # The history read back says nothing here: these cases record the standings in the slot state, which is what they check.
 function Get-DemoHistory { @() }
+function Read-DemoHistory { [pscustomobject] @{ Entries = @(Get-DemoHistory); Cuts = @(); Doubt = $null } }
 
 # The engine: every declared container with its status (absent: removed) and whether it runs privileged.
 $services = 'app', 'postgres', 'garage', 'keycloak', 'caddy', 'mailpit', 'worker', 'server-blue', 'web-blue', 'server-green', 'web-green'
