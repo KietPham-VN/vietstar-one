@@ -40,6 +40,8 @@ function Invoke-Http([string] $Method, [string] $Url, [string] $HostHeader, [str
     $previous = ([uri] $Url).Port -eq 18290
     $script:calls.Add($(if ($previous) { 'previous ' }) + "$Method $path" + $(if ($Seconds -ne 15) { " in $Seconds s" }))
     $answer = $script:answers[$(if ($previous) { 'previous' } else { $path })]
+    # A list is what the previous slot answers one request after the other.
+    if ($answer -is [Collections.Queue]) { $answer = $answer.Dequeue() }
     if ($answer -is [string]) { throw $answer }
     # A table is a 200 with these headers and this body: the gRPC status of a gRPC-Web answer is in either.
     if ($answer -is [hashtable]) { return [pscustomobject] @{ Status = $answer['Status'] ?? 200; Headers = $answer['Headers'] ?? @{}; Body = $answer['Body'] ?? '' } }
@@ -138,7 +140,7 @@ Test-Case 'The watch still needs three failed probes in a row, two seconds apart
     Reset-Watch @{ 'server-green' = 'exited healthy' }
     $problems = @(Watch-LiveSlot (New-Watch))
     Assert-Equal ($problems -join '; ') "$prefix-server-green is exited healthy"
-    $probe = 'inspect server-green, inspect web-green, previous GET /api/readyz'
+    $probe = 'inspect server-green, inspect web-green, previous GET /api/readyz in 3 s'
     Assert-Equal ($script:calls -join ', ') ($probe, 'sleep -Seconds 2', $probe, 'sleep -Seconds 2', $probe -join ', ')
 }
 # The catalog call alone decides here: the other two requests pass. Its gRPC status is a header, or a trailer in the body.
@@ -215,6 +217,19 @@ foreach ($case in $watches.GetEnumerator()) {
         $run = Invoke-Script $rounds
         Assert-Equal "$($run.Problems) | $($run.Probes) | $($run.Shared)" "$problems | $probes | $shared"
     }.GetNewClosure()
+}
+# While the database is paused, a request that takes one of the previous slot's open connections stays silent until the
+# database is back; the next one opens a connection, and that fails within the server's own 2 s.
+Test-Case 'A previous slot whose first answers hang on an open connection is asked again' {
+    Reset-Watch -Answers @{ previous = [Collections.Queue] @($silence, $silence, $noDatabase) }
+    Assert-Equal (Test-DatabaseLost 'http://127.0.0.1:18290' 'verify.example.test') $true
+    Assert-Equal ($script:calls -join ', ') (@('previous GET /api/readyz in 3 s') * 3 -join ', ')
+}
+Test-Case 'It is asked five times at most, and once when it answers anything' {
+    Reset-Watch -Answers @{ previous = $silence }
+    Assert-Equal "$(Test-DatabaseLost 'http://127.0.0.1:18290' 'verify.example.test') $($script:calls.Count)" 'False 5'
+    Reset-Watch -Answers @{ previous = 502 }
+    Assert-Equal "$(Test-DatabaseLost 'http://127.0.0.1:18290' 'verify.example.test') $($script:calls.Count)" 'False 1'
 }
 Test-Case 'The late health check is excused for a limited time only' {
     $healthLagSeconds = 0
