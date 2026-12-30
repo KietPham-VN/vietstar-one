@@ -195,6 +195,7 @@ $fine, $notReady = @{}, @{ Answers = @{ '/api/readyz' = 503 } }
 $noDatabase = @{ Status = 503; Body = 'database unavailable' }
 $lost = @{ Answers = @{ '/api/readyz' = $noDatabase; previous = $noDatabase } }
 $unhealthy = @{ Status = @{ 'server-green' = 'running unhealthy' } }
+$unhealthyHung = @{ Status = $unhealthy.Status; Answers = @{ '/api/readyz' = $silence } }
 $gone = "the server gave no answer to /api/healthz: $silence"
 $sick = "$prefix-server-green is running unhealthy"
 $watches = [ordered] @{
@@ -203,15 +204,17 @@ $watches = [ordered] @{
     'A database that answers neither slot never ends the watch by itself'                  = @($lost, $lost, $lost, $lost, $lost, $fine), '', 6, '11111'
     'A database that hangs for both slots does not end it either'                          = @(@(1..4 | ForEach-Object { @{ Answers = @{ '/api/readyz' = $noDatabase; 'previous /api/readyz' = $silence } } }) + $fine), '', 5, '1111'
     'A database that only the new slot has lost ends it'                                   = @($notReady, $notReady, $notReady, $fine), 'server not ready', 3, '000'
-    'A hung server is not counted while the database is away, and ends the watch after'    = @(@{ Answers = @{ '/api/healthz' = $silence; previous = $noDatabase } }, $hung, $hung, $hung, $fine), $gone, 4, '1000'
-    'A shared failure between two of its own neither counts nor starts the count again'    = @($hung, $hung, $lost, $hung, $fine), $gone, 4, '0010'
+    'A probe that the database left and that ended once it was back is not counted, the next is' = @($lost, $notReady, $notReady, $notReady, $notReady, $fine), 'server not ready', 5, '11000'
+    'A hung server is not counted while the database is away, and ends the watch after'    = @(@{ Answers = @{ '/api/healthz' = $silence; previous = $noDatabase } }, $hung, $hung, $hung, $hung, $fine), $gone, 5, '11000'
+    'Nor is it excused as a late health check: the server does not say that it is ready'   = @($lost, $unhealthyHung, $unhealthyHung, $unhealthyHung, $unhealthyHung, $fine), $sick, 5, '11000'
+    'A shared failure between two of its own neither counts nor starts the count again'    = @($hung, $hung, $lost, $hung, $hung, $fine), $gone, 5, '00110'
     'A previous slot that is down says nothing of the database'                            = @(@(1..3 | ForEach-Object { @{ Answers = @{ '/api/readyz' = 503; previous = 502 } } }) + $fine), 'server not ready', 3, '000'
     'A previous slot that hangs does not either'                                           = @(@(1..3 | ForEach-Object { @{ Answers = @{ '/api/readyz' = 503; previous = $silence } } }) + $fine), 'server not ready', 3, '000'
     'Nor does one whose edge answers for it while it is down'                              = @(@(1..3 | ForEach-Object { @{ Answers = @{ '/api/readyz' = 503; 'previous /api/readyz' = $silence; 'previous /api/healthz' = 502 } } }) + $fine), 'server not ready', 3, '000'
     'Nor does a 503 with another body, which the edge may have given'                      = @(@(1..3 | ForEach-Object { @{ Answers = @{ '/api/readyz' = 503; previous = 503 } } }) + $fine), 'server not ready', 3, '000'
     'A health check that has not run again since the database came back is not counted'     = @($lost, $unhealthy, $unhealthy, $unhealthy, $unhealthy, $fine), '', 6, '11111'
     'An unhealthy server that lost no database before ends the watch'                      = @($unhealthy, $unhealthy, $unhealthy, $fine), $sick, 3, '000'
-    'After a lost database, only the server''s own health check is late: a renderer counts' = @(@($lost) + @(1..3 | ForEach-Object { @{ Status = @{ 'web-green' = 'running unhealthy' } } }) + $fine), "$prefix-web-green is running unhealthy", 4, '1000'
+    'After a lost database, only the server''s own health check is late: a renderer counts' = @(@($lost) + @(1..4 | ForEach-Object { @{ Status = @{ 'web-green' = 'running unhealthy' } } }) + $fine), "$prefix-web-green is running unhealthy", 5, '11000'
 }
 foreach ($case in $watches.GetEnumerator()) {
     $rounds, $problems, $probes, $shared = $case.Value
@@ -233,7 +236,7 @@ Test-Case 'The previous slot is asked for its readiness, and for its liveness on
 }
 Test-Case 'The late health check is excused for a limited time only' {
     $healthLagSeconds = 0
-    Assert-Equal (Invoke-Script @($lost, $unhealthy, $unhealthy, $unhealthy, $fine)).Shared '1000'
+    Assert-Equal (Invoke-Script @($lost, $unhealthy, $unhealthy, $unhealthy, $unhealthy, $fine)).Shared '11000'
 }
 Test-Case 'A watch whose time is over while the database is away waits for one probe that can tell' {
     $run = Invoke-Script @($lost, $lost, $lost, $fine, $fine) { $script:watch.Until = [DateTime]::UtcNow.AddSeconds(-1) }

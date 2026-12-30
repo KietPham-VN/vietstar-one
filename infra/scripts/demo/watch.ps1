@@ -11,7 +11,7 @@
 # its pages need; those keep the 15 s of Invoke-Http.
 $livenessSeconds = 3
 # The server's health check asks for the database too, every 10 s with a limit of 4 s (modules/backend): for that
-# long after the database is back the engine still calls the server unhealthy.
+# long after the database is back the engine still calls a server unhealthy that says it is ready.
 $healthLagSeconds = 15
 # How long a watch whose time is over waits for a database that answers neither slot, before the smoke test decides.
 $sharedGraceSeconds = 60
@@ -55,7 +55,7 @@ function Stop-LiveWatch($Watch) { if ($Watch) { $Watch.Until = [DateTime]::MinVa
 # The probes, until $Watch.Until, which the caller may set while they run.
 function Watch-LiveSlot($Watch) {
     $streak = 0
-    $shared = $false
+    $shared = $lost = $false
     $lagEnds = [DateTime]::MinValue
     $lagging = "$prefix-server-$($Watch.Slot) is running unhealthy"
     while (($now = [DateTime]::UtcNow) -lt $Watch.Until -or ($shared -and $now -lt $Watch.Until.AddSeconds($sharedGraceSeconds))) {
@@ -63,16 +63,24 @@ function Watch-LiveSlot($Watch) {
         $problems = @(Test-LiveSlot $Watch.Origin $Watch.PublicHost $Watch.Slot $Watch.PublicUrl)
         $Watch.Probes++
         $shared = $false
-        if (-not $problems.Count) { $streak = 0 }
+        if (-not $problems.Count) { $streak = 0; $lost = $false }
         else {
-            if (Test-DatabaseLost $Watch.Preview $Watch.PublicHost) { $shared = $true; $lagEnds = [DateTime]::UtcNow.AddSeconds($healthLagSeconds) }
-            elseif ("$problems" -ceq $lagging) { $shared = $now -lt $lagEnds }
+            # A probe can begin while the database is away and end once it is back: the one after a lost database
+            # is not counted either.
+            $before, $lost = $lost, (Test-DatabaseLost $Watch.Preview $Watch.PublicHost)
+            if ($lost -or $before) { $shared = $true; $lagEnds = [DateTime]::UtcNow.AddSeconds($healthLagSeconds) }
+            elseif ("$problems" -ceq $lagging -and $now -lt $lagEnds) { $shared = Test-ServerReady $Watch.Origin $Watch.PublicHost }
             if (-not $shared) { $streak++ }
             $Watch.Failures.Add([ordered] @{ at = $now.ToString('o'); shared = $shared; problems = $problems -join '; ' })
         }
         if ($streak -ge 3) { return $problems }
         Start-Sleep -Seconds 2
     }
+}
+
+# Whether the server says that it is ready, database included. One that hangs is silent, and that is no.
+function Test-ServerReady([string] $Origin, [string] $PublicHost) {
+    try { (Invoke-Http GET "$Origin/api/readyz" $PublicHost -Seconds $livenessSeconds).Status -eq 200 } catch { $false }
 }
 
 # Whether the server of the slot on the preview origin, after a switch the previous one, has lost its database: it says
