@@ -43,6 +43,9 @@ apps/keycloak-theme/dist_keycloak/
 coverage/
 *.tsbuildinfo
 
+# Package versions are no code: they were a third of the graph
+packages.lock.json
+
 # Test artifacts and saved sign-in state
 test-results/
 playwright-report/
