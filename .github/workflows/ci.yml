@@ -163,7 +163,8 @@ jobs:
     uses: ./.github/workflows/codeql.yml
 
   contracts:
-    # Buf lint and build, and the generated TypeScript client must be current.
+    # Buf lint and build, no breaking change of the wire contract, and the
+    # generated TypeScript client must be current.
     # The C# services are generated in the dotnet job's build.
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'contracts')
@@ -173,6 +174,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          fetch-depth: 2 # the commit and its first parent, for buf breaking
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
@@ -183,6 +185,10 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts # protoc-gen-es
       - run: buf lint
       - run: buf build
+      # A pull request is checked out merged into its base branch, and main moves
+      # by merge commits: the first parent is main before the change in both.
+      - name: No breaking change (the policy is in buf.yaml)
+        run: buf breaking --error-format github-actions --against '.git#ref=HEAD^1'
       - run: buf generate
       - run: git diff --exit-code -- packages/api-client/src/gen
       - name: No new generated files
