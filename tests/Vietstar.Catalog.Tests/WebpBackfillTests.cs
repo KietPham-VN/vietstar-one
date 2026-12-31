@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using Vietstar.Catalog.Domain;
 using Vietstar.Catalog.Features.GetMediaAccess;
+using Vietstar.Catalog.Features.PublicRevision;
 using Vietstar.Catalog.Media;
 using Vietstar.Catalog.Tests.Support;
 using Vietstar.Catalog.Views;
@@ -30,12 +32,14 @@ public sealed class WebpBackfillTests
     public async Task photographs_without_webp_get_it_once_and_nothing_else_changes()
     {
         await using var h = await CatalogHost.StartAsync();
-        var product = await h.UploadAsync(await h.UploadAsync(await h.CreateAsync("older"), "Một"), "Hai");
+        var product = await h.TransitionAsync(await h.UploadAsync(await h.UploadAsync(await h.CreateAsync("older"), "Một"), "Hai"), Transition.Publish);
         var (older, newer) = (product.Images[0].Id, product.Images[1].Id);
         var keys = await AsStoredEarlierAsync(h, product, 0);
         var display = await h.Media.GetAsync(keys.Display, Ct);
         Assert.Null(await AccessAsync(h, older));
         Assert.NotNull(await AccessAsync(h, newer));
+
+        var revision = await h.SendAsync<string>(new GetPublicRevision(), h.Admin);
 
         var backfill = h.Services.GetRequiredService<WebpBackfill>();
         Assert.Equal(1, await backfill.RunAsync(Ct));
@@ -47,6 +51,9 @@ public sealed class WebpBackfillTests
         Assert.Equal(display, await h.Media.GetAsync(keys.Display, Ct));
         Assert.Equal(8, await h.StoredAsync());
         Assert.Equal(product.Version, await h.ScalarAsync<long>("SELECT version FROM catalog_products WHERE id = $1", product.Id));
+
+        // The website's cached pages still name the JPEGs: the new revision has them rendered again.
+        Assert.NotEqual(revision, await h.SendAsync<string>(new GetPublicRevision(), h.Admin));
 
         Assert.Equal(0, await backfill.RunAsync(Ct));
         // Its objects belong to the photograph: the sweep keeps them.
