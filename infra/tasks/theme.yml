@@ -59,7 +59,7 @@ tasks:
       - bun run build
 
   preview:
-    desc: "Start a disposable Keycloak 26.8.2 on 127.0.0.1:28180 with the built JAR and a synthetic realm (task theme:preview -- --optimized for kc.sh build). Stop: task theme:preview:stop"
+    desc: "Start a disposable Keycloak 26.8.3 on 127.0.0.1:28180 with the built JAR and a synthetic realm (task theme:preview -- --optimized for kc.sh build). Stop: task theme:preview:stop"
     dir: "{{.THEME_DIR}}"
     cmds:
       - node scripts/preview.mjs start {{.CLI_ARGS}}

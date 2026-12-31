@@ -1,7 +1,7 @@
 /*
  * Vietnamese messages for Keycloakify's default login message set (every key).
  *
- * Source: Keycloak 26.8.2 theme/base/login/messages/messages_vi.properties,
+ * Source: Keycloak 26.8.3 theme/base/login/messages/messages_vi.properties,
  * with Vietstar One wording for the strings the theme shows (same tone as the
  * application's sign-in screens) and translations for the keys Keycloak has no
  * Vietnamese text for. `keycloakify build` also writes these messages to the

@@ -1,4 +1,4 @@
-// Disposable Keycloak 26.8.2 with the built theme JAR, for looking at the theme
+// Disposable Keycloak 26.8.3 with the built theme JAR, for looking at the theme
 // against the real server (task theme:preview). Never for real data or real users.
 //
 //   node scripts/preview.mjs start [--optimized]   start Keycloak and create the preview realm
@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 const projectDir = join(dirname(fileURLToPath(import.meta.url)), '..')
 const { version } = JSON.parse(readFileSync(join(projectDir, 'package.json'), 'utf8'))
 
-export const IMAGE = 'quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43'
+export const IMAGE = 'quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222'
 export const CONTAINER = 'vs-theme-preview'
 const OPTIMIZED_IMAGE = `vs-theme-preview-optimized:${version}`
 const LABEL = 'io.vietstar-one.purpose=migration-tests'

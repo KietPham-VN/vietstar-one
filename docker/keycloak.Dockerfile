@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.12
 #
-# Vietstar One Keycloak image: Keycloak 26.8.2, pre-built (`kc.sh build`) for
+# Vietstar One Keycloak image: Keycloak 26.8.3, pre-built (`kc.sh build`) for
 # PostgreSQL under the /auth context path, with the Vietstar login and email
 # theme (apps/keycloak-theme, Keycloakify Angular) as a versioned provider JAR.
 # The theme changes presentation only; no Keycloak code is modified.
@@ -13,7 +13,7 @@
 # documented options read from files, never as image layers or arguments.
 # Base images are pinned by digest; bump them deliberately. Java and Maven match
 # mise.toml; Bun matches infra/config/images.json; Node matches mise.toml.
-ARG KEYCLOAK_IMAGE=quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+ARG KEYCLOAK_IMAGE=quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
 ARG MAVEN_IMAGE=docker.io/library/maven:3.9.16-eclipse-temurin-21@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320
 ARG NODE_IMAGE=docker.io/library/node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 ARG BUN_IMAGE=docker.io/oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
@@ -55,7 +55,7 @@ ARG VERSION=0.1.0
 ARG REVISION=unknown
 ARG CREATED=1970-01-01T00:00:00Z
 LABEL org.opencontainers.image.title="Vietstar One Keycloak" \
-      org.opencontainers.image.description="Keycloak 26.8.2 with the Vietstar One login and email theme" \
+      org.opencontainers.image.description="Keycloak 26.8.3 with the Vietstar One login and email theme" \
       org.opencontainers.image.source="https://github.com/VietstarCoffee/vietstar-one" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
