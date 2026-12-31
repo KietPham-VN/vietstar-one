@@ -12,6 +12,7 @@ import { type HeldRpc, holdRpc } from '../held-rpc'
 import { serveBuild } from '../static-build'
 import { BRANCHES, FIGURES, LEADS } from '../synthetic-answers'
 import { type Measure, measure, type Target } from './recorder'
+import { unfold } from '../side-menu'
 
 /** The build to measure (`dist/web/browser` of a checkout), so that two versions run the same script. */
 const BUILD = process.env.MEASURE_BUILD ?? join(import.meta.dirname, '../../dist/web/browser')
@@ -58,6 +59,7 @@ async function start(browser: Browser, reducedMotion: 'reduce' | 'no-preference'
   users.release()
   await page.goto('/admin/users')
   await expect(page.getByRole('table')).toBeVisible()
+  await unfold(page.getByRole('navigation', { name: 'Điều hướng chính' }))
   return page
 }
 

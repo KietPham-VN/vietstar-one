@@ -265,6 +265,13 @@ a[data-pending] {
   outline-offset: 2px;
 }
 
+/* The side menu: a thin scrollbar in its own colors, not the light one of the page. */
+@utility vs-sidebar-scroll {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--sidebar-foreground) 60%, transparent) transparent;
+}
+
 /* An entry of a CDK menu (the user menu). */
 @utility vs-menu-item {
   display: flex;
