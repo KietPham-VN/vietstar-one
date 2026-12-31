@@ -77,6 +77,11 @@ test('a script that does not load is reported as one, and a retry does not hide 
     failed++
     return route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' })
   })
+  // Playwright can miss a request of a page that is being left, though the server gets it: the next page waits for it.
+  await page.route('**/contact', async (route) => {
+    await expect.poll(() => reports.errors.length).toBe(1)
+    await route.fallback()
+  })
   await page.getByRole('link', { name: 'Liên hệ' }).first().click()
   await expect(page).toHaveURL(/\/contact$/)
   // The heading is the server's: only once its markup is taken over has the router opened the page and knows its route.
