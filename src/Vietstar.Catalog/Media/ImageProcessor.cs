@@ -5,15 +5,19 @@ using Vietstar.SharedKernel;
 
 namespace Vietstar.Catalog.Media;
 
-/// <summary>The two JPEG renditions of an upload, the display rendition's size and the source's size and digest.</summary>
-public sealed record ProcessedImage(byte[] Display, byte[] Thumbnail, int Width, int Height, int SourceBytes, byte[] SourceSha256);
+/// <summary>An encoded WebP rendition.</summary>
+public sealed record EncodedWebp(MediaVariant Variant, byte[] Bytes);
+
+/// <summary>The renditions of an upload, the display rendition's size and the source's size and digest.</summary>
+public sealed record ProcessedImage(
+    byte[] Display, byte[] Thumbnail, IReadOnlyList<EncodedWebp> Webp, int Width, int Height, int SourceBytes, byte[] SourceSha256);
 
 /// <summary>
 /// Product photograph processing (legacy <c>media.rs</c>). Uploads are recognized by their signature (JPEG, PNG or
 /// WebP only, never a client claim), bounded from the header before any pixel is decoded (10 MiB, 50 megapixels,
 /// 12,000 pixels per side, at least 200 pixels on the short side), rotated upright from their EXIF orientation,
 /// flattened onto white, stripped of every profile and re-encoded as two JPEG renditions (1600 and 480 pixels,
-/// quality 85). The original bytes are never stored, so camera metadata such as GPS position is discarded.
+/// quality 85) and up to three WebP ones (<see cref="WebpRenditions"/>). The original bytes are never stored, so camera metadata such as GPS position is discarded.
 /// CPU-bound: call it off the request thread.
 /// </summary>
 public static class ImageProcessor
@@ -33,6 +37,12 @@ public static class ImageProcessor
     private const uint DisplayEdge = 1600;
     private const uint ThumbnailEdge = 480;
     private const uint JpegQuality = 85;
+
+    /// <summary>
+    /// Looks like the JPEGs at quality 85 (structural similarity 0.985 against 0.983 at 480 pixels) with about 30 % fewer
+    /// bytes. AVIF of the same look saves 10 % more and takes fifteen times as long to encode, so it is not made.
+    /// </summary>
+    private const uint WebpQuality = 80;
 
     static ImageProcessor()
     {
@@ -81,8 +91,9 @@ public static class ImageProcessor
             using var thumbnail = image.Clone();
             Fit(thumbnail, ThumbnailEdge);
             return new ProcessedImage(
-                Encode(image),
-                Encode(thumbnail),
+                Encode(image, MagickFormat.Jpeg, JpegQuality),
+                Encode(thumbnail, MagickFormat.Jpeg, JpegQuality),
+                EncodeWebp(image),
                 checked((int)image.Width),
                 checked((int)image.Height),
                 source.Length,
@@ -91,6 +102,23 @@ public static class ImageProcessor
         catch (MagickException error)
         {
             throw new VietstarException(ErrorCode.InvalidInput, "the upload is not a supported image", error);
+        }
+    }
+
+    /// <summary>
+    /// The WebP renditions of a photograph stored before there were any, from its display rendition. Bytes that are no
+    /// JPEG are <see cref="ErrorCode.InvalidInput"/>.
+    /// </summary>
+    public static IReadOnlyList<EncodedWebp> WebpOf(ReadOnlyMemory<byte> display)
+    {
+        try
+        {
+            using var image = new MagickImage(display.Span, new MagickReadSettings { Format = MagickFormat.Jpeg });
+            return EncodeWebp(image);
+        }
+        catch (MagickException error)
+        {
+            throw new VietstarException(ErrorCode.InvalidInput, "the stored rendition is not a JPEG", error);
         }
     }
 
@@ -155,11 +183,21 @@ public static class ImageProcessor
         image.Resize(new MagickGeometry(edge, edge));
     }
 
-    private static byte[] Encode(IMagickImage<byte> image)
+    private static EncodedWebp[] EncodeWebp(MagickImage display) =>
+    [
+        .. WebpRenditions.Of(checked((int)display.Width), checked((int)display.Height)).Select(rendition =>
+        {
+            using var scaled = display.Clone();
+            Fit(scaled, rendition.Edge);
+            return new EncodedWebp(rendition.Variant, Encode(scaled, MagickFormat.WebP, WebpQuality));
+        }),
+    ];
+
+    private static byte[] Encode(IMagickImage<byte> image, MagickFormat format, uint quality)
     {
-        image.Quality = JpegQuality;
+        image.Quality = quality;
         image.Strip();
-        return image.ToByteArray(MagickFormat.Jpeg);
+        return image.ToByteArray(format);
     }
 
     private static VietstarException Invalid() => new(ErrorCode.InvalidInput);

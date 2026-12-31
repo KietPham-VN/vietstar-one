@@ -40,7 +40,14 @@ message Specification {
   string value = 2;
 }
 
-// A photograph, stored as two JPEG renditions re-encoded by the server.
+// One stored size of a photograph.
+message ImageRendition {
+  // Same-origin path, with the access rules of the photograph's other paths.
+  string url = 1;
+  int32 width = 2;
+}
+
+// A photograph, stored as JPEG and WebP renditions re-encoded by the server.
 message ProductImage {
   string id = 1;
   // Zero is the cover image.
@@ -52,6 +59,8 @@ message ProductImage {
   // Same-origin paths; renditions of unpublished products need a staff session.
   string display_url = 6;
   string thumbnail_url = 7;
+  // WebP renditions, smallest first. Empty while a photograph has only the two JPEGs above.
+  repeated ImageRendition webp = 8;
 }
 
 message Product {

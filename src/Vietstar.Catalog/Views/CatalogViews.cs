@@ -13,7 +13,9 @@ public sealed record ImageView(
     int Position,
     string AltText,
     int Width,
-    int Height);
+    int Height,
+    // Left out when false, so a receipt of a photograph without WebP keeps the recorded shape.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HasWebp = false);
 
 public sealed record ProductView(
     Guid Id,

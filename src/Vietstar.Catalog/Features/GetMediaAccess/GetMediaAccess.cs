@@ -34,9 +34,14 @@ internal sealed class GetMediaAccessHandler(DatabaseSession session, IAccessCont
         var db = session.Db<CatalogDbContext>();
         var row = await db.Set<ProductImageRow>().AsNoTracking()
             .Where(i => i.Id == query.ImageId)
-            .Join(db.Set<ProductRow>(), i => i.ProductId, p => p.Id, (i, p) => new { i.DisplayKey, i.ThumbnailKey, p.Status })
+            .Join(db.Set<ProductRow>(), i => i.ProductId, p => p.Id, (i, p) => new { i.DisplayKey, i.ThumbnailKey, i.HasWebp, i.Width, i.Height, p.Status })
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (row is null)
+        {
+            return null;
+        }
+        var isWebp = query.Variant is not (MediaVariant.Display or MediaVariant.Thumbnail);
+        if (isWebp && !(row.HasWebp && WebpRenditions.Of(row.Width, row.Height).Any(r => r.Variant == query.Variant)))
         {
             return null;
         }
@@ -58,6 +63,6 @@ internal sealed class GetMediaAccessHandler(DatabaseSession session, IAccessCont
                 return null;
             }
         }
-        return new MediaAccess(query.Variant == MediaVariant.Display ? row.DisplayKey : row.ThumbnailKey, isPublic);
+        return new MediaAccess(new ImageKeys(row.DisplayKey, row.ThumbnailKey).Of(query.Variant), isPublic);
     }
 }

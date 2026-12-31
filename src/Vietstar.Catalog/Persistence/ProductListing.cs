@@ -29,9 +29,10 @@ internal static class ProductListing
         SELECT p.id, p.slug, p.name, p.brand, p.model, p.category, p.condition, p.summary,
                p.price_vnd, p.status, p.published_at, p.version, p.updated_at,
                (SELECT count(*) FROM catalog_product_images i WHERE i.product_id = p.id) AS image_count,
-               c.id AS cover_id, c.alt_text AS cover_alt, c.width AS cover_width, c.height AS cover_height
+               c.id AS cover_id, c.alt_text AS cover_alt, c.width AS cover_width, c.height AS cover_height,
+               c.has_webp AS cover_has_webp
         FROM catalog_products p
-        LEFT JOIN LATERAL (SELECT id, alt_text, width, height FROM catalog_product_images
+        LEFT JOIN LATERAL (SELECT id, alt_text, width, height, has_webp FROM catalog_product_images
             WHERE product_id = p.id ORDER BY position LIMIT 1) c ON TRUE
         WHERE ($1::text IS NULL OR p.status = $1)
           AND ($2::text IS NULL OR p.category = $2)
@@ -224,7 +225,7 @@ internal static class ProductListing
     {
         ImageView? cover = reader.IsDBNull(14) || reader.IsDBNull(15) || reader.IsDBNull(16) || reader.IsDBNull(17)
             ? null
-            : new ImageView(reader.GetGuid(14), 0, reader.GetString(15), reader.GetInt32(16), reader.GetInt32(17));
+            : new ImageView(reader.GetGuid(14), 0, reader.GetString(15), reader.GetInt32(16), reader.GetInt32(17), reader.GetBoolean(18));
         return new ProductSummary(
             reader.GetGuid(0),
             reader.GetString(1),

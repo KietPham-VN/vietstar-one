@@ -99,7 +99,7 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   await expect(visitorPage.getByRole('heading', { level: 1, name: 'Không tìm thấy sản phẩm' })).toBeVisible()
   expect((await crawl(visitorPage, `/products/${slug}`)).status, 'drafts are 404 for crawlers').toBe(404)
 
-  // Upload a photograph; the server re-encodes it as JPEG.
+  // Upload a photograph; the server re-encodes it as JPEG and WebP.
   await page.getByLabel('Tệp ảnh', { exact: true }).setInputFiles({
     name: 'grinder.png',
     mimeType: 'image/png',
@@ -116,7 +116,8 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   expect(staffImage.status()).toBe(200)
   expect(staffImage.headers()['content-type']).toBe('image/jpeg')
   expect(staffImage.headers()['cache-control']).toContain('no-store')
-  expect((await visitor.request.get(thumbnail)).status(), 'draft photos are private').toBe(404)
+  const webp = thumbnail.replace(/thumbnail$/, 'webp-480')
+  for (const path of [thumbnail, webp]) expect((await visitor.request.get(path)).status(), 'draft photos are private').toBe(404)
 
   for (const theme of THEMES) {
     await setTheme(page, theme)
@@ -146,6 +147,9 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   expect(document.html).toMatch(new RegExp(`<link rel="canonical" href="https?://[^"]+/products/${slug}"`))
   expect(document.html).toMatch(/<meta property="og:image" content="https?:\/\/[^"]+\/media\/catalog\/[0-9a-f-]+\/display"/)
   expect(document.html).toContain('"@type":"Product"')
+  // Visitors get WebP; the link preview above stays JPEG.
+  expect(document.html).toContain(`srcset="${webp} 480w, `)
+  expect((await visitor.request.get(webp)).headers()['content-type']).toBe('image/webp')
   expect(document.html).toContain('"price":12500000,"priceCurrency":"VND"')
   // Angular's server output carries attributes on these elements; the text is what crawlers read.
   // Specifications are a definition list (name, value) instead of the React page's table.
@@ -217,7 +221,7 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   await expect(page.getByText('Sản phẩm đã lưu trữ chỉ có thể xem. Khôi phục để chỉnh sửa.')).toBeVisible()
   await visitorPage.goto(`/products/${slug}`)
   await expect(visitorPage.getByRole('heading', { level: 1, name: 'Không tìm thấy sản phẩm' })).toBeVisible()
-  expect((await visitor.request.get(thumbnail)).status(), 'archived photos are private').toBe(404)
+  for (const path of [thumbnail, webp]) expect((await visitor.request.get(path)).status(), 'archived photos are private').toBe(404)
   expect((await crawl(visitorPage, `/products/${slug}`)).status).toBe(404)
   expect(await sitemap(visitorPage)).not.toContain(`/products/${slug}</loc>`)
   await visitor.close()

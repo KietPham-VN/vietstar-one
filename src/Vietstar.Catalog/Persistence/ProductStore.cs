@@ -113,7 +113,7 @@ internal static class ProductStore
         var images = await session.Db<CatalogDbContext>().Set<ProductImageRow>().AsNoTracking()
             .Where(i => i.ProductId == row.Id)
             .OrderBy(i => i.Position)
-            .Select(i => new ImageView(i.Id, i.Position, i.AltText, i.Width, i.Height))
+            .Select(i => new ImageView(i.Id, i.Position, i.AltText, i.Width, i.Height, i.HasWebp))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         return new ProductView(
             row.Id,

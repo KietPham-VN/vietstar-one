@@ -37,6 +37,9 @@ public sealed class ProductImageRow
     public byte[] SourceSha256 { get; set; } = [];
     public string DisplayKey { get; set; } = string.Empty;
     public string ThumbnailKey { get; set; } = string.Empty;
+
+    /// <summary>The WebP renditions are stored. False for a photograph of an earlier release until <see cref="Media.WebpBackfill"/> made them.</summary>
+    public bool HasWebp { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public Guid CreatedBy { get; set; }
 }
