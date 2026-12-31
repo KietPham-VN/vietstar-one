@@ -12,6 +12,9 @@ namespace Vietstar.Catalog.Tests;
 /// <summary>Ports of the legacy <c>images.rs</c> PostgreSQL tests, with photographs stored in Garage.</summary>
 public sealed class ImageTests
 {
+    /// <summary>What the fixture's 640 × 480 photograph stores: two JPEG renditions and two WebP ones.</summary>
+    private const int Stored640 = 4;
+
     [Fact]
     public async Task images_are_ordered_captioned_and_removed_from_storage()
     {
@@ -25,7 +28,7 @@ public sealed class ImageTests
 
         // Uploads that are not images are rejected and store nothing new.
         Assert.Equal(ErrorCode.InvalidInput, await CodeAsync(() => h.UploadAsync(h.Admin, product.Id, second.Version, "<svg/>"u8.ToArray())));
-        Assert.Equal(4, await h.StoredAsync());
+        Assert.Equal(2 * Stored640, await h.StoredAsync());
 
         var reordered = await h.SendAsync<ProductView>(new ReorderProductImages(product.Id, second.Version, [b, a]), h.Admin);
         Assert.Equal(b, reordered.Images[0].Id);
@@ -45,8 +48,10 @@ public sealed class ImageTests
         var removed = await h.DeleteImageAsync(h.Admin, product.Id, published.Version, b);
         var remaining = Assert.Single(removed.Images);
         Assert.Equal(0, remaining.Position);
-        Assert.Null(await h.Media.GetAsync(keys.Display, TestContext.Current.CancellationToken));
-        Assert.Null(await h.Media.GetAsync(keys.Thumbnail, TestContext.Current.CancellationToken));
+        foreach (var key in keys.All())
+        {
+            Assert.Null(await h.Media.GetAsync(key, TestContext.Current.CancellationToken));
+        }
         // A published product keeps its last photograph.
         Assert.Equal(ErrorCode.FailedPrecondition, await CodeAsync(() => h.DeleteImageAsync(h.Admin, product.Id, removed.Version, a)));
 
@@ -56,11 +61,11 @@ public sealed class ImageTests
         var again = await h.UploadAsync(h.Admin, product.Id, draft.Version, TestImages.Png(), "", "upload-1");
         Assert.Equal(once.ImageId, again.ImageId);
         Assert.Equal(2, await h.CountAsync("SELECT count(*) FROM catalog_product_images WHERE product_id = $1", product.Id));
-        Assert.Equal(4, await h.StoredAsync());
+        Assert.Equal(2 * Stored640, await h.StoredAsync());
         // The same key with another photograph is a different request.
         Assert.Equal(ErrorCode.Conflict,
             await CodeAsync(() => h.UploadAsync(h.Admin, product.Id, draft.Version, TestImages.Png(r: 200), "", "upload-1")));
-        Assert.Equal(4, await h.StoredAsync());
+        Assert.Equal(2 * Stored640, await h.StoredAsync());
         Assert.Equal(0, await h.CountAsync("SELECT count(*) FROM catalog_media_uploads"));
     }
 
@@ -71,7 +76,7 @@ public sealed class ImageTests
         var product = await h.CreateAsync("intent");
         var uploaded = await h.UploadAsync(product, "");
         Assert.Equal(0, await h.CountAsync("SELECT count(*) FROM catalog_media_uploads"));
-        Assert.Equal(2, await h.StoredAsync());
+        Assert.Equal(Stored640, await h.StoredAsync());
         // A stale version, an archived product and a missing product are all refused before any processing slot,
         // intent or object.
         Assert.Equal(ErrorCode.ConcurrencyConflict, await CodeAsync(() => h.UploadAsync(h.Admin, product.Id, product.Version, TestImages.Png())));
@@ -79,7 +84,7 @@ public sealed class ImageTests
         Assert.Equal(ErrorCode.FailedPrecondition, await CodeAsync(() => h.UploadAsync(h.Admin, product.Id, archived.Version, TestImages.Png())));
         Assert.Equal(ErrorCode.NotFound, await CodeAsync(() => h.UploadAsync(h.Admin, UuidV7.New(), 1, TestImages.Png())));
         Assert.Equal(0, await h.CountAsync("SELECT count(*) FROM catalog_media_uploads"));
-        Assert.Equal(2, await h.StoredAsync());
+        Assert.Equal(Stored640, await h.StoredAsync());
     }
 
     [Fact]
@@ -96,12 +101,12 @@ public sealed class ImageTests
         await h.Media.PutAsync(keys.Thumbnail, "x"u8.ToArray(), TestContext.Current.CancellationToken);
 
         var report = await h.Sweep.SweepAsync(TimeSpan.Zero, TestContext.Current.CancellationToken);
-        Assert.Equal((4, 0, 0L), (report.Scanned, report.Deleted, report.ExpiredIntents));
+        Assert.Equal((Stored640 + 2, 0, 0L), (report.Scanned, report.Deleted, report.ExpiredIntents));
         Assert.NotNull(await h.Media.GetAsync(keys.Display, TestContext.Current.CancellationToken));
 
         await h.ExecuteAsync("UPDATE catalog_media_uploads SET created_at = created_at - INTERVAL '2 days'");
         report = await h.Sweep.SweepAsync(TimeSpan.Zero, TestContext.Current.CancellationToken);
-        Assert.Equal((4, 2, 1L), (report.Scanned, report.Deleted, report.ExpiredIntents));
+        Assert.Equal((Stored640 + 2, 2, 1L), (report.Scanned, report.Deleted, report.ExpiredIntents));
         Assert.Null(await h.Media.GetAsync(keys.Display, TestContext.Current.CancellationToken));
     }
 
@@ -116,7 +121,7 @@ public sealed class ImageTests
         }
         Assert.Equal(12, product.Images.Count);
         Assert.Equal(ErrorCode.ResourceExhausted, await CodeAsync(() => h.UploadAsync(h.Admin, product.Id, product.Version, TestImages.Png())));
-        Assert.Equal(24, await h.StoredAsync());
+        Assert.Equal(12 * Stored640, await h.StoredAsync());
     }
 
     [Fact]
@@ -132,6 +137,12 @@ public sealed class ImageTests
         var thumbnail = await h.Media.GetAsync(keys.Thumbnail, TestContext.Current.CancellationToken);
         Assert.Equal(ImageMagick.MagickFormat.Jpeg, ImageProcessor.Sniff(display!));
         Assert.Equal(ImageMagick.MagickFormat.Jpeg, ImageProcessor.Sniff(thumbnail!));
+        foreach (var webp in new[] { MediaVariant.Webp480, MediaVariant.Webp800, MediaVariant.Webp1200 })
+        {
+            var stored = await h.Media.GetAsync(keys.Of(webp), TestContext.Current.CancellationToken);
+            Assert.Equal(ImageMagick.MagickFormat.WebP, ImageProcessor.Sniff(stored!));
+        }
+        Assert.True(image.HasWebp);
         // The row records the source's size and digest, never its bytes.
         var digest = await h.ScalarAsync<byte[]>("SELECT source_sha256 FROM catalog_product_images WHERE id = $1", uploaded.ImageId);
         Assert.Equal(global::System.Security.Cryptography.SHA256.HashData(TestImages.Png(2400, 1600)), digest);

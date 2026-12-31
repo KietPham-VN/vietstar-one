@@ -83,7 +83,7 @@ public static partial class MediaEndpoints
             return;
         }
         response.StatusCode = StatusCodes.Status200OK;
-        response.ContentType = "image/jpeg";
+        response.ContentType = parsed.ContentType();
         response.ContentLength = bytes.Length;
         await response.Body.WriteAsync(bytes, http.RequestAborted).ConfigureAwait(false);
     }

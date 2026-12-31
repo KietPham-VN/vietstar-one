@@ -41,7 +41,7 @@
   --sidebar-border: #2d3134;
   --sidebar-active: #1a4d00;
   --sidebar-on-active: #ffffff;
-  --font-sans: 'Be Vietnam Pro', system-ui, 'Segoe UI', sans-serif;
+  --font-sans: 'Be Vietnam Pro', 'Be Vietnam Pro Fallback', system-ui, 'Segoe UI', sans-serif;
   --font-mono: 'Source Code Pro', ui-monospace, Consolas, monospace;
   --text-headline-lg: 22px;
   --text-headline-lg--line-height: 28px;

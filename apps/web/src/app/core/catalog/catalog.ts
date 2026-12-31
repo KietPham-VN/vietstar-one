@@ -128,11 +128,18 @@ export function zaloHref(phone: string): string {
 const THUMBNAIL_EDGE = 480
 
 /**
- * `srcset` over both stored renditions, so small slots load the thumbnail and
- * large or high-density screens the display rendition. Widths are those of
- * the stored files.
+ * `srcset` over the WebP renditions, which every browser the site supports can show. A photograph that has none yet
+ * offers its two JPEGs: small slots load the thumbnail and large or high-density screens the display rendition.
+ * Widths are those of the stored files.
  */
-export function imageSrcSet(image: { thumbnailUrl: string; displayUrl: string; width: number; height: number }): string {
+export function imageSrcSet(image: {
+  thumbnailUrl: string
+  displayUrl: string
+  width: number
+  height: number
+  webp: readonly { url: string; width: number }[]
+}): string {
+  if (image.webp.length > 0) return image.webp.map(({ url, width }) => `${url} ${width}w`).join(', ')
   const scale = Math.min(1, THUMBNAIL_EDGE / Math.max(image.width, image.height, 1))
   const thumbnailWidth = Math.max(1, Math.round(image.width * scale))
   if (thumbnailWidth >= image.width) return `${image.displayUrl} ${image.width}w`

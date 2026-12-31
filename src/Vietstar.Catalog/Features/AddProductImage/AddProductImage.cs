@@ -94,6 +94,7 @@ internal sealed class AddProductImageHandler(
             SourceSha256 = command.SourceSha256,
             DisplayKey = command.Keys.Display,
             ThumbnailKey = command.Keys.Thumbnail,
+            HasWebp = true,
             CreatedAt = now,
             CreatedBy = actor,
         });

@@ -43,8 +43,8 @@ public sealed record S3Settings(Uri Endpoint, string Region, string Bucket, stri
 
     /// <summary>
     /// How long a put or a delete takes with all its attempts. The attempts alone are no limit: on a busy machine the SDK
-    /// was seen to send one of them twice. An upload makes at most four such calls (two puts, two deletes), so they end
-    /// within 100 seconds and the answer still reaches the browser, which waits two minutes.
+    /// was seen to send one of them twice. An upload puts its renditions side by side and, when it fails, deletes them side
+    /// by side, so its calls end within twice this time and the answer still reaches the browser, which waits two minutes.
     /// </summary>
     public TimeSpan CallTimeout { get; init; } = TimeSpan.FromSeconds(25);
 
@@ -101,7 +101,7 @@ internal sealed partial class S3MediaStore(S3Settings settings, ILogger<S3MediaS
                 BucketName = settings.Bucket,
                 Key = key,
                 InputStream = body,
-                ContentType = "image/jpeg",
+                ContentType = key.EndsWith(".webp", StringComparison.Ordinal) ? "image/webp" : "image/jpeg",
                 UseChunkEncoding = false,
                 AutoCloseStream = false,
             }, token), cancellationToken).ConfigureAwait(false);

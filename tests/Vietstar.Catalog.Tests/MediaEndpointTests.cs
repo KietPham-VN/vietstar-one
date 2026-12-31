@@ -66,6 +66,16 @@ public sealed class MediaEndpointTests
         Assert.Equal(HttpStatusCode.OK, thumbnail.StatusCode);
         Assert.Equal($"\"{image}-thumbnail\"", Header(thumbnail, "ETag"));
 
+        using var webp = await http.SendAsync(Get(image, "webp-800"), TestContext.Current.CancellationToken);
+        Assert.Equal((HttpStatusCode.OK, "image/webp"), (webp.StatusCode, Header(webp, "Content-Type")));
+        Assert.Equal("public, no-cache", Header(webp, "Cache-Control"));
+        Assert.Equal($"\"{image}-webp-800\"", Header(webp, "ETag"));
+        using var unchanged = await http.SendAsync(Get(image, "webp-800", ifNoneMatch: $"\"{image}-webp-800\""), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
+        // A 640-pixel photograph has no 1200-pixel rendition.
+        using var larger = await http.SendAsync(Get(image, "webp-1200"), TestContext.Current.CancellationToken);
+        Assert.Equal((HttpStatusCode.NotFound, "no-store"), (larger.StatusCode, Header(larger, "Cache-Control")));
+
         // Revalidation: 304 without reading the object, which may even be gone.
         await host.Media.DeleteQuietlyAsync([ImageKeys.For(product.Id, image).Display], TestContext.Current.CancellationToken);
         using var revalidated = await http.SendAsync(Get(image, "display", ifNoneMatch: $"W/\"{image}-display\""), TestContext.Current.CancellationToken);
@@ -85,6 +95,8 @@ public sealed class MediaEndpointTests
         using var hidden = await http.SendAsync(Get(image, "thumbnail", ifNoneMatch: $"\"{image}-thumbnail\""), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
         Assert.Equal("no-store", Header(hidden, "Cache-Control"));
+        using var hiddenWebp = await http.SendAsync(Get(image, "webp-800", ifNoneMatch: $"\"{image}-webp-800\""), TestContext.Current.CancellationToken);
+        Assert.Equal((HttpStatusCode.NotFound, "no-store"), (hiddenWebp.StatusCode, Header(hiddenWebp, "Cache-Control")));
     }
 
     [Fact]
@@ -104,6 +116,8 @@ public sealed class MediaEndpointTests
         {
             Get(image, "display"),
             Get(image, "display", cookie: Browser(nobody)),
+            Get(image, "webp-480"),
+            Get(image, "webp-480", cookie: Browser(nobody)),
             Get(image, "display", cookie: "not-a-session-token"),
             Get(UuidV7.New(), "display", cookie: Browser(reader)),
         })
@@ -127,6 +141,8 @@ public sealed class MediaEndpointTests
         Assert.Equal("nosniff", Header(staff, "X-Content-Type-Options"));
         Assert.Equal("default-src 'none'; sandbox", Header(staff, "Content-Security-Policy"));
         Assert.Equal("image/jpeg", Header(staff, "Content-Type"));
+        using var webp = await http.SendAsync(Get(image, "webp-480", cookie: Browser(reader)), TestContext.Current.CancellationToken);
+        Assert.Equal((HttpStatusCode.OK, "private, no-store", "image/webp"), (webp.StatusCode, Header(webp, "Cache-Control"), Header(webp, "Content-Type")));
         // A private response is never revalidated into a 304.
         using var conditional = await http.SendAsync(Get(image, "display", cookie: Browser(reader), ifNoneMatch: "*"), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, conditional.StatusCode);

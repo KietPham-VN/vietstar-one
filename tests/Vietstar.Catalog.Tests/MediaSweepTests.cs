@@ -34,9 +34,9 @@ public sealed class MediaSweepTests
 
         // Within the grace period nothing is removed: an upload may be in flight.
         var report = await h.Sweep.SweepAsync(MediaSweep.OrphanGrace, TestContext.Current.CancellationToken);
-        Assert.Equal((4, 0), (report.Scanned, report.Deleted));
+        Assert.Equal((6, 0), (report.Scanned, report.Deleted));
         report = await h.Sweep.SweepAsync(TimeSpan.Zero, TestContext.Current.CancellationToken);
-        Assert.Equal((4, 2), (report.Scanned, report.Deleted));
+        Assert.Equal((6, 2), (report.Scanned, report.Deleted));
         Assert.False(report.Limited);
         Assert.Null(await h.Media.GetAsync(orphan.Display, TestContext.Current.CancellationToken));
         var access = await h.SendAsync<MediaAccess?>(new GetMediaAccess(kept.Images[0].Id, MediaVariant.Display), h.Admin);
@@ -94,8 +94,8 @@ public sealed class MediaSweepTests
         Assert.Equal(MediaSweep.MaxDeletions, report.Deleted);
         report = await h.Sweep.SweepAsync(TimeSpan.Zero, TestContext.Current.CancellationToken);
         Assert.False(report.Limited);
-        Assert.Equal((3, 1), (report.Scanned, report.Deleted));
-        Assert.Equal(2, await h.StoredAsync());
+        Assert.Equal((5, 1), (report.Scanned, report.Deleted));
+        Assert.Equal(4, await h.StoredAsync());
     }
 
     [Fact]

@@ -184,9 +184,9 @@ public sealed partial class MediaSweep(NpgsqlDataSource dataSource, IMediaStore 
 /// Removes unreferenced photograph objects five minutes after start and then every six hours, only where
 /// <c>VIETSTAR_MEDIA_SWEEP=1</c>: on the deployment whose database is the authoritative one, never on a server
 /// pointed at a restored, verification or empty database that shares the bucket. Failures are logged and retried
-/// at the next run.
+/// at the next run. Each sweep is followed by <see cref="WebpBackfill"/>.
 /// </summary>
-public sealed partial class MediaSweepService(MediaSweep sweep, ILogger<MediaSweepService> logger) : BackgroundService
+public sealed partial class MediaSweepService(MediaSweep sweep, WebpBackfill webp, ILogger<MediaSweepService> logger) : BackgroundService
 {
     public static readonly TimeSpan FirstRun = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan Interval = TimeSpan.FromHours(6);
@@ -203,6 +203,10 @@ public sealed partial class MediaSweepService(MediaSweep sweep, ILogger<MediaSwe
                 {
                     var report = await sweep.SweepAsync(MediaSweep.OrphanGrace, stoppingToken).ConfigureAwait(false);
                     LogFinished(logger, report.Scanned, report.Deleted, report.ExpiredIntents, report.Limited, report.Skipped);
+                    if (!report.Skipped)
+                    {
+                        await webp.RunAsync(stoppingToken).ConfigureAwait(false);
+                    }
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {

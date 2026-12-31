@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/catalog/v1/catalog.proto.
  */
 export const file_vietstar_catalog_v1_catalog: GenFile = /*@__PURE__*/
-  fileDesc("CiF2aWV0c3Rhci9jYXRhbG9nL3YxL2NhdGFsb2cucHJvdG8SE3ZpZXRzdGFyLmNhdGFsb2cudjEiLQoNU3BlY2lmaWNhdGlvbhINCgVsYWJlbBgBIAEoCRINCgV2YWx1ZRgCIAEoCSKJAQoMUHJvZHVjdEltYWdlEgoKAmlkGAEgASgJEhAKCHBvc2l0aW9uGAIgASgFEhAKCGFsdF90ZXh0GAMgASgJEg0KBXdpZHRoGAQgASgFEg4KBmhlaWdodBgFIAEoBRITCgtkaXNwbGF5X3VybBgGIAEoCRIVCg10aHVtYm5haWxfdXJsGAcgASgJItMECgdQcm9kdWN0EgoKAmlkGAEgASgJEgwKBHNsdWcYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVicmFuZBgEIAEoCRINCgVtb2RlbBgFIAEoCRI2CghjYXRlZ29yeRgGIAEoDjIkLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdENhdGVnb3J5EjgKCWNvbmRpdGlvbhgHIAEoDjIlLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdENvbmRpdGlvbhIPCgdzdW1tYXJ5GAggASgJEhMKC2Rlc2NyaXB0aW9uGAkgASgJEjoKDnNwZWNpZmljYXRpb25zGAogAygLMiIudmlldHN0YXIuY2F0YWxvZy52MS5TcGVjaWZpY2F0aW9uEhYKCXByaWNlX3ZuZBgLIAEoA0gAiAEBEjIKBnN0YXR1cxgMIAEoDjIiLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdFN0YXR1cxIwCgxwdWJsaXNoZWRfYXQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3ZlcnNpb24YDiABKAMSLgoKY3JlYXRlZF9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMQoGaW1hZ2VzGBEgAygLMiEudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0SW1hZ2VCDAoKX3ByaWNlX3ZuZCLtAwoOUHJvZHVjdFN1bW1hcnkSCgoCaWQYASABKAkSDAoEc2x1ZxgCIAEoCRIMCgRuYW1lGAMgASgJEg0KBWJyYW5kGAQgASgJEg0KBW1vZGVsGAUgASgJEjYKCGNhdGVnb3J5GAYgASgOMiQudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0Q2F0ZWdvcnkSOAoJY29uZGl0aW9uGAcgASgOMiUudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0Q29uZGl0aW9uEg8KB3N1bW1hcnkYCCABKAkSFgoJcHJpY2Vfdm5kGAkgASgDSACIAQESMgoGc3RhdHVzGAogASgOMiIudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0U3RhdHVzEjAKDHB1Ymxpc2hlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHdmVyc2lvbhgMIAEoAxIuCgp1cGRhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgVjb3ZlchgOIAEoCzIhLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdEltYWdlEhMKC2ltYWdlX2NvdW50GA8gASgFQgwKCl9wcmljZV92bmQiNgoPT3BlbmluZ0ludGVydmFsEhAKCG9wZW5zX2F0GAEgASgJEhEKCWNsb3Nlc19hdBgCIAEoCSKDAQoLQnVzaW5lc3NEYXkSLQoHd2Vla2RheRgBIAEoDjIcLnZpZXRzdGFyLmNhdGFsb2cudjEuV2Vla2RheRIMCgRvcGVuGAIgASgIEjcKCWludGVydmFscxgDIAMoCzIkLnZpZXRzdGFyLmNhdGFsb2cudjEuT3BlbmluZ0ludGVydmFsIlUKEEJ1c2luZXNzU2NoZWR1bGUSEQoJdGltZV96b25lGAEgASgJEi4KBGRheXMYAiADKAsyIC52aWV0c3Rhci5jYXRhbG9nLnYxLkJ1c2luZXNzRGF5IpICCgtTaXRlQ29udGFjdBIUCgxjb21wYW55X25hbWUYASABKAkSDQoFcGhvbmUYAiABKAkSDQoFZW1haWwYAyABKAkSDwoHYWRkcmVzcxgEIAEoCRIWCg5idXNpbmVzc19ob3VycxgFIAEoCRIPCgdtYXBfdXJsGAYgASgJEg8KB3ZlcnNpb24YByABKAMSLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKemFsb19waG9uZRgJIAEoCRJAChFidXNpbmVzc19zY2hlZHVsZRgKIAEoCzIlLnZpZXRzdGFyLmNhdGFsb2cudjEuQnVzaW5lc3NTY2hlZHVsZSIsCgtMZWFkQ29uc2VudBIPCgd2ZXJzaW9uGAEgASgJEgwKBHRleHQYAiABKAkqhAEKDVByb2R1Y3RTdGF0dXMSHgoaUFJPRFVDVF9TVEFUVVNfVU5TUEVDSUZJRUQQABIYChRQUk9EVUNUX1NUQVRVU19EUkFGVBABEhwKGFBST0RVQ1RfU1RBVFVTX1BVQkxJU0hFRBACEhsKF1BST0RVQ1RfU1RBVFVTX0FSQ0hJVkVEEAMq/AEKD1Byb2R1Y3RDYXRlZ29yeRIgChxQUk9EVUNUX0NBVEVHT1JZX1VOU1BFQ0lGSUVEEAASJQohUFJPRFVDVF9DQVRFR09SWV9FU1BSRVNTT19NQUNISU5FEAESHAoYUFJPRFVDVF9DQVRFR09SWV9HUklOREVSEAISGwoXUFJPRFVDVF9DQVRFR09SWV9CUkVXRVIQAxIkCiBQUk9EVUNUX0NBVEVHT1JZX1dBVEVSX1RSRUFUTUVOVBAEEh4KGlBST0RVQ1RfQ0FURUdPUllfQUNDRVNTT1JZEAUSHwobUFJPRFVDVF9DQVRFR09SWV9TUEFSRV9QQVJUEAYqjwEKEFByb2R1Y3RDb25kaXRpb24SIQodUFJPRFVDVF9DT05ESVRJT05fVU5TUEVDSUZJRUQQABIZChVQUk9EVUNUX0NPTkRJVElPTl9ORVcQARIhCh1QUk9EVUNUX0NPTkRJVElPTl9SRUZVUkJJU0hFRBACEhoKFlBST0RVQ1RfQ09ORElUSU9OX1VTRUQQAyq2AQoHV2Vla2RheRIXChNXRUVLREFZX1VOU1BFQ0lGSUVEEAASEgoOV0VFS0RBWV9NT05EQVkQARITCg9XRUVLREFZX1RVRVNEQVkQAhIVChFXRUVLREFZX1dFRE5FU0RBWRADEhQKEFdFRUtEQVlfVEhVUlNEQVkQBBISCg5XRUVLREFZX0ZSSURBWRAFEhQKEFdFRUtEQVlfU0FUVVJEQVkQBhISCg5XRUVLREFZX1NVTkRBWRAHKmIKCkxlYWRTb3VyY2USGwoXTEVBRF9TT1VSQ0VfVU5TUEVDSUZJRUQQABIcChhMRUFEX1NPVVJDRV9DT05UQUNUX1BBR0UQARIZChVMRUFEX1NPVVJDRV9IT01FX1BBR0UQAmIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("CiF2aWV0c3Rhci9jYXRhbG9nL3YxL2NhdGFsb2cucHJvdG8SE3ZpZXRzdGFyLmNhdGFsb2cudjEiLQoNU3BlY2lmaWNhdGlvbhINCgVsYWJlbBgBIAEoCRINCgV2YWx1ZRgCIAEoCSIsCg5JbWFnZVJlbmRpdGlvbhILCgN1cmwYASABKAkSDQoFd2lkdGgYAiABKAUivAEKDFByb2R1Y3RJbWFnZRIKCgJpZBgBIAEoCRIQCghwb3NpdGlvbhgCIAEoBRIQCghhbHRfdGV4dBgDIAEoCRINCgV3aWR0aBgEIAEoBRIOCgZoZWlnaHQYBSABKAUSEwoLZGlzcGxheV91cmwYBiABKAkSFQoNdGh1bWJuYWlsX3VybBgHIAEoCRIxCgR3ZWJwGAggAygLMiMudmlldHN0YXIuY2F0YWxvZy52MS5JbWFnZVJlbmRpdGlvbiLTBAoHUHJvZHVjdBIKCgJpZBgBIAEoCRIMCgRzbHVnGAIgASgJEgwKBG5hbWUYAyABKAkSDQoFYnJhbmQYBCABKAkSDQoFbW9kZWwYBSABKAkSNgoIY2F0ZWdvcnkYBiABKA4yJC52aWV0c3Rhci5jYXRhbG9nLnYxLlByb2R1Y3RDYXRlZ29yeRI4Cgljb25kaXRpb24YByABKA4yJS52aWV0c3Rhci5jYXRhbG9nLnYxLlByb2R1Y3RDb25kaXRpb24SDwoHc3VtbWFyeRgIIAEoCRITCgtkZXNjcmlwdGlvbhgJIAEoCRI6Cg5zcGVjaWZpY2F0aW9ucxgKIAMoCzIiLnZpZXRzdGFyLmNhdGFsb2cudjEuU3BlY2lmaWNhdGlvbhIWCglwcmljZV92bmQYCyABKANIAIgBARIyCgZzdGF0dXMYDCABKA4yIi52aWV0c3Rhci5jYXRhbG9nLnYxLlByb2R1Y3RTdGF0dXMSMAoMcHVibGlzaGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgd2ZXJzaW9uGA4gASgDEi4KCmNyZWF0ZWRfYXQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKBmltYWdlcxgRIAMoCzIhLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdEltYWdlQgwKCl9wcmljZV92bmQi7QMKDlByb2R1Y3RTdW1tYXJ5EgoKAmlkGAEgASgJEgwKBHNsdWcYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVicmFuZBgEIAEoCRINCgVtb2RlbBgFIAEoCRI2CghjYXRlZ29yeRgGIAEoDjIkLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdENhdGVnb3J5EjgKCWNvbmRpdGlvbhgHIAEoDjIlLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdENvbmRpdGlvbhIPCgdzdW1tYXJ5GAggASgJEhYKCXByaWNlX3ZuZBgJIAEoA0gAiAEBEjIKBnN0YXR1cxgKIAEoDjIiLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdFN0YXR1cxIwCgxwdWJsaXNoZWRfYXQYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3ZlcnNpb24YDCABKAMSLgoKdXBkYXRlZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoFY292ZXIYDiABKAsyIS52aWV0c3Rhci5jYXRhbG9nLnYxLlByb2R1Y3RJbWFnZRITCgtpbWFnZV9jb3VudBgPIAEoBUIMCgpfcHJpY2Vfdm5kIjYKD09wZW5pbmdJbnRlcnZhbBIQCghvcGVuc19hdBgBIAEoCRIRCgljbG9zZXNfYXQYAiABKAkigwEKC0J1c2luZXNzRGF5Ei0KB3dlZWtkYXkYASABKA4yHC52aWV0c3Rhci5jYXRhbG9nLnYxLldlZWtkYXkSDAoEb3BlbhgCIAEoCBI3CglpbnRlcnZhbHMYAyADKAsyJC52aWV0c3Rhci5jYXRhbG9nLnYxLk9wZW5pbmdJbnRlcnZhbCJVChBCdXNpbmVzc1NjaGVkdWxlEhEKCXRpbWVfem9uZRgBIAEoCRIuCgRkYXlzGAIgAygLMiAudmlldHN0YXIuY2F0YWxvZy52MS5CdXNpbmVzc0RheSKSAgoLU2l0ZUNvbnRhY3QSFAoMY29tcGFueV9uYW1lGAEgASgJEg0KBXBob25lGAIgASgJEg0KBWVtYWlsGAMgASgJEg8KB2FkZHJlc3MYBCABKAkSFgoOYnVzaW5lc3NfaG91cnMYBSABKAkSDwoHbWFwX3VybBgGIAEoCRIPCgd2ZXJzaW9uGAcgASgDEi4KCnVwZGF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnphbG9fcGhvbmUYCSABKAkSQAoRYnVzaW5lc3Nfc2NoZWR1bGUYCiABKAsyJS52aWV0c3Rhci5jYXRhbG9nLnYxLkJ1c2luZXNzU2NoZWR1bGUiLAoLTGVhZENvbnNlbnQSDwoHdmVyc2lvbhgBIAEoCRIMCgR0ZXh0GAIgASgJKoQBCg1Qcm9kdWN0U3RhdHVzEh4KGlBST0RVQ1RfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGAoUUFJPRFVDVF9TVEFUVVNfRFJBRlQQARIcChhQUk9EVUNUX1NUQVRVU19QVUJMSVNIRUQQAhIbChdQUk9EVUNUX1NUQVRVU19BUkNISVZFRBADKvwBCg9Qcm9kdWN0Q2F0ZWdvcnkSIAocUFJPRFVDVF9DQVRFR09SWV9VTlNQRUNJRklFRBAAEiUKIVBST0RVQ1RfQ0FURUdPUllfRVNQUkVTU09fTUFDSElORRABEhwKGFBST0RVQ1RfQ0FURUdPUllfR1JJTkRFUhACEhsKF1BST0RVQ1RfQ0FURUdPUllfQlJFV0VSEAMSJAogUFJPRFVDVF9DQVRFR09SWV9XQVRFUl9UUkVBVE1FTlQQBBIeChpQUk9EVUNUX0NBVEVHT1JZX0FDQ0VTU09SWRAFEh8KG1BST0RVQ1RfQ0FURUdPUllfU1BBUkVfUEFSVBAGKo8BChBQcm9kdWN0Q29uZGl0aW9uEiEKHVBST0RVQ1RfQ09ORElUSU9OX1VOU1BFQ0lGSUVEEAASGQoVUFJPRFVDVF9DT05ESVRJT05fTkVXEAESIQodUFJPRFVDVF9DT05ESVRJT05fUkVGVVJCSVNIRUQQAhIaChZQUk9EVUNUX0NPTkRJVElPTl9VU0VEEAMqtgEKB1dlZWtkYXkSFwoTV0VFS0RBWV9VTlNQRUNJRklFRBAAEhIKDldFRUtEQVlfTU9OREFZEAESEwoPV0VFS0RBWV9UVUVTREFZEAISFQoRV0VFS0RBWV9XRURORVNEQVkQAxIUChBXRUVLREFZX1RIVVJTREFZEAQSEgoOV0VFS0RBWV9GUklEQVkQBRIUChBXRUVLREFZX1NBVFVSREFZEAYSEgoOV0VFS0RBWV9TVU5EQVkQBypiCgpMZWFkU291cmNlEhsKF0xFQURfU09VUkNFX1VOU1BFQ0lGSUVEEAASHAoYTEVBRF9TT1VSQ0VfQ09OVEFDVF9QQUdFEAESGQoVTEVBRF9TT1VSQ0VfSE9NRV9QQUdFEAJiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message vietstar.catalog.v1.Specification
@@ -41,7 +41,33 @@ export const SpecificationSchema: GenMessage<Specification> = /*@__PURE__*/
   messageDesc(file_vietstar_catalog_v1_catalog, 0);
 
 /**
- * A photograph, stored as two JPEG renditions re-encoded by the server.
+ * One stored size of a photograph.
+ *
+ * @generated from message vietstar.catalog.v1.ImageRendition
+ */
+export type ImageRendition = Message<"vietstar.catalog.v1.ImageRendition"> & {
+  /**
+   * Same-origin path, with the access rules of the photograph's other paths.
+   *
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * @generated from field: int32 width = 2;
+   */
+  width: number;
+};
+
+/**
+ * Describes the message vietstar.catalog.v1.ImageRendition.
+ * Use `create(ImageRenditionSchema)` to create a new message.
+ */
+export const ImageRenditionSchema: GenMessage<ImageRendition> = /*@__PURE__*/
+  messageDesc(file_vietstar_catalog_v1_catalog, 1);
+
+/**
+ * A photograph, stored as JPEG and WebP renditions re-encoded by the server.
  *
  * @generated from message vietstar.catalog.v1.ProductImage
  */
@@ -86,6 +112,13 @@ export type ProductImage = Message<"vietstar.catalog.v1.ProductImage"> & {
    * @generated from field: string thumbnail_url = 7;
    */
   thumbnailUrl: string;
+
+  /**
+   * WebP renditions, smallest first. Empty while a photograph has only the two JPEGs above.
+   *
+   * @generated from field: repeated vietstar.catalog.v1.ImageRendition webp = 8;
+   */
+  webp: ImageRendition[];
 };
 
 /**
@@ -93,7 +126,7 @@ export type ProductImage = Message<"vietstar.catalog.v1.ProductImage"> & {
  * Use `create(ProductImageSchema)` to create a new message.
  */
 export const ProductImageSchema: GenMessage<ProductImage> = /*@__PURE__*/
-  messageDesc(file_vietstar_catalog_v1_catalog, 1);
+  messageDesc(file_vietstar_catalog_v1_catalog, 2);
 
 /**
  * @generated from message vietstar.catalog.v1.Product
@@ -196,7 +229,7 @@ export type Product = Message<"vietstar.catalog.v1.Product"> & {
  * Use `create(ProductSchema)` to create a new message.
  */
 export const ProductSchema: GenMessage<Product> = /*@__PURE__*/
-  messageDesc(file_vietstar_catalog_v1_catalog, 2);
+  messageDesc(file_vietstar_catalog_v1_catalog, 3);
 
 /**
  * A product list row.
@@ -285,7 +318,7 @@ export type ProductSummary = Message<"vietstar.catalog.v1.ProductSummary"> & {
  * Use `create(ProductSummarySchema)` to create a new message.
  */
 export const ProductSummarySchema: GenMessage<ProductSummary> = /*@__PURE__*/
-  messageDesc(file_vietstar_catalog_v1_catalog, 3);
+  messageDesc(file_vietstar_catalog_v1_catalog, 4);
 
 /**
  * Opening hours within one day. Both are wall-clock times of the schedule's
@@ -310,7 +343,7 @@ export type OpeningInterval = Message<"vietstar.catalog.v1.OpeningInterval"> & {
  * Use `create(OpeningIntervalSchema)` to create a new message.
  */
 export const OpeningIntervalSchema: GenMessage<OpeningInterval> = /*@__PURE__*/
-  messageDesc(file_vietstar_catalog_v1_catalog, 4);
+  messageDesc(file_vietstar_catalog_v1_catalog, 5);
 
 /**
  * @generated from message vietstar.catalog.v1.BusinessDay
@@ -340,7 +373,7 @@ export type BusinessDay = Message<"vietstar.catalog.v1.BusinessDay"> & {
  * Use `create(BusinessDaySchema)` to create a new message.
  */
 export const BusinessDaySchema: GenMessage<BusinessDay> = /*@__PURE__*/
-  messageDesc(file_vietstar_catalog_v1_catalog, 5);
+  messageDesc(file_vietstar_catalog_v1_catalog, 6);
 
 /**
  * The regular week: every weekday once, Monday first.
@@ -366,7 +399,7 @@ export type BusinessSchedule = Message<"vietstar.catalog.v1.BusinessSchedule"> &
  * Use `create(BusinessScheduleSchema)` to create a new message.
  */
 export const BusinessScheduleSchema: GenMessage<BusinessSchedule> = /*@__PURE__*/
-  messageDesc(file_vietstar_catalog_v1_catalog, 6);
+  messageDesc(file_vietstar_catalog_v1_catalog, 7);
 
 /**
  * The contact details shown on the public website; any field may be empty.
@@ -441,7 +474,7 @@ export type SiteContact = Message<"vietstar.catalog.v1.SiteContact"> & {
  * Use `create(SiteContactSchema)` to create a new message.
  */
 export const SiteContactSchema: GenMessage<SiteContact> = /*@__PURE__*/
-  messageDesc(file_vietstar_catalog_v1_catalog, 7);
+  messageDesc(file_vietstar_catalog_v1_catalog, 8);
 
 /**
  * The consent wording the website form shows now. A submission echoes the
@@ -466,7 +499,7 @@ export type LeadConsent = Message<"vietstar.catalog.v1.LeadConsent"> & {
  * Use `create(LeadConsentSchema)` to create a new message.
  */
 export const LeadConsentSchema: GenMessage<LeadConsent> = /*@__PURE__*/
-  messageDesc(file_vietstar_catalog_v1_catalog, 8);
+  messageDesc(file_vietstar_catalog_v1_catalog, 9);
 
 /**
  * @generated from enum vietstar.catalog.v1.ProductStatus

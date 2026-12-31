@@ -13,6 +13,18 @@
 @import './storefront.css';
 @import './pos.css';
 
+/*
+ * Tailwind's own rule once more, in a form that the build copies into the page: Angular inlines the styles of the first
+ * paint, and its tool (beasties) drops a selector that is one `:where()`. The page was then painted without these gaps
+ * and moved down when the stylesheet arrived. Any margin utility still wins over it, as over Tailwind's.
+ */
+@utility space-y-* {
+  /* stylelint-disable-next-line nesting-selector-no-missing-scoping-root -- Tailwind puts the utility's class in place of `&`; SonarQube Cloud knows no `@utility`. */
+  html :where(&) > :where(:not(:last-child)) {
+    margin-block-end: calc(var(--spacing) * --value(number));
+  }
+}
+
 @keyframes vs-pulse {
   50% {
     opacity: 0.5;

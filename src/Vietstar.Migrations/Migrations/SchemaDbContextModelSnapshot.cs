@@ -17,7 +17,7 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229151258_CatalogBusinessSchedule";
+    public override string LastMigrationId => "20261231124540_CatalogWebpRenditions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -241,6 +241,12 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("display_key")
                     .UseCollation("C");
+
+                b.Property<bool>("HasWebp")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("has_webp");
 
                 b.Property<int>("Height")
                     .HasColumnType("integer")

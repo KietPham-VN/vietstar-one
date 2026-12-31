@@ -24,7 +24,7 @@ public sealed record ImageJobOptions
 /// <summary>
 /// Photograph operations with external effects, in the legacy order. An upload is checked (permissions and the
 /// product's state) before any processing or storage work, decoded and re-encoded off the request thread in a
-/// bounded number of slots, records an upload intent, stores both renditions and then records the image with
+/// bounded number of slots, records an upload intent, stores the renditions and then records the image with
 /// <see cref="AddProductImage"/>, which consumes the intent in the same transaction. Objects are removed again only
 /// when the image is known not to be recorded; after an ambiguous failure (the commit's outcome unknown) they stay
 /// with their intent and the sweep resolves them once it expires. Deleting an image removes its row first and its
@@ -46,13 +46,19 @@ public sealed partial class ProductImages(
         var processed = await jobs.RunAsync(() => ImageProcessor.Process(source)).ConfigureAwait(false);
         var image = UuidV7.New();
         var keys = ImageKeys.For(productId, image);
-        string[] stored = [keys.Display, keys.Thumbnail];
+        (string Key, byte[] Bytes)[] objects =
+        [
+            (keys.Display, processed.Display),
+            (keys.Thumbnail, processed.Thumbnail),
+            .. processed.Webp.Select(webp => (keys.Of(webp.Variant), webp.Bytes)),
+        ];
+        string[] stored = [.. objects.Select(static o => o.Key)];
         // Committed before any object exists: the sweep never deletes the objects of an upload whose intent is live.
         await intents.RecordAsync(image, productId, cancellationToken).ConfigureAwait(false);
         try
         {
-            await media.PutAsync(keys.Display, processed.Display, cancellationToken).ConfigureAwait(false);
-            await media.PutAsync(keys.Thumbnail, processed.Thumbnail, cancellationToken).ConfigureAwait(false);
+            // Ends when every put has ended, also after a failure: none can store its object after the deletes below.
+            await Task.WhenAll(objects.Select(o => media.PutAsync(o.Key, o.Bytes, cancellationToken))).ConfigureAwait(false);
         }
         catch (Exception)
         {
@@ -89,7 +95,7 @@ public sealed partial class ProductImages(
     public async Task<ProductView> DeleteAsync(Guid productId, long expectedVersion, Guid imageId, CancellationToken cancellationToken)
     {
         var deleted = await sender.Send(new DeleteProductImage(productId, expectedVersion, imageId), cancellationToken).ConfigureAwait(false);
-        await media.DeleteQuietlyAsync([deleted.Keys.Display, deleted.Keys.Thumbnail], CancellationToken.None).ConfigureAwait(false);
+        await RemoveAsync(deleted.Keys.All()).ConfigureAwait(false);
         return deleted.Product;
     }
 
@@ -110,7 +116,7 @@ public sealed partial class ProductImages(
         {
             return;
         }
-        await media.DeleteQuietlyAsync(keys, CancellationToken.None).ConfigureAwait(false);
+        await RemoveAsync(keys).ConfigureAwait(false);
         try
         {
             await intents.ForgetAsync(image, CancellationToken.None).ConfigureAwait(false);
@@ -120,6 +126,10 @@ public sealed partial class ProductImages(
             LogIntentLeft(logger, image, DatabaseErrors.Postgres(error)?.SqlState);
         }
     }
+
+    /// <summary>One image's objects, side by side: one after the other would take too long when the store is silent.</summary>
+    private Task RemoveAsync(IReadOnlyCollection<string> keys) =>
+        Task.WhenAll(keys.Select(key => media.DeleteQuietlyAsync([key], CancellationToken.None)));
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "photograph upload {Image} ended ambiguously; the sweep resolves its objects")]
     private static partial void LogAmbiguous(ILogger logger, Guid image);
