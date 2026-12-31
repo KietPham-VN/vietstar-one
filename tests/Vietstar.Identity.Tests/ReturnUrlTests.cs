@@ -34,6 +34,7 @@ public sealed class ReturnUrlTests
     [InlineData("/")]
     [InlineData("/products/abc")]
     [InlineData("/contact")]
+    [InlineData("/privacy")]
     [InlineData("/api/auth/logout")]
     [InlineData("/api")]
     [InlineData("/vietstar.identity.v1.AuthService/Login")]

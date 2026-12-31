@@ -1,5 +1,6 @@
 import { type ApplicationConfig, mergeApplicationConfig } from '@angular/core'
 import { provideServerRendering, withRoutes } from '@angular/ssr'
+import { provideServerAnalyticsId } from './core/analytics/server-analytics-id'
 import { provideServerTransport } from './core/api/server-transport'
 import { provideServerErrorReporting } from './core/server-error-handler'
 import { providePublicOrigin } from './core/seo/server-origin'
@@ -12,5 +13,6 @@ export const serverConfig: ApplicationConfig = mergeApplicationConfig(appConfig,
     provideServerErrorReporting(),
     provideServerTransport(),
     providePublicOrigin(),
+    provideServerAnalyticsId(),
   ],
 })

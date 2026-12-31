@@ -16,5 +16,6 @@
   },
   "smtp": null,
   "otlp_endpoint": null,
-  "browser_telemetry_sample": null
+  "browser_telemetry_sample": null,
+  "analytics_measurement_id": null
 }

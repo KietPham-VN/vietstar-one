@@ -1,6 +1,7 @@
 import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResponseToNodeResponse } from '@angular/ssr/node'
 import express from 'express'
 import { join } from 'node:path'
+import { analyticsId, analyticsTag, isMeasuredAddress } from './analytics-tag'
 import { apiInternalUrl } from './app/core/api/server-transport'
 import { cacheKey } from './cache-key'
 import { canonicalAddress } from './canonical-address'
@@ -81,6 +82,7 @@ async function readRevision(): Promise<string | undefined> {
 }
 
 const telemetry = telemetryTag(process.env)
+const analytics = analyticsTag(analyticsId(process.env))
 
 async function render(req: express.Request): Promise<RenderedPage | undefined> {
   const response = await angularApp.handle(req)
@@ -96,9 +98,12 @@ async function render(req: express.Request): Promise<RenderedPage | undefined> {
   let body = new Uint8Array(await response.arrayBuffer())
   // The policy names this document's own inline scripts, so the page is read whole before it is sent.
   if (headers.get('content-type')?.startsWith('text/html')) {
-    const html = withTelemetryTag(new TextDecoder().decode(body), telemetry)
-    if (telemetry !== '') body = new TextEncoder().encode(html)
-    headers.set('Content-Security-Policy', contentSecurityPolicy(html))
+    // A page opened outside the website (sign-in, staff) never learns of analytics, and its policy stays strict.
+    const measured = analytics !== '' && isMeasuredAddress(req.originalUrl)
+    const tags = telemetry + (measured ? analytics : '')
+    const html = withTelemetryTag(new TextDecoder().decode(body), tags)
+    if (tags !== '') body = new TextEncoder().encode(html)
+    headers.set('Content-Security-Policy', contentSecurityPolicy(html, measured))
   }
   return withGzip({ status: response.status, headers: [...headers], body })
 }

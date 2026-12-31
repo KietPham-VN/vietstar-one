@@ -64,6 +64,13 @@ try {
   )
   check('/ body', home.body.includes('Máy pha cà phê</span> cho quán và doanh nghiệp') && home.body.includes('Máy xay Mahlkönig EK43'))
   check('/ has no telemetry tag by default', !home.html.includes('vietstar-telemetry'))
+  check(
+    '/ has no analytics by default',
+    !home.html.includes('vietstar-analytics') &&
+      !home.html.includes('href="/privacy"') &&
+      !(home.headers.get('content-security-policy') ?? '').includes('google'),
+  )
+  check('/privacy does not exist without analytics', (await page('/privacy')).status === 404)
   check('/ hydration state', home.body.includes('id="ng-state"'))
 
   const products = await page('/products')
@@ -309,6 +316,41 @@ try {
       const html = await (await fetch(`${measured.base}${path}`)).text()
       check(`${path} carries the telemetry tag`, html.includes('<meta name="vietstar-telemetry" content="0.25;sha-smoke"></head>'))
     }
+  } finally {
+    await measured.stop()
+  }
+}
+
+// Google Analytics (analytics-tag.ts): the pages above had nothing of it; with a measurement id the website has the tag,
+// a policy that allows Google and the privacy page, and the staff pages still have none of it.
+{
+  const measured = await startPublicStack({
+    port: randomInt(4810, 4990),
+    publicUrl: PUBLIC_URL,
+    env: { VIETSTAR_ANALYTICS_ID: 'G-SMOKE12345' },
+  })
+  try {
+    for (const [path, website] of [
+      ['/', true],
+      ['/privacy', true],
+      ['/%70roducts', true],
+      ['/products;x=1', true],
+      ['/dashboard', false],
+      ['/login', false],
+    ] as const) {
+      const response = await fetch(`${measured.base}${path}`)
+      const html = await response.text()
+      check(`${path} with analytics has status 200`, response.status === 200, String(response.status))
+      check(
+        `${path} ${website ? 'carries' : 'does not carry'} the analytics tag`,
+        html.includes('<meta name="vietstar-analytics" content="G-SMOKE12345"></head>') === website,
+      )
+      const policy = response.headers.get('content-security-policy') ?? ''
+      check(`${path} policy ${website ? 'allows' : 'does not allow'} Google`, policy.includes('googletagmanager') === website, policy)
+      check(`${path} asks Google for nothing itself`, !/(src|href)="https:\/\/[^"]*google/.test(html))
+    }
+    const home = await (await fetch(`${measured.base}/`)).text()
+    check('/ links to the privacy page', home.includes('href="/privacy"'))
   } finally {
     await measured.stop()
   }

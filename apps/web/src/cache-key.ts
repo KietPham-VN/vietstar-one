@@ -9,12 +9,14 @@ export const PAGE_PARAMETERS: Readonly<Record<string, readonly string[]>> = {
   'products/:slug': [],
   // What the form's note starts with: a page that names one visitor's product must not reach another visitor.
   contact: ['product', 'q', 'topic'],
+  privacy: [],
 }
 
 function route(path: string): string | undefined {
   if (path === '/') return ''
   if (path === '/products') return 'products'
   if (path === '/contact') return 'contact'
+  if (path === '/privacy') return 'privacy'
   return /^\/products\/[^/]+$/.test(path) ? 'products/:slug' : undefined
 }
 

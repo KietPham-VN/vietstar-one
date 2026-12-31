@@ -11,7 +11,7 @@ public static class ReturnUrl
 
     private static readonly Uri Base = new("https://redirect.invalid/");
     private static readonly string[] PublicPaths = ["/login", "/forgot-password", "/reset-password", "/activate"];
-    private static readonly string[] WebsitePaths = ["/products", "/contact"];
+    private static readonly string[] WebsitePaths = ["/products", "/contact", "/privacy"];
     private static readonly string[] ServerPaths = ["/api", "/vietstar.", "/grpc.", "/media"];
 
     public static string Safe(string? target)

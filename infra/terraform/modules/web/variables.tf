@@ -60,6 +60,17 @@ variable "browser_telemetry_sample" {
   }
 }
 
+variable "analytics_measurement_id" {
+  description = "Google Analytics 4 measurement id of the website (G-...), or null: no banner, no privacy page and nothing of Google."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.analytics_measurement_id == null ? true : can(regex("^G-[A-Z0-9]{4,20}$", var.analytics_measurement_id))
+    error_message = "analytics_measurement_id must be a GA4 measurement id, such as G-ABCDE12345."
+  }
+}
+
 variable "container_runtime" {
   type    = string
   default = "docker"
