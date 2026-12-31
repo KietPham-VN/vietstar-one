@@ -4,6 +4,8 @@ package vietstar.catalog.v1;
 
 import "google/protobuf/timestamp.proto";
 
+// ----- Products -----
+
 enum ProductStatus {
   PRODUCT_STATUS_UNSPECIFIED = 0;
   // Visible to staff only.
@@ -94,6 +96,8 @@ message ProductSummary {
   int32 image_count = 15;
 }
 
+// ----- Contact details of the website -----
+
 enum Weekday {
   WEEKDAY_UNSPECIFIED = 0;
   WEEKDAY_MONDAY = 1;
@@ -146,6 +150,8 @@ message SiteContact {
   // Absent when no weekly schedule is set; business_hours may still hold text.
   BusinessSchedule business_schedule = 10;
 }
+
+// ----- Leads -----
 
 // The website form a visitor used to leave their number.
 enum LeadSource {

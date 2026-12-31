@@ -2,6 +2,64 @@ syntax = "proto3";
 
 package vietstar.operations.v1;
 
+// The company menu and the branch menus. Company menu changes need operations.menu.manage at Global; a branch's
+// listing, sold-out marks and prices need operations.branch_menu.manage at that branch. Company menu edits carry the
+// version the caller read (ABORTED when stale). A branch's values carry none: each sets one value to what it sends,
+// and the response is the branch's settings after it. Menu records are deactivated, never deleted.
+service MenuService {
+  // The whole company menu, for the pickers and screens that need all of it.
+  rpc GetMenu(GetMenuRequest) returns (GetMenuResponse);
+
+  rpc CreateMenuCategory(CreateMenuCategoryRequest) returns (CreateMenuCategoryResponse);
+  rpc UpdateMenuCategory(UpdateMenuCategoryRequest) returns (UpdateMenuCategoryResponse);
+  rpc SetMenuCategoryActive(SetMenuCategoryActiveRequest) returns (SetMenuCategoryActiveResponse);
+
+  // The company's items by name, a page at a time (keyset).
+  rpc ListMenuItems(ListMenuItemsRequest) returns (ListMenuItemsResponse);
+  rpc CreateMenuItem(CreateMenuItemRequest) returns (CreateMenuItemResponse);
+  // Every existing size is sent by id; a size without an id is added. At least one stays active.
+  rpc UpdateMenuItem(UpdateMenuItemRequest) returns (UpdateMenuItemResponse);
+  rpc SetMenuItemActive(SetMenuItemActiveRequest) returns (SetMenuItemActiveResponse);
+  rpc SetItemModifierGroups(SetItemModifierGroupsRequest) returns (SetItemModifierGroupsResponse);
+
+  // The company's modifier groups by name with their modifiers, a page of groups at a time.
+  rpc ListModifierGroups(ListModifierGroupsRequest) returns (ListModifierGroupsResponse);
+  rpc CreateModifierGroup(CreateModifierGroupRequest) returns (CreateModifierGroupResponse);
+  // Every existing modifier is sent by id; a modifier without an id is added.
+  rpc UpdateModifierGroup(UpdateModifierGroupRequest) returns (UpdateModifierGroupResponse);
+  rpc SetModifierGroupActive(SetModifierGroupActiveRequest) returns (SetModifierGroupActiveResponse);
+
+  rpc GetBranchMenu(GetBranchMenuRequest) returns (GetBranchMenuResponse);
+
+  // Needs operations.menu.read at the branch.
+  rpc GetBranchMenuSettings(GetBranchMenuSettingsRequest) returns (GetBranchMenuSettingsResponse);
+  // The items listed at the branch by name with its prices and sold-out marks, a page at a time. Needs
+  // operations.menu.read at the branch.
+  rpc ListBranchMenuItems(ListBranchMenuItemsRequest) returns (ListBranchMenuItemsResponse);
+  // The active modifier groups offered with the items listed at the branch, by name, with their active modifiers and
+  // the branch's sold-out marks, a page of groups at a time. Needs operations.menu.read at the branch.
+  rpc ListBranchModifierGroups(ListBranchModifierGroupsRequest) returns (ListBranchModifierGroupsResponse);
+  // Lists an item at a branch at its default prices; refused while a size has no recipe.
+  rpc ListBranchMenuItem(ListBranchMenuItemRequest) returns (ListBranchMenuItemResponse);
+  rpc UnlistBranchMenuItem(UnlistBranchMenuItemRequest) returns (UnlistBranchMenuItemResponse);
+  // Sets the branch's price of a size; without price_vnd the default applies again.
+  rpc SetBranchVariantPrice(SetBranchVariantPriceRequest) returns (SetBranchVariantPriceResponse);
+  rpc SetBranchItemSoldOut(SetBranchItemSoldOutRequest) returns (SetBranchItemSoldOutResponse);
+  rpc SetBranchModifierSoldOut(SetBranchModifierSoldOutRequest) returns (SetBranchModifierSoldOutResponse);
+}
+
+// ----- The whole company menu -----
+
+message GetMenuRequest {}
+
+message GetMenuResponse {
+  repeated MenuCategory categories = 1;
+  repeated MenuItem items = 2;
+  repeated ModifierGroup modifier_groups = 3;
+}
+
+// ----- Categories -----
+
 message MenuCategory {
   string id = 1;
   string name = 2;
@@ -10,14 +68,39 @@ message MenuCategory {
   int64 version = 5;
 }
 
-// A size of a menu item. The only size of an item without sizes has an empty name.
-message Variant {
-  string id = 1;
-  string name = 2;
-  // Default price, whole VND.
-  int64 price_vnd = 3;
-  bool active = 4;
+message CreateMenuCategoryRequest {
+  string name = 1;
+  string idempotency_key = 2;
 }
+
+message CreateMenuCategoryResponse {
+  MenuCategory category = 1;
+}
+
+message UpdateMenuCategoryRequest {
+  string category_id = 1;
+  string name = 2;
+  int32 position = 3;
+  int64 expected_version = 4;
+  string idempotency_key = 5;
+}
+
+message UpdateMenuCategoryResponse {
+  MenuCategory category = 1;
+}
+
+message SetMenuCategoryActiveRequest {
+  string category_id = 1;
+  bool active = 2;
+  int64 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message SetMenuCategoryActiveResponse {
+  MenuCategory category = 1;
+}
+
+// ----- Items and their sizes -----
 
 message MenuItem {
   string id = 1;
@@ -28,6 +111,15 @@ message MenuItem {
   repeated Variant variants = 6;
   // The modifier groups the item offers, in order.
   repeated string modifier_group_ids = 7;
+}
+
+// A size of a menu item. The only size of an item without sizes has an empty name.
+message Variant {
+  string id = 1;
+  string name = 2;
+  // Default price, whole VND.
+  int64 price_vnd = 3;
+  bool active = 4;
 }
 
 message VariantInput {
@@ -43,13 +135,69 @@ message VariantChange {
   bool active = 4;
 }
 
-// A modifier (a topping, an ice level). Its price, whole VND, is added to the line's unit price.
-message Modifier {
-  string id = 1;
-  string name = 2;
-  int64 price_vnd = 3;
-  bool active = 4;
+// Page sizes are 1 to 200, 50 when unset; a page_token is the next_page_token of the page before, with the same
+// filters (INVALID_ARGUMENT otherwise). An empty next_page_token means the last page.
+message ListMenuItemsRequest {
+  // Only this category's items; empty for every category.
+  string category_id = 1;
+  // Only the items on sale.
+  bool active_only = 2;
+  int32 page_size = 3;
+  string page_token = 4;
 }
+
+message ListMenuItemsResponse {
+  repeated MenuItem items = 1;
+  string next_page_token = 2;
+}
+
+message CreateMenuItemRequest {
+  string category_id = 1;
+  string name = 2;
+  repeated VariantInput variants = 3;
+  string idempotency_key = 4;
+}
+
+message CreateMenuItemResponse {
+  MenuItem item = 1;
+}
+
+message UpdateMenuItemRequest {
+  string item_id = 1;
+  string category_id = 2;
+  string name = 3;
+  repeated VariantChange variants = 4;
+  int64 expected_version = 5;
+  string idempotency_key = 6;
+}
+
+message UpdateMenuItemResponse {
+  MenuItem item = 1;
+}
+
+message SetMenuItemActiveRequest {
+  string item_id = 1;
+  bool active = 2;
+  int64 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message SetMenuItemActiveResponse {
+  MenuItem item = 1;
+}
+
+message SetItemModifierGroupsRequest {
+  string item_id = 1;
+  repeated string group_ids = 2;
+  int64 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message SetItemModifierGroupsResponse {
+  MenuItem item = 1;
+}
+
+// ----- Modifiers -----
 
 // A group of modifiers: a line carries between min_selected and max_selected of them.
 message ModifierGroup {
@@ -60,6 +208,14 @@ message ModifierGroup {
   bool active = 5;
   int64 version = 6;
   repeated Modifier modifiers = 7;
+}
+
+// A modifier (a topping, an ice level). Its price, whole VND, is added to the line's unit price.
+message Modifier {
+  string id = 1;
+  string name = 2;
+  int64 price_vnd = 3;
+  bool active = 4;
 }
 
 message ModifierInput {
@@ -74,6 +230,57 @@ message ModifierChange {
   int64 price_vnd = 3;
   bool active = 4;
 }
+
+message ListModifierGroupsRequest {
+  // Only the groups on sale; their modifiers are all included.
+  bool active_only = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListModifierGroupsResponse {
+  repeated ModifierGroup modifier_groups = 1;
+  string next_page_token = 2;
+}
+
+message CreateModifierGroupRequest {
+  string name = 1;
+  int32 min_selected = 2;
+  int32 max_selected = 3;
+  repeated ModifierInput modifiers = 4;
+  string idempotency_key = 5;
+}
+
+message CreateModifierGroupResponse {
+  ModifierGroup group = 1;
+}
+
+message UpdateModifierGroupRequest {
+  string group_id = 1;
+  string name = 2;
+  int32 min_selected = 3;
+  int32 max_selected = 4;
+  repeated ModifierChange modifiers = 5;
+  int64 expected_version = 6;
+  string idempotency_key = 7;
+}
+
+message UpdateModifierGroupResponse {
+  ModifierGroup group = 1;
+}
+
+message SetModifierGroupActiveRequest {
+  string group_id = 1;
+  bool active = 2;
+  int64 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message SetModifierGroupActiveResponse {
+  ModifierGroup group = 1;
+}
+
+// ----- What a branch sells now -----
 
 // What a branch's POS offers now: listed, active items with a recipe at their effective prices (the branch's price,
 // otherwise the default). An item or modifier sold out at the branch is included with sold_out set.
@@ -117,12 +324,32 @@ message BranchMenuModifier {
   bool sold_out = 4;
 }
 
+message GetBranchMenuRequest {
+  string branch_id = 1;
+}
+
+message GetBranchMenuResponse {
+  BranchMenu menu = 1;
+}
+
+// ----- A branch's own listing, prices and sold-out marks -----
+
 // A branch's own menu values: its listed items with their sold-out marks, its prices and its sold-out modifiers.
 message BranchMenuSettings {
   string branch_id = 1;
   repeated BranchListing items = 2;
   repeated BranchPrice prices = 3;
   repeated string sold_out_modifier_ids = 4;
+}
+
+message BranchListing {
+  string item_id = 1;
+  bool sold_out = 2;
+}
+
+message BranchPrice {
+  string variant_id = 1;
+  int64 price_vnd = 2;
 }
 
 // An item listed at a branch with the branch's values, for its menu settings list (PBD-01).
@@ -145,110 +372,33 @@ message BranchMenuListingSize {
   optional int64 branch_price_vnd = 5;
 }
 
-message BranchListing {
-  string item_id = 1;
-  bool sold_out = 2;
+message GetBranchMenuSettingsRequest {
+  string branch_id = 1;
 }
 
-message BranchPrice {
-  string variant_id = 1;
-  int64 price_vnd = 2;
+message GetBranchMenuSettingsResponse {
+  BranchMenuSettings settings = 1;
 }
 
-// The company menu and the branch menus. Company menu changes need operations.menu.manage at Global; a branch's
-// listing, sold-out marks and prices need operations.branch_menu.manage at that branch. Company menu edits carry the
-// version the caller read (ABORTED when stale). A branch's values carry none: each sets one value to what it sends,
-// and the response is the branch's settings after it. Menu records are deactivated, never deleted.
-service MenuService {
-  rpc CreateMenuCategory(CreateMenuCategoryRequest) returns (CreateMenuCategoryResponse);
-  rpc CreateMenuItem(CreateMenuItemRequest) returns (CreateMenuItemResponse);
-  // The whole company menu, for the pickers and screens that need all of it.
-  rpc GetMenu(GetMenuRequest) returns (GetMenuResponse);
-  // The company's items by name, a page at a time (keyset).
-  rpc ListMenuItems(ListMenuItemsRequest) returns (ListMenuItemsResponse);
-  // The company's modifier groups by name with their modifiers, a page of groups at a time.
-  rpc ListModifierGroups(ListModifierGroupsRequest) returns (ListModifierGroupsResponse);
-  // Lists an item at a branch at its default prices; refused while a size has no recipe.
-  rpc ListBranchMenuItem(ListBranchMenuItemRequest) returns (ListBranchMenuItemResponse);
-  rpc GetBranchMenu(GetBranchMenuRequest) returns (GetBranchMenuResponse);
-  rpc UpdateMenuCategory(UpdateMenuCategoryRequest) returns (UpdateMenuCategoryResponse);
-  rpc SetMenuCategoryActive(SetMenuCategoryActiveRequest) returns (SetMenuCategoryActiveResponse);
-  // Every existing size is sent by id; a size without an id is added. At least one stays active.
-  rpc UpdateMenuItem(UpdateMenuItemRequest) returns (UpdateMenuItemResponse);
-  rpc SetMenuItemActive(SetMenuItemActiveRequest) returns (SetMenuItemActiveResponse);
-  rpc CreateModifierGroup(CreateModifierGroupRequest) returns (CreateModifierGroupResponse);
-  // Every existing modifier is sent by id; a modifier without an id is added.
-  rpc UpdateModifierGroup(UpdateModifierGroupRequest) returns (UpdateModifierGroupResponse);
-  rpc SetModifierGroupActive(SetModifierGroupActiveRequest) returns (SetModifierGroupActiveResponse);
-  rpc SetItemModifierGroups(SetItemModifierGroupsRequest) returns (SetItemModifierGroupsResponse);
-  // Sets the branch's price of a size; without price_vnd the default applies again.
-  rpc SetBranchVariantPrice(SetBranchVariantPriceRequest) returns (SetBranchVariantPriceResponse);
-  rpc SetBranchItemSoldOut(SetBranchItemSoldOutRequest) returns (SetBranchItemSoldOutResponse);
-  rpc SetBranchModifierSoldOut(SetBranchModifierSoldOutRequest) returns (SetBranchModifierSoldOutResponse);
-  rpc UnlistBranchMenuItem(UnlistBranchMenuItemRequest) returns (UnlistBranchMenuItemResponse);
-  // Needs operations.menu.read at the branch.
-  rpc GetBranchMenuSettings(GetBranchMenuSettingsRequest) returns (GetBranchMenuSettingsResponse);
-  // The items listed at the branch by name with its prices and sold-out marks, a page at a time. Needs
-  // operations.menu.read at the branch.
-  rpc ListBranchMenuItems(ListBranchMenuItemsRequest) returns (ListBranchMenuItemsResponse);
-  // The active modifier groups offered with the items listed at the branch, by name, with their active modifiers and
-  // the branch's sold-out marks, a page of groups at a time. Needs operations.menu.read at the branch.
-  rpc ListBranchModifierGroups(ListBranchModifierGroupsRequest) returns (ListBranchModifierGroupsResponse);
-}
-
-message CreateMenuCategoryRequest {
-  string name = 1;
-  string idempotency_key = 2;
-}
-
-message CreateMenuCategoryResponse {
-  MenuCategory category = 1;
-}
-
-message CreateMenuItemRequest {
-  string category_id = 1;
-  string name = 2;
-  repeated VariantInput variants = 3;
-  string idempotency_key = 4;
-}
-
-message CreateMenuItemResponse {
-  MenuItem item = 1;
-}
-
-message GetMenuRequest {}
-
-message GetMenuResponse {
-  repeated MenuCategory categories = 1;
-  repeated MenuItem items = 2;
-  repeated ModifierGroup modifier_groups = 3;
-}
-
-// Page sizes are 1 to 200, 50 when unset; a page_token is the next_page_token of the page before, with the same
-// filters (INVALID_ARGUMENT otherwise). An empty next_page_token means the last page.
-message ListMenuItemsRequest {
-  // Only this category's items; empty for every category.
-  string category_id = 1;
-  // Only the items on sale.
-  bool active_only = 2;
-  int32 page_size = 3;
-  string page_token = 4;
-}
-
-message ListMenuItemsResponse {
-  repeated MenuItem items = 1;
-  string next_page_token = 2;
-}
-
-message ListModifierGroupsRequest {
-  // Only the groups on sale; their modifiers are all included.
-  bool active_only = 1;
+message ListBranchMenuItemsRequest {
+  string branch_id = 1;
   int32 page_size = 2;
   string page_token = 3;
 }
 
-message ListModifierGroupsResponse {
-  repeated ModifierGroup modifier_groups = 1;
+message ListBranchMenuItemsResponse {
+  repeated BranchMenuListing items = 1;
+  string next_page_token = 2;
+}
+
+message ListBranchModifierGroupsRequest {
+  string branch_id = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListBranchModifierGroupsResponse {
+  repeated BranchMenuModifierGroup modifier_groups = 1;
   string next_page_token = 2;
 }
 
@@ -262,107 +412,14 @@ message ListBranchMenuItemResponse {
   BranchMenu menu = 1;
 }
 
-message GetBranchMenuRequest {
+message UnlistBranchMenuItemRequest {
   string branch_id = 1;
+  string item_id = 2;
+  string idempotency_key = 3;
 }
 
-message GetBranchMenuResponse {
-  BranchMenu menu = 1;
-}
-
-message UpdateMenuCategoryRequest {
-  string category_id = 1;
-  string name = 2;
-  int32 position = 3;
-  int64 expected_version = 4;
-  string idempotency_key = 5;
-}
-
-message UpdateMenuCategoryResponse {
-  MenuCategory category = 1;
-}
-
-message SetMenuCategoryActiveRequest {
-  string category_id = 1;
-  bool active = 2;
-  int64 expected_version = 3;
-  string idempotency_key = 4;
-}
-
-message SetMenuCategoryActiveResponse {
-  MenuCategory category = 1;
-}
-
-message UpdateMenuItemRequest {
-  string item_id = 1;
-  string category_id = 2;
-  string name = 3;
-  repeated VariantChange variants = 4;
-  int64 expected_version = 5;
-  string idempotency_key = 6;
-}
-
-message UpdateMenuItemResponse {
-  MenuItem item = 1;
-}
-
-message SetMenuItemActiveRequest {
-  string item_id = 1;
-  bool active = 2;
-  int64 expected_version = 3;
-  string idempotency_key = 4;
-}
-
-message SetMenuItemActiveResponse {
-  MenuItem item = 1;
-}
-
-message CreateModifierGroupRequest {
-  string name = 1;
-  int32 min_selected = 2;
-  int32 max_selected = 3;
-  repeated ModifierInput modifiers = 4;
-  string idempotency_key = 5;
-}
-
-message CreateModifierGroupResponse {
-  ModifierGroup group = 1;
-}
-
-message UpdateModifierGroupRequest {
-  string group_id = 1;
-  string name = 2;
-  int32 min_selected = 3;
-  int32 max_selected = 4;
-  repeated ModifierChange modifiers = 5;
-  int64 expected_version = 6;
-  string idempotency_key = 7;
-}
-
-message UpdateModifierGroupResponse {
-  ModifierGroup group = 1;
-}
-
-message SetModifierGroupActiveRequest {
-  string group_id = 1;
-  bool active = 2;
-  int64 expected_version = 3;
-  string idempotency_key = 4;
-}
-
-message SetModifierGroupActiveResponse {
-  ModifierGroup group = 1;
-}
-
-message SetItemModifierGroupsRequest {
-  string item_id = 1;
-  repeated string group_ids = 2;
-  int64 expected_version = 3;
-  string idempotency_key = 4;
-}
-
-message SetItemModifierGroupsResponse {
-  MenuItem item = 1;
+message UnlistBranchMenuItemResponse {
+  BranchMenuSettings settings = 1;
 }
 
 message SetBranchVariantPriceRequest {
@@ -396,44 +453,4 @@ message SetBranchModifierSoldOutRequest {
 
 message SetBranchModifierSoldOutResponse {
   BranchMenuSettings settings = 1;
-}
-
-message UnlistBranchMenuItemRequest {
-  string branch_id = 1;
-  string item_id = 2;
-  string idempotency_key = 3;
-}
-
-message UnlistBranchMenuItemResponse {
-  BranchMenuSettings settings = 1;
-}
-
-message GetBranchMenuSettingsRequest {
-  string branch_id = 1;
-}
-
-message GetBranchMenuSettingsResponse {
-  BranchMenuSettings settings = 1;
-}
-
-message ListBranchMenuItemsRequest {
-  string branch_id = 1;
-  int32 page_size = 2;
-  string page_token = 3;
-}
-
-message ListBranchMenuItemsResponse {
-  repeated BranchMenuListing items = 1;
-  string next_page_token = 2;
-}
-
-message ListBranchModifierGroupsRequest {
-  string branch_id = 1;
-  int32 page_size = 2;
-  string page_token = 3;
-}
-
-message ListBranchModifierGroupsResponse {
-  repeated BranchMenuModifierGroup modifier_groups = 1;
-  string next_page_token = 2;
 }

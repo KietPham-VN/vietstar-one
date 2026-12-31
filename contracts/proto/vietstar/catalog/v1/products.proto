@@ -20,12 +20,15 @@ service ProductService {
   rpc ArchiveProduct(ArchiveProductRequest) returns (ArchiveProductResponse);
   // Archived to draft.
   rpc RestoreProduct(RestoreProductRequest) returns (RestoreProductResponse);
+
   // JPEG, PNG or WebP up to 10 MiB and at least 200 pixels on each side.
   rpc UploadProductImage(UploadProductImageRequest) returns (UploadProductImageResponse);
   rpc UpdateProductImage(UpdateProductImageRequest) returns (UpdateProductImageResponse);
   rpc ReorderProductImages(ReorderProductImagesRequest) returns (ReorderProductImagesResponse);
   rpc DeleteProductImage(DeleteProductImageRequest) returns (DeleteProductImageResponse);
 }
+
+// ----- Products -----
 
 // The editable fields of a product.
 message ProductFields {
@@ -122,6 +125,8 @@ message RestoreProductRequest {
 message RestoreProductResponse {
   Product product = 1;
 }
+
+// ----- Photographs -----
 
 message UploadProductImageRequest {
   string product_id = 1;
