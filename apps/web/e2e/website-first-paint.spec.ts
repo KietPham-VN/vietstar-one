@@ -129,7 +129,12 @@ test.describe('website first paint', { tag: '@website' }, () => {
             }))
             .filter(({ top }) => top < innerHeight),
         )
-      for (const path of [...PAGES.map((one) => one.path), '/products/may-xay-mahlkonig-ek43']) {
+      await openServerDocument(page, '/products')
+      // A stack without a published product has no product page.
+      const products = await page
+        .locator('main a[href^="/products/"]')
+        .evaluateAll((links) => links.map((link) => link.getAttribute('href')))
+      for (const path of [...PAGES.map((one) => one.path), ...products.slice(0, 1).map(String)]) {
         await openServerDocument(page, path)
         const styled = await tops()
         expect(styled.length, path).toBeGreaterThan(10)
