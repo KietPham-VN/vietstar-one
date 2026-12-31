@@ -40,7 +40,9 @@ describe('QuickSearch', () => {
     const { field, dialog } = await openSearch()
     expect(field.placeholder).toBe('Tìm trang, thao tác…')
     expect(dialog.querySelector(`#${dialog.getAttribute('aria-labelledby') ?? ''}`)?.textContent).toBe('Tìm trang và thao tác')
-    expect(texts(dialog, '[role="option"]')).toEqual(expect.arrayContaining(['Tổng quan', 'Vai trò & phân quyền', 'Thêm vai trò']))
+    expect(texts(dialog, '[role="option"]')).toEqual(
+      expect.arrayContaining(['Tổng quan', 'Vai trò & phân quyền', 'Hồ sơ của tôi', 'Phiên đăng nhập', 'Xem website', 'Thêm vai trò']),
+    )
   })
 
   it('stands at a fixed distance from the top', async () => {

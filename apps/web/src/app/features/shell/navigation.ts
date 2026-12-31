@@ -22,8 +22,8 @@ import {
 import { P, type PermissionCode } from '../../core/identity/permissions'
 import { canOpenStaffPath } from '../../core/routing/staff-routes'
 
-// Staff destinations in one table: the sidebar, the quick search, the
-// dashboard links and the breadcrumbs all read it. Only the lazily loaded
+// Staff destinations in one table: the sidebar, the account menu, the quick
+// search, the dashboard links and the breadcrumbs all read it. Only the lazily loaded
 // shell imports it, never the public website.
 
 export interface Destination {
@@ -133,14 +133,17 @@ const recipes = {
   hint: 'Định lượng nguyên liệu của từng cỡ món.',
 }
 
-/** Sidebar sections in order; a section whose items are all hidden is left out. */
-export const NAV_SECTIONS: readonly { title: string; items: readonly Destination[] }[] = [
-  { title: 'Không gian làm việc', items: [dashboard, profile, sessions] },
+/** Sidebar sections in order; a section whose items are all hidden is left out. The dashboard stands alone, without a title. */
+export const NAV_SECTIONS: readonly { title?: string; items: readonly Destination[] }[] = [
+  { items: [dashboard] },
   { title: 'Bán hàng & vận hành', items: [pos, figures, stock, operationsAudit] },
   { title: 'Thiết lập cửa hàng', items: [branches, menu, ingredients, recipes] },
-  { title: 'Website & sản phẩm', items: [products, leads, site, website] },
+  { title: 'Website & sản phẩm', items: [products, leads, site] },
   { title: 'Quản trị truy cập', items: [users, roles, audit] },
 ]
+
+/** The account menu, for everyone: what is not work of a role stays out of the sidebar. The quick search finds these too. */
+export const ACCOUNT_LINKS: readonly Destination[] = [profile, sessions, website]
 
 /** Dashboard quick links, busiest first. */
 export const DASHBOARD_LINKS: readonly (Destination & { hint: string })[] = [

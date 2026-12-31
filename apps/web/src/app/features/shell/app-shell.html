@@ -21,8 +21,8 @@
     <div class="flex h-topbar shrink-0 items-center border-b border-sidebar-border px-3">
       <ng-container [ngTemplateOutlet]="brand" [ngTemplateOutletContext]="{ compact: railCollapsed() }" />
     </div>
-    <nav #menu="vsMenuScroll" vsMenuScroll aria-label="Điều hướng chính" class="min-h-0 flex-1 overflow-y-auto px-2 py-3">
-      <div class="space-y-3">
+    <nav #menu="vsMenuScroll" vsMenuScroll aria-label="Điều hướng chính" class="vs-sidebar-scroll min-h-0 flex-1 overflow-y-auto p-2">
+      <div [class]="railCollapsed() ? 'space-y-3' : 'space-y-2'">
         <ng-container [ngTemplateOutlet]="navigation" [ngTemplateOutletContext]="{ compact: railCollapsed() }" />
       </div>
     </nav>
@@ -101,8 +101,9 @@
       <span class="block font-mono text-mono-sm break-words text-muted">{{ user()?.username }}</span>
     </div>
     <div class="my-1 h-px bg-border" role="separator"></div>
-    <a cdkMenuItem routerLink="/profile" class="vs-menu-item"><svg lucideUserRound></svg>Hồ sơ của tôi</a>
-    <a cdkMenuItem routerLink="/sessions" class="vs-menu-item"><svg lucideMonitorSmartphone></svg>Phiên đăng nhập</a>
+    @for (link of accountLinks; track link.to) {
+    <a cdkMenuItem [routerLink]="link.to" class="vs-menu-item"><svg [lucideIcon]="link.icon"></svg>{{ link.label }}</a>
+    }
     <div class="my-1 h-px bg-border" role="separator"></div>
     <button cdkMenuItem type="button" class="vs-menu-item w-full" (cdkMenuItemTriggered)="signOut()">
       <svg lucideLogOut></svg>Đăng xuất
@@ -113,7 +114,7 @@
 <ng-template #brand let-compact="compact">
   <a
     routerLink="/dashboard"
-    class="flex min-w-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    class="flex min-w-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-strong"
   >
     <span
       aria-hidden="true"
@@ -143,11 +144,24 @@
 <ng-template #navigation let-compact="compact">
   @for (section of sections(); track section.title) {
   <div class="space-y-0.5">
-    @if (compact) {
+    @if (section.title && compact) {
     <div aria-hidden="true" class="mx-2 mb-2 h-px bg-sidebar-border"></div>
-    } @else {
-    <p class="px-2 pb-1 text-label-sm text-sidebar-foreground/80 uppercase">{{ section.title }}</p>
-    }
+    } @else if (section.title; as title) {
+    <button
+      type="button"
+      [attr.aria-expanded]="opened.has(title)"
+      (click)="opened.toggle(title)"
+      class="group flex h-11 w-full items-center justify-between gap-2 rounded-sm px-2 text-left text-label-lg transition-colors duration-100 ease-out focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sidebar-strong lg:h-control-sm"
+      [class]="title === currentSection() && !opened.has(title) ? 'bg-sidebar-active text-sidebar-on-active' : 'text-sidebar-strong hover:bg-sidebar-hover'"
+    >
+      <span class="truncate">{{ title }}</span>
+      <svg
+        lucideChevronDown
+        class="size-4 shrink-0 transition-transform duration-100 ease-out group-aria-[expanded=false]:-rotate-90"
+        aria-hidden="true"
+      ></svg>
+    </button>
+    } @if (compact || !section.title || opened.has(section.title)) {
     <ul class="space-y-0.5">
       @for (item of section.items; track item.to) {
       <li>
@@ -161,7 +175,7 @@
           vsHint
           vsHintBeside
           (click)="closeDrawer()"
-          class="flex h-9 items-center gap-3 rounded-sm px-2 text-label-lg text-sidebar-foreground transition-colors duration-100 ease-out hover:bg-sidebar-hover hover:text-sidebar-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-sidebar-active aria-[current=page]:text-sidebar-on-active"
+          class="flex h-11 items-center gap-3 rounded-sm px-2 text-label-lg text-sidebar-foreground transition-colors duration-100 ease-out hover:bg-sidebar-hover hover:text-sidebar-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sidebar-strong lg:h-control-sm aria-[current=page]:bg-sidebar-active aria-[current=page]:text-sidebar-on-active"
           [class.justify-center]="compact"
         >
           <svg [lucideIcon]="item.icon" class="size-4 shrink-0" [strokeWidth]="1.75"></svg>
@@ -172,6 +186,7 @@
       </li>
       }
     </ul>
+    }
   </div>
   }
 </ng-template>
@@ -182,15 +197,15 @@
       <ng-container [ngTemplateOutlet]="brand" [ngTemplateOutletContext]="{ compact: false }" />
       <button
         type="button"
-        class="vs-button vs-button-sm px-2 text-sidebar-foreground hover:bg-sidebar-hover"
+        class="vs-button vs-button-sm px-2 text-sidebar-foreground hover:bg-sidebar-hover focus-visible:outline-sidebar-strong"
         aria-label="Đóng menu điều hướng"
         (click)="closeDrawer()"
       >
         <svg lucideX></svg>
       </button>
     </div>
-    <nav #menu="vsMenuScroll" vsMenuScroll aria-label="Điều hướng chính" class="min-h-0 flex-1 overflow-y-auto px-2 py-3">
-      <div class="space-y-3">
+    <nav #menu="vsMenuScroll" vsMenuScroll aria-label="Điều hướng chính" class="vs-sidebar-scroll min-h-0 flex-1 overflow-y-auto p-2">
+      <div class="space-y-2">
         <ng-container [ngTemplateOutlet]="navigation" [ngTemplateOutletContext]="{ compact: false }" />
       </div>
     </nav>

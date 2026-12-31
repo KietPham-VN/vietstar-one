@@ -1,5 +1,6 @@
 import type { Locator, Page, Request, Route } from '@playwright/test'
 import { expect, test } from './support'
+import { unfold } from './side-menu'
 
 // Moving between pages (DESIGN.md "Moving between pages"): the click is acknowledged at once, the frame stays, only the
 // content changes, and the feedback ends with the navigation however that ends. Slow code is held by the test and let
@@ -211,6 +212,7 @@ test.describe('website', { tag: '@website' }, () => {
 
 test('staff list, report and stock: delayed, then cached, then Back', async ({ adminPage: page }) => {
   const nav = staffNav(page)
+  await unfold(nav)
   const users = nav.getByRole('link', { name: 'Người dùng' })
   const figures = nav.getByRole('link', { name: 'Doanh thu trong ngày' })
   const stock = nav.getByRole('link', { name: 'Tồn kho' })
@@ -267,6 +269,7 @@ test('staff list, report and stock: delayed, then cached, then Back', async ({ a
 
 test('of three quick clicks only the last page opens', async ({ adminPage: page }) => {
   const nav = staffNav(page)
+  await unfold(nav)
   const code = await holdCode(page)
   await nav.getByRole('link', { name: 'Người dùng' }).click()
   await code.asked()

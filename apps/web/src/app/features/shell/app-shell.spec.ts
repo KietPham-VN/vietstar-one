@@ -8,7 +8,7 @@ import { RoleService } from '@vietstar/api-client/identity/roles'
 import { UserService } from '@vietstar/api-client/identity/users'
 import { BranchService } from '@vietstar/api-client/operations/branches'
 import { SystemService } from '@vietstar/api-client/system'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   allByText,
   byText,
@@ -25,6 +25,9 @@ import { P } from '../../core/identity/permissions'
 import { QueryClient } from '../../core/query/query-client'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
+beforeEach(() => {
+  sessionStorage.clear()
+})
 
 // Ported from 213da57:apps/web/src/features/shell/app-shell.test.tsx and system-ping.test.ts.
 
@@ -49,6 +52,43 @@ describe('AppShell navigation', () => {
     expect(sign?.classList.contains('invisible')).toBe(false)
   })
 
+  it('keeps the account and the website in the account menu, out of the side menu', async () => {
+    const app = await appWith('/dashboard', Object.values(P))
+    const nav = await findBy(app, () => byText(app.root, 'nav', 'Điều hướng chính'))
+    await click(app, byText(app.root, 'button', /Tài khoản$/))
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('[role="menu"] a')]
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/profile', '/sessions', '/'])
+    for (const link of links) expect(allByText(nav, 'a', link.textContent.trim())).toHaveLength(0)
+  })
+
+  it('starts with every section folded, keeps what is opened in this tab, and opens the one of the page', async () => {
+    const app = await appWith('/dashboard', [P.usersRead, P.branchesRead])
+    const nav = await findBy(app, () => byText(app.root, 'nav', 'Điều hướng chính'))
+    const title = (name: string) => byText(nav, 'button', name)
+    const pages = () => [...nav.querySelectorAll('a')].map((link) => link.getAttribute('href'))
+    expect(pages()).toEqual(['/dashboard'])
+    expect(title('Quản trị truy cập').getAttribute('aria-expanded')).toBe('false')
+
+    await click(app, title('Thiết lập cửa hàng'))
+    expect(title('Thiết lập cửa hàng').getAttribute('aria-expanded')).toBe('true')
+    expect(pages()).toEqual(['/dashboard', '/operations/branches'])
+    expect(sessionStorage.getItem('vietstar.sidebar-open')).toBe('Thiết lập cửa hàng')
+
+    // The collapsed rail has no titles to open a section with: it shows every page.
+    await click(app, byText(app.root, 'button', 'Thu gọn thanh điều hướng'))
+    expect(pages()).toEqual(['/dashboard', '/operations/branches', '/admin/users'])
+    await click(app, byText(app.root, 'button', 'Mở rộng thanh điều hướng'))
+    expect(pages()).toEqual(['/dashboard', '/operations/branches'])
+
+    await TestBed.inject(Router).navigateByUrl('/admin/users/new')
+    await app.stable()
+    expect(pages()).toEqual(['/dashboard', '/operations/branches', '/admin/users'])
+    // Folded around the open page, it stays folded, and its title says where the page is.
+    await click(app, title('Quản trị truy cập'))
+    expect(pages()).toEqual(['/dashboard', '/operations/branches'])
+    expect(title('Quản trị truy cập').classList.contains('bg-sidebar-active')).toBe(true)
+  })
+
   it('hides the Users nav item without identity.users.read', async () => {
     const app = await appWith('/dashboard', [])
     await findBy(app, () => {
@@ -60,9 +100,8 @@ describe('AppShell navigation', () => {
 
   it('shows the Users nav item with a global identity.users.read grant', async () => {
     const app = await appWith('/dashboard', [P.usersRead])
-    await findBy(app, () => {
-      expect(allByText(app.root, 'a', 'Người dùng').length).toBeGreaterThan(0)
-    })
+    await click(app, await findBy(app, () => byText(app.root, 'button', 'Quản trị truy cập')))
+    expect(allByText(app.root, 'a', 'Người dùng').length).toBeGreaterThan(0)
     expect(allByText(app.root, 'a', 'Nhật ký kiểm tra')).toHaveLength(0)
   })
 
@@ -72,6 +111,7 @@ describe('AppShell navigation', () => {
       expect(allByText(app.root, 'a', 'Tổng quan').length).toBeGreaterThan(0)
     })
     expect(allByText(app.root, 'a', 'Người dùng')).toHaveLength(0)
+    expect(hasText(app.root, 'Quản trị truy cập')).toBe(false)
   })
 
   it.each([

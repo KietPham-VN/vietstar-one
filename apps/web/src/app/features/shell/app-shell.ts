@@ -13,20 +13,12 @@ import {
   Injector,
   signal,
   type TemplateRef,
+  untracked,
   viewChild,
 } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { type ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
-import {
-  LucideArrowLeft,
-  LucideChevronDown,
-  LucideDynamicIcon,
-  LucideLogOut,
-  LucideMonitorSmartphone,
-  LucidePanelLeft,
-  LucideUserRound,
-  LucideX,
-} from '@lucide/angular'
+import { LucideArrowLeft, LucideChevronDown, LucideDynamicIcon, LucideLogOut, LucidePanelLeft, LucideX } from '@lucide/angular'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { filter, map } from 'rxjs'
 import { initials } from '../../core/format/format'
@@ -43,7 +35,8 @@ import { SkipLink } from '../../shared/ui/skip-link'
 import { PendingLink, RouteReveal } from '../../shared/ui/route-feedback'
 import { ErrorState, LoadingState } from '../../shared/ui/states'
 import { MenuScroll } from './menu-scroll'
-import { breadcrumbTrail, NAV_SECTIONS, QUICK_ACTIONS, visible } from './navigation'
+import { ACCOUNT_LINKS, breadcrumbTrail, NAV_SECTIONS, QUICK_ACTIONS, visible } from './navigation'
+import { OpenSections, sectionOf } from './open-sections'
 import { QuickSearch } from './quick-search'
 
 const COLLAPSE_KEY = 'vietstar.sidebar-collapsed'
@@ -80,8 +73,6 @@ function leaf(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
     LucidePanelLeft,
     LucideArrowLeft,
     LucideChevronDown,
-    LucideUserRound,
-    LucideMonitorSmartphone,
     LucideLogOut,
     LucideX,
     Hint,
@@ -119,7 +110,8 @@ export class AppShell {
     this.currentUser.permissions()
     return NAV_SECTIONS.map((section) => ({ ...section, items: visible(section.items, this.can) })).filter((s) => s.items.length > 0)
   })
-  protected readonly destinations = computed(() => this.sections().flatMap((section) => section.items))
+  protected readonly destinations = computed(() => [...this.sections().flatMap((section) => section.items), ...ACCOUNT_LINKS])
+  protected readonly accountLinks = ACCOUNT_LINKS
   protected readonly actions = computed(() => {
     this.currentUser.permissions()
     return visible(QUICK_ACTIONS, this.can)
@@ -159,6 +151,9 @@ export class AppShell {
     },
   )
   protected readonly collapsed = signal(typeof localStorage !== 'undefined' && localStorage.getItem(COLLAPSE_KEY) === '1')
+  protected readonly opened = new OpenSections()
+  /** The section of the open page: its title is marked while it is folded. */
+  protected readonly currentSection = computed(() => sectionOf(this.pathname()))
   protected readonly railCollapsed = computed(() => this.desktop() && this.collapsed())
   protected readonly toggleLabel = computed(() => {
     if (!this.desktop()) return 'Mở menu điều hướng'
@@ -167,6 +162,12 @@ export class AppShell {
 
   constructor() {
     rematchOnPermissionChange()
+    effect(() => {
+      const pathname = this.pathname()
+      untracked(() => {
+        this.opened.reveal(pathname)
+      })
+    })
     effect(() => {
       if (this.desktop()) this.closeDrawer()
     })

@@ -1,6 +1,7 @@
 import { type Browser, expect, test } from '@playwright/test'
 import { applyTheme, capture, check, THEMES, type Theme } from './a11y'
 import { adminContext, adminCredentials, createActivatedUser, expectDashboard, holdSignInRedirect, signIn } from './support'
+import { unfold } from './side-menu'
 
 // Design-system compliance: every screen passes WCAG 2.1 AA checks
 // (including color contrast) in the fixed light appearance, and keyboard navigation works.
@@ -187,6 +188,7 @@ test('responsive shell: sidebar becomes a drawer below 1024px', async ({ browser
     const sidebarLink = page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('link', { name: 'Người dùng' })
     await expect(sidebarLink).toBeHidden()
     await page.getByRole('button', { name: 'Mở menu điều hướng' }).click()
+    await unfold(page.getByRole('dialog').getByRole('navigation'))
     await expect(page.getByRole('dialog').getByRole('link', { name: 'Người dùng' })).toBeVisible()
     await capture(page, `${name}-navigation-drawer`)
     await page.getByRole('dialog').getByRole('link', { name: 'Người dùng' }).click()
@@ -241,10 +243,11 @@ test('keyboard: skip link, collapsible sidebar and user menu', async ({ browser 
 })
 
 test('shell: the open page is in view in the menu, a wrong address keeps the menu, a phone shows the way up', async ({ browser }) => {
-  const { context, page } = await adminPage(browser, 'light', { width: 1366, height: 768 })
+  const { context, page } = await adminPage(browser, 'light', { width: 1366, height: 620 })
   const menu = page.getByRole('navigation', { name: 'Điều hướng chính' })
   const current = menu.locator('[aria-current="page"]')
   const top = () => menu.evaluate((element) => element.scrollTop)
+  await unfold(menu)
   await expect(page.getByTestId('menu-more')).toBeVisible()
 
   await page.goto('/admin/audit')

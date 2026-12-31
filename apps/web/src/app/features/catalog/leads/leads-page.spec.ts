@@ -171,7 +171,7 @@ describe('leads page', () => {
     const app = await renderStaff('/admin/leads', { global: [P.leadsRead, P.leadsManage] }, (router) =>
       router.service(LeadService, { listLeads: () => ({ leads: [lead('l-1', 'Vũ Hà', { note }), lead('l-2', 'Đỗ Minh', { note: '' })] }) }),
     )
-    const cards = await findBy(app, () => byText(app.root, 'ul', 'Khách để lại số'))
+    const cards = await findBy(app, () => byText(app.root, '#main ul', 'Khách để lại số'))
     expect(cards.children).toHaveLength(2)
     for (const [index, name] of ['Vũ Hà', 'Đỗ Minh'].entries()) {
       const card = cards.children[index]

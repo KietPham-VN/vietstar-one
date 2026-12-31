@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { P, type PermissionCode } from '../../core/identity/permissions'
 import { STAFF_ROUTES } from '../../core/routing/staff-routes'
-import { breadcrumbTrail, DASHBOARD_LINKS, NAV_SECTIONS, QUICK_ACTIONS, visible } from './navigation'
+import { ACCOUNT_LINKS, breadcrumbTrail, DASHBOARD_LINKS, NAV_SECTIONS, QUICK_ACTIONS, visible } from './navigation'
 
 const labels = (path: string, record?: string) => breadcrumbTrail(path, record).map((c) => (c.to ? `${c.label}>${c.to}` : c.label))
 const HOME = 'Tổng quan>/dashboard'
@@ -9,7 +9,7 @@ const HOME = 'Tổng quan>/dashboard'
 describe('breadcrumbTrail', () => {
   it('shows the dashboard alone and the lists and single pages under it', () => {
     expect(labels('/dashboard')).toEqual(['Tổng quan'])
-    for (const { to, label } of NAV_SECTIONS.flatMap((section) => section.items)) {
+    for (const { to, label } of [...NAV_SECTIONS.flatMap((section) => section.items), ...ACCOUNT_LINKS]) {
       if (to !== '/dashboard' && to !== '/pos' && to !== '/') expect(labels(to)).toEqual([HOME, label])
     }
   })
@@ -61,7 +61,7 @@ describe('breadcrumbTrail', () => {
 
 describe('navigation table', () => {
   it('gives every page an icon of its own', () => {
-    const icons = NAV_SECTIONS.flatMap((section) => section.items).map((item) => item.icon)
+    const icons = [...NAV_SECTIONS.flatMap((section) => section.items), ...ACCOUNT_LINKS].map((item) => item.icon)
     expect(new Set(icons).size).toBe(icons.length)
   })
 
@@ -72,13 +72,7 @@ describe('navigation table', () => {
       codes.includes(code)
 
   it('shows ungated destinations to everyone and gated ones with their permission', () => {
-    expect(NAV_SECTIONS.map((s) => visible(s.items, none).map((d) => d.to))).toEqual([
-      ['/dashboard', '/profile', '/sessions'],
-      [],
-      [],
-      ['/'],
-      [],
-    ])
+    expect(NAV_SECTIONS.map((s) => visible(s.items, none).map((d) => d.to))).toEqual([['/dashboard'], [], [], [], []])
     expect(visible(NAV_SECTIONS[4]?.items ?? [], holding(P.usersRead)).map((d) => d.to)).toEqual(['/admin/users'])
   })
 
