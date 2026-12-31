@@ -38,7 +38,7 @@ export class NoPhoto {}
         <img
           [src]="cover.thumbnailUrl"
           [attr.srcset]="srcSet()"
-          sizes="(min-width: 1024px) 18rem, (min-width: 640px) 50vw, 100vw"
+          sizes="(min-width: 1024px) 18rem, (min-width: 640px) 50vw, calc(100vw - 2rem)"
           alt=""
           [attr.loading]="eager() ? 'eager' : 'lazy'"
           [attr.fetchpriority]="eager() ? 'high' : null"
@@ -170,7 +170,7 @@ export class ContactActions {
               <img
                 [src]="image.displayUrl"
                 [attr.srcset]="srcSet(image)"
-                sizes="(min-width: 1152px) 40rem, (min-width: 1024px) 58vw, 100vw"
+                sizes="(min-width: 1152px) 40rem, (min-width: 1024px) 58vw, calc(100vw - 2rem)"
                 [alt]="image.altText || p.name"
                 [width]="image.width"
                 [height]="image.height"
@@ -214,7 +214,13 @@ export class ContactActions {
                       class="block w-full cursor-pointer overflow-hidden rounded-sm border bg-surface-subtle transition-colors duration-100 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       [class]="position === index() ? 'border-primary ring-1 ring-primary' : 'border-border hover:border-border-strong'"
                     >
-                      <img [src]="thumb.thumbnailUrl" alt="" loading="lazy" decoding="async" class="aspect-4/3 w-full object-cover" />
+                      <img
+                        [src]="thumb.webp[0]?.url ?? thumb.thumbnailUrl"
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        class="aspect-4/3 w-full object-cover"
+                      />
                     </button>
                   </li>
                 }

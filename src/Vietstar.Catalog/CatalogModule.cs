@@ -54,6 +54,7 @@ public static class CatalogModule
         services.TryAddSingleton<ImageJobs>();
         services.TryAddSingleton<UploadIntents>();
         services.TryAddSingleton<MediaSweep>();
+        services.TryAddSingleton<WebpBackfill>();
         services.TryAddScoped<ProductImages>();
         if (settings.MediaSweep)
         {

@@ -64,10 +64,17 @@ describe('contact links', () => {
 })
 
 describe('imageSrcSet', () => {
-  const urls = { thumbnailUrl: '/media/catalog/a/thumbnail', displayUrl: '/media/catalog/a/display' }
+  const urls = { thumbnailUrl: '/media/catalog/a/thumbnail', displayUrl: '/media/catalog/a/display', webp: [] }
   it('offers both renditions at their stored widths', () => {
     expect(imageSrcSet({ ...urls, width: 1600, height: 1200 })).toBe('/media/catalog/a/thumbnail 480w, /media/catalog/a/display 1600w')
     expect(imageSrcSet({ ...urls, width: 900, height: 1600 })).toBe('/media/catalog/a/thumbnail 270w, /media/catalog/a/display 900w')
+  })
+  it('offers only the WebP renditions once the photo has them', () => {
+    const webp = [
+      { url: '/media/catalog/a/webp-480', width: 480 },
+      { url: '/media/catalog/a/webp-800', width: 800 },
+    ]
+    expect(imageSrcSet({ ...urls, webp, width: 1600, height: 1200 })).toBe('/media/catalog/a/webp-480 480w, /media/catalog/a/webp-800 800w')
   })
   it('uses one rendition when the photo is no larger than a thumbnail', () => {
     expect(imageSrcSet({ ...urls, width: 400, height: 300 })).toBe('/media/catalog/a/display 400w')

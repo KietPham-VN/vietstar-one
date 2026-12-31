@@ -35,6 +35,7 @@ internal sealed class ProductImageConfiguration : IEntityTypeConfiguration<Produ
         builder.Property(x => x.Position).HasColumnName("position");
         builder.Property(x => x.DisplayKey).UseCollation("C");
         builder.Property(x => x.ThumbnailKey).UseCollation("C");
+        builder.Property(x => x.HasWebp).HasDefaultValue(false);
         builder.HasAlternateKey(x => x.DisplayKey).HasName("catalog_product_images_display_key_key");
         builder.HasAlternateKey(x => x.ThumbnailKey).HasName("catalog_product_images_thumbnail_key_key");
         builder.HasOne<ProductRow>().WithMany().HasForeignKey(x => x.ProductId)

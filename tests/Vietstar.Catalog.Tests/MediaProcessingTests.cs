@@ -18,13 +18,50 @@ public sealed class MediaProcessingTests(ITestOutputHelper output)
     {
         var image = Guid.Parse("0193b6a0-0000-7000-8000-000000000002");
         Assert.Equal("/media/catalog/0193b6a0-0000-7000-8000-000000000002/display", MediaVariant.Display.PathOf(image));
-        foreach (var variant in new[] { MediaVariant.Display, MediaVariant.Thumbnail })
+        foreach (var variant in Enum.GetValues<MediaVariant>())
         {
             Assert.True(MediaVariants.TryParse(variant.Code(), out var parsed));
             Assert.Equal(variant, parsed);
         }
         Assert.False(MediaVariants.TryParse("original", out _));
         Assert.False(MediaVariants.TryParse("Display", out _));
+        Assert.False(MediaVariants.TryParse("webp-960", out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ((MediaVariant)99).Code());
+        Assert.Equal(["image/jpeg", "image/jpeg", "image/webp", "image/webp", "image/webp"],
+            Enum.GetValues<MediaVariant>().Select(MediaVariants.ContentType));
+    }
+
+    [Theory]
+    [InlineData(1600, 1067, "480:480 800:800 1200:1200")]
+    [InlineData(1067, 1600, "480:320 800:534 1200:800")]
+    [InlineData(1200, 900, "480:480 800:800 1200:1200")]
+    [InlineData(640, 480, "480:480 800:640")] // At its own size once, not twice.
+    [InlineData(480, 360, "480:480")]
+    [InlineData(300, 200, "480:300")]
+    [InlineData(27, 1600, "480:8 800:14 1200:20")]
+    public void webp_renditions_follow_from_the_size_of_the_photograph(int width, int height, string expected) =>
+        Assert.Equal(expected, string.Join(' ', WebpRenditions.Of(width, height).Select(r => $"{r.Edge}:{r.Width}")));
+
+    [Fact]
+    public void uploads_get_webp_renditions_that_are_smaller_and_look_the_same()
+    {
+        var processed = ImageProcessor.Process(TestImages.PhotoPng(1600, 1200));
+        Assert.Equal([MediaVariant.Webp480, MediaVariant.Webp800, MediaVariant.Webp1200], processed.Webp.Select(w => w.Variant));
+        foreach (var (webp, rendition) in processed.Webp.Zip(WebpRenditions.Of(processed.Width, processed.Height)))
+        {
+            Assert.Equal(rendition.Variant, webp.Variant);
+            Assert.Equal(MagickFormat.WebP, ImageProcessor.Sniff(webp.Bytes));
+            Assert.Equal((uint)rendition.Width, Info(webp.Bytes).Width);
+            using var expected = new MagickImage(processed.Display);
+            expected.Resize(new MagickGeometry(rendition.Edge, rendition.Edge));
+            using var actual = new MagickImage(webp.Bytes);
+            Assert.InRange(actual.Compare(expected, ErrorMetric.RootMeanSquared), 0, 0.02);
+        }
+        Assert.True(processed.Webp[0].Bytes.Length < processed.Thumbnail.Length, $"{processed.Webp[0].Bytes.Length} of {processed.Thumbnail.Length} bytes");
+        // Those made later from the stored JPEG are the same renditions.
+        Assert.Equal(processed.Webp.Select(w => (w.Variant, Info(w.Bytes).Width, Info(w.Bytes).Height)),
+            ImageProcessor.WebpOf(processed.Display).Select(w => (w.Variant, Info(w.Bytes).Width, Info(w.Bytes).Height)));
+        Assert.Equal(ErrorCode.InvalidInput, Assert.Throws<VietstarException>(() => ImageProcessor.WebpOf("x"u8.ToArray())).Code);
     }
 
     [Fact]
@@ -59,7 +96,7 @@ public sealed class MediaProcessingTests(ITestOutputHelper output)
         Assert.True(Contains(tagged, "GPS"u8));
         // 320 × 240 is below the 200-pixel minimum only on neither side: it is accepted.
         var processed = ImageProcessor.Process(tagged);
-        foreach (var variant in new[] { processed.Display, processed.Thumbnail })
+        foreach (var variant in new[] { processed.Display, processed.Thumbnail }.Concat(processed.Webp.Select(w => w.Bytes)))
         {
             Assert.False(Contains(variant, "Exif"u8));
             Assert.False(Contains(variant, "GPS"u8));
@@ -99,8 +136,9 @@ public sealed class MediaProcessingTests(ITestOutputHelper output)
         var (product, image) = (UuidV7.New(), UuidV7.New());
         var keys = ImageKeys.For(product, image);
         Assert.Equal($"catalog/products/{product}/{image}/display.jpg", keys.Display);
-        Assert.Equal(image, ImageKeys.ImageOf(keys.Display));
-        Assert.Equal(image, ImageKeys.ImageOf(keys.Thumbnail));
+        Assert.Equal($"catalog/products/{product}/{image}/webp-800.webp", keys.Of(MediaVariant.Webp800));
+        Assert.Equal(5, keys.All().Distinct().Count());
+        Assert.All(keys.All(), key => Assert.Equal(image, ImageKeys.ImageOf(key)));
         Assert.Null(ImageKeys.ImageOf($"catalog/products/{product}/{image}/original.png"));
         Assert.Null(ImageKeys.ImageOf($"catalog/products/{product}/not-an-id/display.jpg"));
         Assert.Null(ImageKeys.ImageOf("other/display.jpg"));

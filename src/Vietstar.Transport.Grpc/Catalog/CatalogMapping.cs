@@ -102,6 +102,12 @@ internal static class CatalogMapping
         Height = view.Height,
         DisplayUrl = MediaVariant.Display.PathOf(view.Id),
         ThumbnailUrl = MediaVariant.Thumbnail.PathOf(view.Id),
+        Webp =
+        {
+            view.HasWebp
+                ? WebpRenditions.Of(view.Width, view.Height).Select(r => new V1.ImageRendition { Url = r.Variant.PathOf(view.Id), Width = r.Width })
+                : [],
+        },
     };
 
     public static V1.Product Product(ProductView view)

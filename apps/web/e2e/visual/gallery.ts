@@ -26,7 +26,9 @@ export async function open(page: Page, path: string, width: number): Promise<voi
   // Every weight and alphabet of the application's own fonts, before anything is looked at: the browser fetches each one
   // when its first letter shows, and a word then changes its width.
   const families = await page.evaluate(async () => {
-    const faces = await Promise.all([...document.fonts].map((face) => face.load()))
+    // The fallback is a font of the machine, which may not have it.
+    const own = [...document.fonts].filter(({ family }) => !family.includes('Fallback'))
+    const faces = await Promise.all(own.map((face) => face.load()))
     return faces.map(({ family }) => family.replaceAll('"', ''))
   })
   expect(new Set(families)).toEqual(new Set(['Be Vietnam Pro', 'Source Code Pro']))
