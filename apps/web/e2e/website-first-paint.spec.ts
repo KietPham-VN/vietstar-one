@@ -115,6 +115,32 @@ test.describe('website first paint', { tag: '@website' }, () => {
     expect(styles.header, 'the header is laid out before any script').toBeGreaterThanOrEqual(56)
   })
 
+  // The page is painted with the styles inlined in it before the stylesheet arrives. A rule missing among them moves
+  // everything below it when it does.
+  for (const [name, viewport] of Object.entries(VIEWPORTS)) {
+    test(`nothing moves when the stylesheet arrives (${name})`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      const tops = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll('main *:not(svg, svg *)')]
+            .map((element) => ({
+              element: `${element.tagName} ${element.className}`,
+              top: Math.round(element.getBoundingClientRect().top),
+            }))
+            .filter(({ top }) => top < innerHeight),
+        )
+      for (const path of [...PAGES.map((one) => one.path), '/products/may-xay-mahlkonig-ek43']) {
+        await openServerDocument(page, path)
+        const styled = await tops()
+        expect(styled.length, path).toBeGreaterThan(10)
+        await page.route('**/*.css', (route) => route.abort())
+        await openServerDocument(page, path)
+        expect(await tops(), path).toEqual(styled)
+        await page.unroute('**/*.css')
+      }
+    })
+  }
+
   for (const theme of THEMES) {
     for (const [name, viewport] of Object.entries(VIEWPORTS)) {
       test(`the server document has the application's frame (${theme}, ${name})`, async ({ page }) => {
