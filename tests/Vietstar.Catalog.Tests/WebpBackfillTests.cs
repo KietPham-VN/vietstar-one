@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 using Vietstar.Catalog.Domain;
 using Vietstar.Catalog.Features.GetMediaAccess;
 using Vietstar.Catalog.Features.PublicRevision;
@@ -79,5 +81,45 @@ public sealed class WebpBackfillTests
         Assert.Equal(2, await h.CountAsync("SELECT count(*) FROM catalog_product_images WHERE NOT has_webp"));
         Assert.NotNull(await AccessAsync(h, product.Images[2].Id));
         Assert.Null(await AccessAsync(h, product.Images[1].Id));
+    }
+
+    [Fact]
+    public async Task a_photograph_deleted_meanwhile_leaves_nothing_behind()
+    {
+        await using var h = await CatalogHost.StartAsync();
+        var product = await h.UploadAsync(await h.CreateAsync("deleted"), "Ảnh");
+        var keys = await AsStoredEarlierAsync(h, product, 0);
+        var store = new DeletesOnFirstPut(h.Media, async () =>
+        {
+            await h.ExecuteAsync("DELETE FROM catalog_product_images WHERE id = $1", product.Images[0].Id);
+            await h.Media.DeleteQuietlyAsync([.. keys.All()], Ct);
+        });
+        var backfill = new WebpBackfill(
+            h.Services.GetRequiredService<NpgsqlDataSource>(), store, h.Services.GetRequiredService<ImageJobs>(), NullLogger<WebpBackfill>.Instance);
+
+        Assert.Equal(0, await backfill.RunAsync(Ct));
+        Assert.Equal(0, await h.StoredAsync());
+    }
+
+    /// <summary>Staff delete the photograph just before its first WebP rendition is stored.</summary>
+    private sealed class DeletesOnFirstPut(IMediaStore store, Func<Task> delete) : IMediaStore
+    {
+        private Func<Task>? pending = delete;
+
+        public async Task PutAsync(string key, byte[] bytes, CancellationToken cancellationToken)
+        {
+            if (Interlocked.Exchange(ref pending, null) is { } first)
+            {
+                await first();
+            }
+            await store.PutAsync(key, bytes, cancellationToken);
+        }
+
+        public Task<byte[]?> GetAsync(string key, CancellationToken cancellationToken) => store.GetAsync(key, cancellationToken);
+
+        public IAsyncEnumerable<StoredObject> ListAsync(CancellationToken cancellationToken) => store.ListAsync(cancellationToken);
+
+        public Task DeleteQuietlyAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken) =>
+            store.DeleteQuietlyAsync(keys, cancellationToken);
     }
 }

@@ -8,8 +8,8 @@ namespace Vietstar.Catalog.Media;
 /// Makes the WebP renditions of photographs that an earlier release stored as JPEG only, from their display rendition.
 /// Like <see cref="MediaSweep"/> it is maintenance outside the command pipeline: the photograph and its product do not
 /// change. Safe to stop and to run twice: a photograph is marked only when all its renditions are stored, the same bytes
-/// are made again until then, and the renditions of a photograph deleted meanwhile are orphans for the sweep. Nothing is
-/// deleted. It takes the slots of the uploads, one photograph at a time.
+/// are made again until then. Nothing is deleted but what it made for a photograph that is gone by then. It takes the
+/// slots of the uploads, one photograph at a time.
 /// </summary>
 public sealed partial class WebpBackfill(NpgsqlDataSource dataSource, IMediaStore media, ImageJobs jobs, ILogger<WebpBackfill> logger)
 {
@@ -61,7 +61,13 @@ public sealed partial class WebpBackfill(NpgsqlDataSource dataSource, IMediaStor
         }
         await using var mark = dataSource.CreateCommand("UPDATE catalog_product_images SET has_webp = TRUE WHERE id = $1");
         mark.Parameters.AddWithValue(image);
-        return await mark.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
+        if (await mark.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1)
+        {
+            return true;
+        }
+        // Deleted meanwhile, perhaps before these were stored. The sweep would not find them if it was the last photograph.
+        await media.DeleteQuietlyAsync([.. renditions.Select(webp => keys.Of(webp.Variant))], cancellationToken).ConfigureAwait(false);
+        return false;
     }
 
     private async Task<List<(Guid Image, ImageKeys Keys)>> PendingAsync(Guid after, CancellationToken cancellationToken)
