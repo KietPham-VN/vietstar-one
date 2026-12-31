@@ -3,7 +3,7 @@ import { ANALYTICS_ID } from '../../core/analytics/analytics-id'
 import { DocumentMeta } from '../../core/seo/document-meta'
 import { PageHeader } from '../../shared/ui/page-header'
 import { EmptyState } from '../../shared/ui/states'
-import { injectResponseStatus, injectSiteContact } from '../site/site-data'
+import { injectResponseStatus, injectSiteContact } from '../site'
 import { AnalyticsConsent } from './analytics-consent'
 
 /**
