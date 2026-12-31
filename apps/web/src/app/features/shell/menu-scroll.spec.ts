@@ -25,7 +25,7 @@ class Menu {
 
 // jsdom has no layout: ten rows of 40 px in a menu of 200 px, and an observer the test sets off.
 describe('MenuScroll', () => {
-  const observers: { report: () => void; parts: Element[] }[] = []
+  const observers: { report: (changes: { target: Element }[]) => void; parts: Element[] }[] = []
 
   beforeEach(() => {
     observers.length = 0
@@ -33,7 +33,7 @@ describe('MenuScroll', () => {
       'ResizeObserver',
       class {
         readonly parts: Element[] = []
-        constructor(report: () => void) {
+        constructor(report: (changes: { target: Element }[]) => void) {
           observers.push({ report, parts: this.parts })
         }
         observe = (part: Element) => this.parts.push(part)
@@ -87,6 +87,20 @@ describe('MenuScroll', () => {
     expect(nav.scrollTop).toBe(92)
   })
 
+  it('brings the page into view once its section is open, if that is after the navigation', async () => {
+    const { nav, open } = await menu('p0')
+    const [observer] = observers
+    const list = nav.children[0]
+    const last = nav.querySelector('a[href="/p9"]')
+    if (!list || !last) throw new Error('no list')
+    last.remove()
+    await open('p9')
+    expect(nav.scrollTop).toBe(0)
+    list.append(last)
+    observer?.report([{ target: list }])
+    expect(nav.scrollTop).toBe(212)
+  })
+
   it('tells whether more is below, as the menu scrolls', async () => {
     const { nav, more } = await menu('p0')
     expect(more()).toBe(true)
@@ -101,10 +115,14 @@ describe('MenuScroll', () => {
     const [observer] = observers
     expect(observer?.parts).toEqual([nav, nav.firstElementChild])
     size.frame = 120
-    observer?.report()
+    observer?.report([{ target: nav }])
     expect(nav.scrollTop).toBe(92)
+    // A section was opened or folded: somebody is looking at it, so the menu stays there.
+    nav.scrollTop = 0
+    observer?.report([{ target: nav.children[0] ?? nav }])
+    expect(nav.scrollTop).toBe(0)
     size.frame = 400
-    observer?.report()
+    observer?.report([{ target: nav.children[0] ?? nav }])
     expect(more()).toBe(false)
     fixture.destroy()
     expect(observer?.parts).toEqual([])

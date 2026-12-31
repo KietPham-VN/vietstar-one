@@ -31,6 +31,29 @@ test('a lower window scrolls to the open page and says when more is below', asyn
   await expect(page.getByTestId('menu-more')).toBeHidden()
 })
 
+test('a section opened further down leaves the menu where it is, and a page found by search is brought into view', async ({ page }) => {
+  await openStaff(page, '/dashboard', 1366, 420)
+  await unfold(menu(page))
+  const last = menu(page).getByRole('button', { name: 'Quản trị truy cập' })
+  await last.click()
+  await expect(last).toHaveAttribute('aria-expanded', 'false')
+  await menu(page).evaluate((element) => {
+    element.scrollTop = element.scrollHeight
+  })
+  const before = await menu(page).evaluate((element) => element.scrollTop)
+  expect(before).toBeGreaterThan(100)
+  await last.click()
+  await expect(page.getByTestId('menu-more')).toBeVisible()
+  expect(await menu(page).evaluate((element) => element.scrollTop)).toBe(before)
+
+  await last.click()
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox', { name: 'Tìm trang và thao tác' }).fill('nhật ký kiểm tra')
+  await page.keyboard.press('Enter')
+  await expect(menu(page).locator('[aria-current="page"]')).toHaveText('Nhật ký kiểm tra')
+  await expect(menu(page).locator('[aria-current="page"]')).toBeInViewport({ ratio: 1 })
+})
+
 test('the menu starts folded but for the section of the page, and a reload keeps what was opened', async ({ page }) => {
   await openStaff(page, '/dashboard', 1366, 768)
   await expect(menu(page).getByRole('link')).toHaveText(['Tổng quan'])
