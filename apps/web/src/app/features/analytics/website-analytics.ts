@@ -10,7 +10,7 @@ const MEASURED = /^\/(?:products(?:\/([^/]+))?)?$/
 
 /** Campaign tags the shop puts on its own links: short words, so that no address or number of a visitor passes. */
 const CAMPAIGN = ['utm_source', 'utm_medium', 'utm_campaign']
-const WORD = /^(?!.*\d{6})[\w.-]{1,60}$/
+const WORD = /^(?!.*\d{6})(?!(?:\D*\d){8})[\w.-]{1,60}$/
 
 type AnalyticsWindow = Window & { dataLayer?: unknown[] } & Record<`ga-disable-${string}`, boolean | undefined>
 
@@ -95,8 +95,9 @@ export class WebsiteAnalytics {
     const page = this.opened
     if (!page || this.id === '') return
     const slug = MEASURED.exec(page.path)?.[1]
-    // An address of no product may be anything somebody typed.
-    if (slug && !this.document.querySelector('link[rel="canonical"]')) return
+    // An address of no product may be anything somebody typed. Until the product is there, the link is the last page's.
+    const canonical = this.document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href
+    if (slug && (!canonical || new URL(canonical).pathname !== page.path)) return
     this.opened = undefined
     this.current = page
     this.load()

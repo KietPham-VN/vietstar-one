@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
+import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core'
 import { ANALYTICS_ID } from '../../core/analytics/analytics-id'
 import { DocumentMeta } from '../../core/seo/document-meta'
 import { PageHeader } from '../../shared/ui/page-header'
@@ -79,15 +79,19 @@ export class PrivacyPage {
   protected readonly consent = inject(AnalyticsConsent)
 
   constructor() {
-    const siteName = injectSiteContact().siteName()
+    const contact = injectSiteContact()
+    const meta = inject(DocumentMeta)
     if (!this.enabled) injectResponseStatus()(404)
-    inject(DocumentMeta).apply({
-      title: `${this.enabled ? 'Quyền riêng tư' : 'Không tìm thấy trang'} | ${siteName}`,
-      description: this.enabled
-        ? `Website của ${siteName} ghi nhận gì khi bạn ghé thăm, và cách bạn thay đổi lựa chọn.`
-        : 'Trang này không tồn tại.',
-      canonicalPath: this.enabled ? '/privacy' : null,
-      siteName,
+    effect(() => {
+      const siteName = contact.siteName()
+      meta.apply({
+        title: `${this.enabled ? 'Quyền riêng tư' : 'Không tìm thấy trang'} | ${siteName}`,
+        description: this.enabled
+          ? `Website của ${siteName} ghi nhận gì khi bạn ghé thăm, và cách bạn thay đổi lựa chọn.`
+          : 'Trang này không tồn tại.',
+        canonicalPath: this.enabled ? '/privacy' : null,
+        siteName,
+      })
     })
   }
 }

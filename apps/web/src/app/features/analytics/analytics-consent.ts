@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core'
+import { DestroyRef, DOCUMENT, inject, Injectable, signal } from '@angular/core'
 
 export type AnalyticsChoice = 'granted' | 'denied'
 
@@ -9,6 +9,16 @@ const KEY = 'vietstar-analytics'
 export class AnalyticsConsent {
   private readonly state = signal(stored())
   readonly choice = this.state.asReadonly()
+
+  constructor() {
+    // An answer given in another tab counts in this one at once. The renderer has no window.
+    const window = inject(DOCUMENT).defaultView
+    const changed = ({ key }: StorageEvent) => {
+      if (key === KEY || key === null) this.state.set(stored())
+    }
+    window?.addEventListener('storage', changed)
+    inject(DestroyRef).onDestroy(() => window?.removeEventListener('storage', changed))
+  }
 
   choose(choice: AnalyticsChoice): void {
     try {

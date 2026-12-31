@@ -32,13 +32,14 @@ afterEach(() => {
 
 const product = { id: 'p-1', slug: 'may-pha-thu', name: 'Máy pha thử', brand: 'Thử' }
 
-const open = (path: string) =>
+const open = (path: string, ready: () => Promise<void> = () => Promise.resolve()) =>
   renderApp(path, (router) =>
     router.service(PublicCatalogService, {
       getSiteContact: () => ({ contact: { siteName: 'Vietstar Test', phone: '0900000001' } }),
       getLeadConsent: () => ({ consent: { version: 'v1', text: 'Tôi đồng ý.' } }),
       listPublishedProducts: () => ({ products: [product], nextPageToken: '' }),
-      getPublishedProduct: ({ slug }) => {
+      getPublishedProduct: async ({ slug }) => {
+        await ready()
         if (slug !== product.slug) throw new ConnectError('not found', Code.NotFound)
         return { product }
       },
@@ -209,6 +210,44 @@ describe('website analytics', () => {
     expect(commands()[told]).toEqual(['consent', 'update', { analytics_storage: 'granted' }])
     expect(page[`ga-disable-${ID}`]).toBe(false)
     expect(document.querySelectorAll('script[src*="googletagmanager"]')).toHaveLength(1)
+  })
+
+  it('stops in every open tab when another one is told to', async () => {
+    const app = await open('/')
+    await answer(app, 'Đồng ý')
+    localStorage.setItem('vietstar-analytics', 'denied')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'vietstar-analytics', newValue: 'denied' }))
+    await app.stable()
+    expect(page[`ga-disable-${ID}`]).toBe(true)
+    const told = commands().length
+    await go(app, '/products')
+    expect(commands()).toHaveLength(told)
+  })
+
+  it('waits for the product when the answer comes before it', async () => {
+    let show: () => void = () => undefined
+    const shown = new Promise<void>((resolve) => (show = resolve))
+    const app = await open('/', () => shown)
+    void TestBed.inject(Router).navigateByUrl('/products/may-pha-thu')
+    await vi.waitFor(() => {
+      expect(TestBed.inject(Router).url).toBe('/products/may-pha-thu')
+    })
+    await vi.waitFor(() => byText(document, 'vs-consent-banner button', 'Đồng ý'))
+    byText(document, 'vs-consent-banner button', 'Đồng ý').click()
+    TestBed.inject(ApplicationRef).tick()
+    expect(views()).toBe(0)
+    show()
+    await vi.waitFor(async () => {
+      await app.stable()
+      expect(views()).toBe(1)
+    })
+    expect(lastPage()).toMatchObject({ page_title: 'Máy pha thử – Thử | Vietstar' })
+  })
+
+  it.each([PHONE, '0912.345.678', '0912-345-678', 'a b', 'x'.repeat(61)])('drops the campaign value %s', async (value) => {
+    const app = await open(`/?utm_source=facebook&utm_campaign=${encodeURIComponent(value)}`)
+    await answer(app, 'Đồng ý')
+    expect(lastPage()).toMatchObject({ page_location: `${location.origin}/?utm_source=facebook` })
   })
 
   it('still asks and works when the browser keeps nothing', async () => {
