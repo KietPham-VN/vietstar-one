@@ -4,9 +4,11 @@ import { createHash } from 'node:crypto'
  * The Content-Security-Policy of a rendered page, as the Rust server sent it: scripts only from this origin plus the
  * exact inline scripts of this document (Angular's event-replay contract), named by their SHA-256. JSON islands
  * (`ng-state`, structured data) are data, not scripts, and need no entry. Styles keep 'unsafe-inline': Angular and
- * NG-ZORRO write component styles inline.
+ * NG-ZORRO write component styles inline. With `analytics`, the sources Google names for Analytics without advertising
+ * features are added (https://developers.google.com/tag-platform/security/guides/csp).
  */
-export function contentSecurityPolicy(html: string): string {
+export function contentSecurityPolicy(html: string, analytics = false): string {
+  const google = (...hosts: string[]) => (analytics ? hosts.map((host) => ` https://${host}`).join('') : '')
   const hashes = new Set<string>()
   for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)) {
     const attributes = match[1] ?? ''
@@ -18,11 +20,11 @@ export function contentSecurityPolicy(html: string): string {
   }
   return [
     "default-src 'self'",
-    ["script-src 'self'", ...hashes].join(' '),
+    ["script-src 'self'", ...hashes].join(' ') + google('www.googletagmanager.com'),
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    `img-src 'self' data: blob:${google('www.googletagmanager.com', '*.google-analytics.com')}`,
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self'${google('www.googletagmanager.com', '*.google-analytics.com', '*.google.com')}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -10,6 +10,11 @@ resource "docker_image" "web" {
   keep_locally = true
 }
 
+# Off without it: the website then asks its visitors nothing and has nothing of Google.
+locals {
+  analytics_env = var.analytics_measurement_id == null ? [] : ["VIETSTAR_ANALYTICS_ID=${var.analytics_measurement_id}"]
+}
+
 resource "docker_container" "web" {
   for_each     = var.slots
   name         = "${var.name_prefix}-web-${each.key}"
@@ -40,7 +45,7 @@ resource "docker_container" "web" {
     # Bounded heap: the container limit, not the host, sizes V8.
     "NODE_OPTIONS=--max-old-space-size=${floor(var.memory * 0.75)}",
     # Off without it: the pages then measure nothing and load no code for it.
-  ], var.browser_telemetry_sample == null ? [] : ["VIETSTAR_BROWSER_TELEMETRY_SAMPLE=${var.browser_telemetry_sample}"])
+  ], var.browser_telemetry_sample == null ? [] : ["VIETSTAR_BROWSER_TELEMETRY_SAMPLE=${var.browser_telemetry_sample}"], local.analytics_env)
 
   networks_advanced {
     name    = var.network_name

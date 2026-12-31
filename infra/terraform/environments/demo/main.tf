@@ -214,6 +214,7 @@ module "web" {
   memory     = var.web_memory
 
   browser_telemetry_sample = var.browser_telemetry_sample
+  analytics_measurement_id = var.analytics_measurement_id
 }
 
 # One origin, three upstreams: gRPC-Web, /api, /media, robots and sitemaps

@@ -4,8 +4,8 @@
 // pages (forgot, reset, activate) moved to Keycloak and no longer exist here.
 const PUBLIC_PATHS = ['/login'] as const
 
-/** The public website: home page, product catalog and contact page. */
-const WEBSITE_PATHS = ['/products', '/contact'] as const
+/** The public website: home page, product catalog, contact page and privacy notice. */
+const WEBSITE_PATHS = ['/products', '/contact', '/privacy'] as const
 
 /** Where staff land after signing in without a specific destination. */
 export const STAFF_HOME = '/dashboard'

@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core'
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { RouterLink } from '@angular/router'
+import { ANALYTICS_ID } from '../../core/analytics/analytics-id'
 import { CATEGORY_KEYS, CATEGORY_LABELS } from '../../core/catalog/catalog-codes'
 import { telHref, zaloHref } from '../../core/catalog/catalog'
 import { injectSiteContact } from './site-data'
@@ -82,12 +83,18 @@ import { injectSiteContact } from './site-data'
           <a routerLink="/contact" class="inline-block text-body-sm underline underline-offset-4">Xem thông tin liên hệ</a>
         </div>
       </div>
-      <div class="mx-auto max-w-6xl border-t border-on-primary/20 px-4 py-4 text-body-sm">© {{ year }} {{ siteContact.siteName() }}</div>
+      <div class="mx-auto max-w-6xl border-t border-on-primary/20 px-4 py-4 text-body-sm">
+        © {{ year }} {{ siteContact.siteName() }}
+        @if (measured) {
+          · <a routerLink="/privacy" class="hover:underline">Quyền riêng tư</a>
+        }
+      </div>
     </footer>
   `,
 })
 export class SiteFooter {
   protected readonly siteContact = injectSiteContact()
+  protected readonly measured = inject(ANALYTICS_ID) !== ''
   protected readonly categories = CATEGORY_KEYS
   protected readonly labels = CATEGORY_LABELS
   protected readonly year = new Date().getFullYear()

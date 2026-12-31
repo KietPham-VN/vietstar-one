@@ -1,9 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, type ElementRef, inject, signal, viewChild } from '@angular/core'
+import {
+  afterNextRender,
+  ApplicationRef,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  type ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { filter } from 'rxjs'
 import { LucideMenu, LucideX } from '@lucide/angular'
 import { SiteFooter } from './site-footer'
+import { ANALYTICS_ID } from '../../core/analytics/analytics-id'
 import { STAFF_HOME } from '../../core/routing/public-paths'
 import { AuthFlow, signInUrl } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
@@ -220,4 +231,21 @@ export class SiteLayout {
     this.navigation()
     return this.router.url.split(/[?#]/)[0] === '/'
   })
+
+  constructor() {
+    const app = inject(ApplicationRef)
+    // A chunk of its own, in the browser only, once the page is stable: a website without analytics pays nothing for it.
+    if (inject(ANALYTICS_ID)) {
+      afterNextRender(() => {
+        void app
+          .whenStable()
+          .then(() => import('../analytics'))
+          .then((module) => {
+            module.measureWebsite(app)
+          })
+          // Measuring is optional: a chunk that does not load is no error of the page.
+          .catch(() => undefined)
+      })
+    }
+  }
 }

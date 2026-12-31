@@ -176,6 +176,7 @@ module "web" {
   public_url           = local.public_url
 
   browser_telemetry_sample = var.browser_telemetry_sample
+  analytics_measurement_id = var.analytics_measurement_id
 }
 
 module "caddy" {

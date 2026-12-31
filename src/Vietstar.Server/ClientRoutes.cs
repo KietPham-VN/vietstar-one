@@ -15,7 +15,7 @@ internal static class ClientRoutes
 
     private static readonly FrozenSet<string> Templates = FrozenSet.ToFrozenSet(
     [
-        "/", "/products", "/products/:slug", "/contact", "/login", "/**",
+        "/", "/products", "/products/:slug", "/contact", "/privacy", "/login", "/**",
         "/dashboard", "/profile", "/sessions",
         "/admin/users", "/admin/users/new", "/admin/users/:userId",
         "/admin/roles", "/admin/roles/new", "/admin/roles/:roleId",

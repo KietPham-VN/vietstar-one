@@ -16,6 +16,7 @@ export const serverRoutes: ServerRoute[] = [
   { path: 'products', renderMode: RenderMode.Server },
   { path: 'products/:slug', renderMode: RenderMode.Server },
   { path: 'contact', renderMode: RenderMode.Server },
+  { path: 'privacy', renderMode: RenderMode.Server },
   { path: 'login', renderMode: RenderMode.Client, headers: NOINDEX },
   ...['admin', 'operations', ...STAFF_ROUTES.map((route) => route.path)].map((path): ServerRoute => ({
     path,
