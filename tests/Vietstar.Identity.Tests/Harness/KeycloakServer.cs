@@ -8,7 +8,7 @@ namespace Vietstar.Identity.Tests.Harness;
 /// <summary>
 /// The Keycloak the identity tests create their disposable realms on. With <c>VIETSTAR_TEST_KEYCLOAK_URL</c> (and the
 /// synthetic admin in <c>VIETSTAR_TEST_KEYCLOAK_ADMIN_USERNAME</c> / <c>_PASSWORD</c>) an already running disposable
-/// Keycloak is used. Otherwise one container is started for the test run: the pinned Keycloak 26.8.2 image, a
+/// Keycloak is used. Otherwise one container is started for the test run: the pinned Keycloak 26.8.3 image, a
 /// loopback port, the production Argon2 parameters, a random synthetic bootstrap administrator written to an
 /// owner-only <c>keycloak.conf</c> read through the documented <c>--config-file</c> option (never the environment or
 /// a command line), the <c>io.vietstar-one.purpose=migration-tests</c> label, and removal when the process exits.
@@ -16,7 +16,7 @@ namespace Vietstar.Identity.Tests.Harness;
 /// </summary>
 public sealed class KeycloakServer
 {
-    public const string Image = "quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43";
+    public const string Image = "quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222";
     private static readonly Lazy<Task<KeycloakServer>> Shared = new(StartAsync);
     private static KeycloakServer? _current;
 
