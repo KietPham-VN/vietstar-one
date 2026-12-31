@@ -275,6 +275,9 @@ function Get-SharedAddresses($State, [string] $Keycloak) {
 function Update-SharedServices($State, $Images, [string] $Keycloak) {
     Invoke-Plan -Apply -ImageOverride (Get-ServiceImages $Images $Keycloak) -Slots $State.slots -Allowed (Get-SharedAddresses $State $Keycloak)
     Wait-Healthy @("$prefix-worker", "$prefix-keycloak") 300
+    # A plan reads Keycloak's image from the settings: an older one left there would take Keycloak back, so the check
+    # before the next deploy would refuse it.
+    Save-Release $State.slots[$State.active].release (Get-ServiceImages $Images $Keycloak)
     $State.keycloak = $Keycloak
     Save-SlotState $State
 }

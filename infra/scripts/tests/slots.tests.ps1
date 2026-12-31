@@ -116,6 +116,19 @@ try {
         Assert-Equal (Get-Content -LiteralPath $slotStateFile -Raw) $before 'slot state'
     }
 
+    Test-Case 'a replaced Keycloak is named in the settings too, where the next plan reads it' {
+        function Save-Release([string] $Release, $Images) { $script:calls.Add('settings'); $script:saved = "$Release $($Images.backend) $($Images.keycloak)" }
+        function Wait-Healthy([string[]] $Names) { $script:calls.Add("wait $($Names -join '+')") }
+        $script:saved = ''
+        try {
+            $state = Get-SlotState
+            Update-SharedServices $state $state.slots['blue'].images 'kc-new'
+            Assert-Equal ($script:calls -join ',') "apply,wait $prefix-worker+$prefix-keycloak,settings" 'steps run'
+            Assert-Equal (Get-SlotState).keycloak 'kc-new' 'the slot state'
+            Assert-Equal $script:saved 'vietstar-one:local-live vietstar-one:local-live-backend kc-new' 'the settings'
+        } finally { Reset-SlotState }
+    }
+
     Test-Case 'a slot whose apply was refused is forgotten, and a standby in it stays the standby' {
         $script:refuse = $true
         try {
