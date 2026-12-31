@@ -68,19 +68,16 @@ test('a script that does not load is reported as one, and a retry does not hide 
   const reports = await collect(page, true)
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-  const loaded = new Set((await scripts(page)).map((url) => new URL(url).pathname))
-
-  // The next page's script fails once, as after a deployment; the application then opens the page's address itself.
+  // The contact page's own script fails once, as after a deployment; the application then opens the page's address
+  // itself. Other scripts may still be loading, the measuring one among them, which fails in silence.
   let failed = 0
-  await page.route('**/chunk-*.js', (route) => {
-    if (failed > 0 || loaded.has(new URL(route.request().url()).pathname)) return route.fallback()
+  await page.route('**/chunk-*.js', async (route) => {
+    if (failed > 0) return route.fallback()
+    const response = await route.fetch()
+    const body = await response.text()
+    if (!body.includes('contact-lead-title')) return route.fulfill({ response, body })
     failed++
     return route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' })
-  })
-  // Playwright can miss a request of a page that is being left, though the server gets it: the next page waits for it.
-  await page.route('**/contact', async (route) => {
-    await expect.poll(() => reports.errors.length).toBe(1)
-    await route.fallback()
   })
   await page.getByRole('link', { name: 'Liên hệ' }).first().click()
   await expect(page).toHaveURL(/\/contact$/)
