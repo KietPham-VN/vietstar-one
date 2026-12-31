@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { analyticsId, analyticsTag } from './analytics-tag'
+import { analyticsId, analyticsTag, isMeasuredAddress } from './analytics-tag'
 import { contentSecurityPolicy } from './csp'
 
 describe('the analytics setting', () => {
@@ -12,6 +12,19 @@ describe('the analytics setting', () => {
     expect(analyticsId({ VIETSTAR_ANALYTICS_ID: id })).toBe('')
     expect(analyticsTag('')).toBe('')
   })
+})
+
+describe('the addresses that may be measured', () => {
+  it.each(['/', '/products', '/products/may-pha?ref=x', '/%70roducts', '/products;x=1', '/privacy'])('are the website: %s', (url) => {
+    expect(isMeasuredAddress(url)).toBe(true)
+  })
+
+  it.each(['/dashboard', '/login?returnUrl=/products', '/products/%2e%2e/dashboard', '/products/../login', '/productsx', '/%E0%A4%A'])(
+    'are not the pages the renderer opens for %s',
+    (url) => {
+      expect(isMeasuredAddress(url)).toBe(false)
+    },
+  )
 })
 
 describe('the policy of a page that may load Google Analytics', () => {

@@ -333,6 +333,8 @@ try {
     for (const [path, website] of [
       ['/', true],
       ['/privacy', true],
+      ['/%70roducts', true],
+      ['/products;x=1', true],
       ['/dashboard', false],
       ['/login', false],
     ] as const) {

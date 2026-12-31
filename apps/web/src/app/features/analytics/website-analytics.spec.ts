@@ -224,6 +224,30 @@ describe('website analytics', () => {
     expect(commands()).toHaveLength(told)
   })
 
+  it('follows an answer that another tab removes and gives again, without telling the page twice', async () => {
+    const elsewhere = async (choice?: string) => {
+      if (choice) localStorage.setItem('vietstar-analytics', choice)
+      else localStorage.removeItem('vietstar-analytics')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'vietstar-analytics', newValue: choice ?? null }))
+      await app.stable()
+    }
+    const app = await open('/')
+    await answer(app, 'Đồng ý')
+    await vi.waitFor(() => {
+      expect(views()).toBe(1)
+    })
+    document.cookie = '_ga=GA1.1.1.1; path=/'
+    await elsewhere()
+    expect(page[`ga-disable-${ID}`]).toBe(true)
+    expect(commands().at(-1)).toEqual(['consent', 'update', { analytics_storage: 'denied' }])
+    expect(document.cookie).not.toContain('_ga')
+
+    await elsewhere('granted')
+    expect(page[`ga-disable-${ID}`]).toBe(false)
+    expect(commands().at(-1)).toEqual(['consent', 'update', { analytics_storage: 'granted' }])
+    expect(views()).toBe(1)
+  })
+
   it('waits for the product when the answer comes before it', async () => {
     let show: () => void = () => undefined
     const shown = new Promise<void>((resolve) => (show = resolve))

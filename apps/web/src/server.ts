@@ -1,9 +1,8 @@
 import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResponseToNodeResponse } from '@angular/ssr/node'
 import express from 'express'
 import { join } from 'node:path'
-import { analyticsId, analyticsTag } from './analytics-tag'
+import { analyticsId, analyticsTag, isMeasuredAddress } from './analytics-tag'
 import { apiInternalUrl } from './app/core/api/server-transport'
-import { isWebsitePath } from './app/core/routing/public-paths'
 import { cacheKey } from './cache-key'
 import { canonicalAddress } from './canonical-address'
 import { forClient, matches, withGzip, withoutBodyHeaders } from './compressed-page'
@@ -100,7 +99,7 @@ async function render(req: express.Request): Promise<RenderedPage | undefined> {
   // The policy names this document's own inline scripts, so the page is read whole before it is sent.
   if (headers.get('content-type')?.startsWith('text/html')) {
     // A page opened outside the website (sign-in, staff) never learns of analytics, and its policy stays strict.
-    const measured = analytics !== '' && isWebsitePath(req.path)
+    const measured = analytics !== '' && isMeasuredAddress(req.originalUrl)
     const tags = telemetry + (measured ? analytics : '')
     const html = withTelemetryTag(new TextDecoder().decode(body), tags)
     if (tags !== '') body = new TextEncoder().encode(html)

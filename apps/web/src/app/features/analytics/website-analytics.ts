@@ -48,8 +48,8 @@ export class WebsiteAnalytics {
       this.meta.title()
       const choice = this.consent.choice()
       untracked(() => {
-        if (choice === 'denied') this.withdraw()
-        if (choice === 'granted') this.tell()
+        if (choice === 'granted') this.resume()
+        else this.withdraw()
       })
     })
     const pressed = ({ target }: Event) => {
@@ -88,6 +88,15 @@ export class WebsiteAnalytics {
     this.current = page
     this.silence(false)
     this.searched(before, page.query)
+  }
+
+  /** After a new yes on a page that was told already, only Google's switches change. */
+  private resume(): void {
+    if (this.current && !this.allowed) {
+      this.load()
+      this.silence(false)
+    }
+    this.tell()
   }
 
   /** Tells the page that was opened, once its title is written. */
