@@ -4,6 +4,7 @@ import { Router } from '@angular/router'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AnalyticsConsent } from './analytics-consent'
 import { byText, click, findBy, preloadApp, PRELOAD_TIMEOUT_MS, type RenderedApp, renderApp } from '../../../testing/render-app'
 
 const ID = 'G-TEST123456'
@@ -246,6 +247,49 @@ describe('website analytics', () => {
     expect(page[`ga-disable-${ID}`]).toBe(false)
     expect(commands().at(-1)).toEqual(['consent', 'update', { analytics_storage: 'granted' }])
     expect(views()).toBe(1)
+  })
+
+  it('measures on when leaving a page is given up', async () => {
+    const app = await open('/')
+    await answer(app, 'Đồng ý')
+    await app.stable()
+    const router = TestBed.inject(Router)
+    const left = router.navigateByUrl('/contact')
+    expect(page[`ga-disable-${ID}`]).toBe(true)
+    router.currentNavigation()?.abort()
+    await left
+    expect(router.url).toBe('/')
+    expect(page[`ga-disable-${ID}`]).toBe(false)
+  })
+
+  it('stays silent on the contact page when the answer comes on the way there', async () => {
+    const app = await open('/')
+    await answer(app, 'Đồng ý')
+    await app.stable()
+    const consent = TestBed.inject(AnalyticsConsent)
+    consent.choose('denied')
+    TestBed.tick()
+    const left = TestBed.inject(Router).navigateByUrl('/contact')
+    consent.choose('granted')
+    TestBed.tick()
+    expect(page[`ga-disable-${ID}`]).toBe(true)
+    await left
+    await app.stable()
+    expect(page[`ga-disable-${ID}`]).toBe(true)
+  })
+
+  it.each([
+    ['/products;x=0912345678', '/products'],
+    ['/products/may-pha-thu;x=0912345678', '/products/may-pha-thu'],
+  ])('tells %s by the address of its page', async (address, path) => {
+    const app = await open(address)
+    await answer(app, 'Đồng ý')
+    await vi.waitFor(async () => {
+      await app.stable()
+      expect(views()).toBe(1)
+    })
+    expect(lastPage()).toMatchObject({ page_location: `${location.origin}${path}` })
+    expect(JSON.stringify(commands())).not.toContain(PHONE)
   })
 
   it('waits for the product when the answer comes before it', async () => {

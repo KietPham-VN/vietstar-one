@@ -4,6 +4,7 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router'
 import { filter } from 'rxjs'
 import { isWebsitePath } from '../../core/routing/public-paths'
 import { type AnalyticsChoice, AnalyticsConsent } from './analytics-consent'
+import { pagePath } from './page-path'
 
 /**
  * Asks once whether the visit may be measured. It covers nothing the visitor needs: it stands above the contact bar of
@@ -42,7 +43,7 @@ export class ConsentBanner {
   /** On the website only, and not over the page that explains it and has the same buttons. */
   protected readonly asking = computed(() => {
     this.navigation()
-    const path = this.router.url.split(/[?#]/)[0] ?? ''
+    const path = pagePath(this.router)
     return this.consent.choice() === undefined && isWebsitePath(path) && path !== '/privacy'
   })
 

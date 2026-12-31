@@ -1,9 +1,10 @@
 import { type ApplicationRef, createComponent, DestroyRef, DOCUMENT, effect, inject, Injectable, untracked } from '@angular/core'
-import { NavigationEnd, NavigationStart, Router } from '@angular/router'
+import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router } from '@angular/router'
 import { ANALYTICS_ID } from '../../core/analytics/analytics-id'
 import { DocumentMeta } from '../../core/seo/document-meta'
 import { AnalyticsConsent } from './analytics-consent'
 import { ConsentBanner } from './consent-banner'
+import { pagePath } from './page-path'
 
 /** The pages that are measured: home, the catalog and its products. Not the contact page, where visitors type who they are. */
 const MEASURED = /^\/(?:products(?:\/([^/]+))?)?$/
@@ -37,12 +38,15 @@ export class WebsiteAnalytics {
   /** The measured page on screen, once told. */
   private current: { path: string; query: Record<string, unknown> } | undefined
   private location = ''
+  /** From the first step of a navigation until it ends, whatever its end. */
+  private leaving = false
 
   constructor() {
     this.router.events.subscribe((event) => {
-      // Before the address changes, which Google's script may watch.
-      if (event instanceof NavigationStart) this.silence(true)
+      if (event instanceof NavigationStart) this.leaving = true
+      else if (event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError) this.leaving = false
       if (event instanceof NavigationEnd) this.arrived()
+      else this.guard()
     })
     effect(() => {
       this.meta.title()
@@ -71,31 +75,22 @@ export class WebsiteAnalytics {
   }
 
   private arrived(): void {
-    const address = this.router.parseUrl(this.router.url)
-    const path = this.router.url.split(/[?#]/)[0] ?? ''
-    if (!MEASURED.test(path)) {
-      this.opened = this.current = undefined
-      return
-    }
-    const page = { path, query: address.queryParams }
-    if (this.current?.path !== path) {
-      this.opened = page
-      this.current = undefined
-      return
-    }
-    // The same page with another search or filter: no new view.
-    const before = this.current.query
-    this.current = page
-    this.silence(false)
-    this.searched(before, page.query)
+    const path = pagePath(this.router)
+    const query = this.router.parseUrl(this.router.url).queryParams
+    const page = MEASURED.test(path) ? { path, query } : undefined
+    const before = this.current
+    // The same page with another search or filter is no new view.
+    const same = page !== undefined && before?.path === path
+    this.opened = same ? undefined : page
+    this.current = same ? page : undefined
+    this.guard()
+    if (same) this.searched(before.query, query)
   }
 
   /** After a new yes on a page that was told already, only Google's switches change. */
   private resume(): void {
-    if (this.current && !this.allowed) {
-      this.load()
-      this.silence(false)
-    }
+    if (this.current && !this.allowed) this.load()
+    this.guard()
     this.tell()
   }
 
@@ -110,7 +105,7 @@ export class WebsiteAnalytics {
     this.opened = undefined
     this.current = page
     this.load()
-    this.silence(false)
+    this.guard()
     const origin = this.document.location.origin
     const first = this.location === ''
     const referrer = first ? externalOrigin(this.document.referrer, origin) : this.location
@@ -167,7 +162,7 @@ export class WebsiteAnalytics {
   }
 
   private withdraw(): void {
-    this.silence(true)
+    this.guard()
     if (this.allowed) this.gtag('consent', 'update', { analytics_storage: 'denied' })
     this.allowed = false
     for (const cookie of this.document.cookie.split('; ')) {
@@ -176,9 +171,12 @@ export class WebsiteAnalytics {
     }
   }
 
-  /** Google's switch for a measurement id: with it on, its script sends nothing. */
-  private silence(silent: boolean): void {
-    this.window[`ga-disable-${this.id}`] = silent || this.consent.choice() !== 'granted'
+  /**
+   * Google's switch for a measurement id: with it on, its script sends nothing. It is off only on a measured page that is
+   * told, with consent, and while no other page is being opened: Google's script may watch the address change.
+   */
+  private guard(): void {
+    this.window[`ga-disable-${this.id}`] = this.leaving || !this.current || this.consent.choice() !== 'granted'
   }
 
   /** Google's script reads `arguments` objects from the queue; it ignores arrays. */
