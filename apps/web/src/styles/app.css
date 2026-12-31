@@ -19,6 +19,7 @@
  * and moved down when the stylesheet arrived. Any margin utility still wins over it, as over Tailwind's.
  */
 @utility space-y-* {
+  /* stylelint-disable-next-line nesting-selector-no-missing-scoping-root -- Tailwind puts the utility's class in place of `&`; SonarQube Cloud knows no `@utility`. */
   html :where(&) > :where(:not(:last-child)) {
     margin-block-end: calc(var(--spacing) * --value(number));
   }
