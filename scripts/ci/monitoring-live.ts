@@ -335,6 +335,32 @@ async function alerting() {
   })
 }
 
+async function lifecycle() {
+  // ID and start time: a container that was replaced or restarted differs.
+  const watched = async () => {
+    const ids = (await docker(['ps', '-aq', '--filter', `label=io.vietstar-one.instance=${WATCHED}`])).split('\n').filter(Boolean)
+    return (await docker(['container', 'inspect', '--format', '{{.Id}} {{.State.StartedAt}}', ...ids])).trim().split('\n').sort((a, b) => a.localeCompare(b)).join('\n')
+  }
+  const parts = async () => (await containers()).split('\n').filter(Boolean).sort((a, b) => a.localeCompare(b)).join('\n')
+
+  await check('stop pauses every part, and start brings the same ones back with their data', async () => {
+    const [before, beside, stopped] = [await parts(), await watched(), Math.floor(Date.now() / 1000)]
+    await monitoring(['stop'])
+    expectThat((await parts()) === '', `still running: ${await parts()}`)
+    expectThat(await grafana('/api/health').then(() => false, () => true), 'Grafana still answers')
+    await monitoring(['start'])
+    const started = Math.floor(Date.now() / 1000)
+    expectThat((await parts()) === before, `before:\n${before}\nafter:\n${await parts()}`)
+    // Five parts, as in monitoring.ps1 up; a sample from before the stop does not count.
+    await until('every part measured again', 180, async () => (await query(`up{job="monitoring"} == 1 and timestamp(up{job="monitoring"}) > ${started}`)).length === 5)
+    expectThat((await query(`count_over_time(up{job="monitoring"}[2m] @ ${stopped})`)).length === 5, 'the metrics from before the stop are gone')
+    await until('the log line from before the stop', 60, async () => (await logs(`{role="server"} |= "id ${requestId}"`)).length > 0)
+    const search = `/api/datasources/proxy/uid/tempo/api/search?q=${encodeURIComponent(`{ span.vietstar.request_id = "${requestId}" }`)}`
+    await until('the trace from before the stop', 60, async () => ((await ask<{ traces?: unknown[] }>(search)).traces?.length ?? 0) > 0)
+    expectThat((await watched()) === beside, 'a container of the watched stack was replaced or restarted')
+  })
+}
+
 let answers: Awaited<ReturnType<typeof visit>> = {}
 let requestId = ''
 await useWatchedEngine()
@@ -354,6 +380,7 @@ try {
   await privacy()
   await configuration()
   await alerting()
+  await lifecycle()
   await check('no part of the monitoring was killed or restarted itself', async () => {
     const names = (await containers()).split('\n').filter(Boolean).map((line) => line.split(' ')[1])
     const states = await docker(['container', 'inspect', '--format', '{{.Name}} killed={{.State.OOMKilled}} restarts={{.RestartCount}}', ...names])
