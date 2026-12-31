@@ -17,7 +17,7 @@
     },
     "apps/keycloak-theme/src/login/i18n/messages_vi.ts": {
       "lines": 486,
-      "reason": "Phase 05.6: the theme's Vietnamese message catalog (470 Keycloakify keys and 70 Keycloak 26.8 server-template keys), data without logic. Keycloakify reads it as one plain object literal to generate messages_vi.properties, so it cannot be split across modules"
+      "reason": "Phase 05.6: the theme's Vietnamese message catalog (470 Keycloakify keys and 71 Keycloak 26.8 server-template keys), data without logic. Keycloakify reads it as one plain object literal to generate messages_vi.properties, so it cannot be split across modules"
     }
   },
   "publicSurface": {

@@ -19,7 +19,7 @@ the end-to-end tests. The theme makes no API calls and holds no ERP logic.
 | `task theme:dev`           | Serves mock pages on <http://127.0.0.1:4210>. Example: `?page=login.ftl&variant=invalid` (variants are listed in `src/login/mocks.ts`)                                              |
 | `task theme:test`          | Runs ESLint (Angular template accessibility rules), the Oxfmt check, `tsc`, the unit tests and the token contrast test                                                           |
 | `task theme:build`         | Builds `dist_keycloak/vietstar-keycloak-theme-<package.json version>.jar`. Needs Java and Maven: `mise install`                                                                     |
-| `task theme:preview`       | Starts a disposable Keycloak 26.8.2 on `127.0.0.1:28180` with the JAR and a synthetic realm. Add `-- --optimized` to run `kc.sh build` in a throwaway image and `start --optimized` |
+| `task theme:preview`       | Starts a disposable Keycloak 26.8.3 on `127.0.0.1:28180` with the JAR and a synthetic realm. Add `-- --optimized` to run `kc.sh build` in a throwaway image and `start --optimized` |
 | `task theme:preview:smoke` | Checks the running preview in headless Chromium and refreshes `docs/screenshots/`                                                                                                   |
 | `task theme:preview:stop`  | Removes the preview container, the optimized image and the synthetic credentials                                                                                                    |
 
@@ -107,14 +107,14 @@ directory.
   in `src/login/classes.ts`. These include webauthn-authenticate,
   webauthn-register and login-update-profile.
 - `src/login/i18n/messages_vi.ts`: full Vietnamese bundle. It starts from
-  Keycloak 26.8.2's `messages_vi.properties` and adapts it to the application's
-  wording. `src/login/i18n.ts` adds the theme's own keys and the 70 keys that
+  Keycloak 26.8.3's `messages_vi.properties` and adapts it to the application's
+  wording. `src/login/i18n.ts` adds the theme's own keys and the 71 keys that
   Keycloak's server-only templates use. Keycloakify writes both into the theme's
   `messages_vi.properties`.
 - `src/email/`: native FreeMarker email theme (`parent=base`, `locales=vi`).
   - `html/template.ftl` is a plain one-column branded layout with inline token
     colours and no images or remote resources.
-  - `messages/messages_vi.properties` covers every key of Keycloak 26.8.2's
+  - `messages/messages_vi.properties` covers every key of Keycloak 26.8.3's
     email bundle: verify email, password reset, required actions, email update,
     lockout notices and event notifications. Text emails use Keycloak's base
     text templates with these messages.
@@ -125,7 +125,7 @@ directory.
 ## Decisions
 
 - **Keycloakify Angular, not the FreeMarker fallback.** It builds and renders
-  on Keycloak 26.8.2 in both `start-dev` and an optimized `kc.sh build` image.
+  on Keycloak 26.8.3 in both `start-dev` and an optimized `kc.sh build` image.
   `keycloakVersionTargets` builds only the Keycloak 26 JAR.
 - **Native controls instead of NG-ZORRO.** The pages need only inputs,
   checkboxes, radios and buttons. Native elements styled with the tokens keep

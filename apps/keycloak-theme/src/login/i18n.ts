@@ -63,6 +63,7 @@ const i18n = i18nBuilder
       accountTemporarilyDisabledMessageTotp: 'Mã xác thực không đúng.',
       accountPermanentlyDisabledMessageTotp: 'Mã xác thực không đúng.',
       'error-non-ascii-local-part-email': 'Phần trước ký tự @ của email chỉ được chứa ký tự ASCII.',
+      'error-non-ascii-email': 'Địa chỉ email chỉ được chứa ký tự ASCII.',
       accountUpdatedTitle: 'Tài khoản đã được cập nhật',
       identityProviderLinkSuccessHeader: 'Đã xác nhận liên kết tài khoản',
       identityProviderLinkConfirmedAlreadyMessage: 'Liên kết tài khoản của bạn với tài khoản {1} của {0} đã được xác nhận trước đó.',
