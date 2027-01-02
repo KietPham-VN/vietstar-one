@@ -26,5 +26,7 @@
     <Project Path="tests/Vietstar.Catalog.Tests/Vietstar.Catalog.Tests.csproj" />
     <Project Path="tests/Vietstar.Operations.Tests/Vietstar.Operations.Tests.csproj" />
     <Project Path="tests/Vietstar.Identity.Tests/Vietstar.Identity.Tests.csproj" />
+    <Project Path="tests/Vietstar.WorkflowTrial/Vietstar.WorkflowTrial.csproj" />
+    <Project Path="tests/Vietstar.WorkflowTrial.Checks/Vietstar.WorkflowTrial.Checks.csproj" />
   </Folder>
 </Solution>

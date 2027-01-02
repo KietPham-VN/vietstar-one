@@ -336,6 +336,13 @@ jobs:
           (Get-Command tar).Source
           task test:scripts
 
+  workflow-trial:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'workflow-trial')
+    # The workflow engine trial (vietstar-one#256): the pinned engine, its
+    # isolation, components and vulnerabilities (reusable workflow).
+    uses: ./.github/workflows/workflow-trial.yml
+
   sonar:
     # SonarQube Cloud analysis, quality gate and the stricter new-code gate
     # (reusable workflow). It waits for the dotnet and web jobs, runs
@@ -355,7 +362,7 @@ jobs:
     # and fails unless every planned job passed and every other job was skipped.
     name: CI status
     if: always()
-    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, codeql, contracts, images, image-scan, monitoring-images, monitoring-live, web-e2e, blue-green, infrastructure, windows-scripts, sonar]
+    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, codeql, contracts, images, image-scan, monitoring-images, monitoring-live, web-e2e, blue-green, infrastructure, windows-scripts, workflow-trial, sonar]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

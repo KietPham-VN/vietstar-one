@@ -21,16 +21,18 @@ export const JOB_IDS = [
   'blue-green',
   'infrastructure',
   'windows-scripts',
+  'workflow-trial',
   'sonar',
 ] as const
 export type Job = (typeof JOB_IDS)[number]
 
 /**
  * Jobs that a push to main does not force. The Windows job checks the operator
- * scripts on the owner's platform only, so on main it keeps running only when
- * its inputs changed; the manual and scheduled full runs still include it.
+ * scripts on the owner's platform only, and the workflow engine trial checks
+ * code that no image contains, so on main they keep running only when their
+ * inputs changed; the manual and scheduled full runs still include them.
  */
-export const NOT_FORCED_ON_MAIN: readonly Job[] = ['windows-scripts']
+export const NOT_FORCED_ON_MAIN: readonly Job[] = ['windows-scripts', 'workflow-trial']
 
 /**
  * Jobs that use another job's output besides the change detection (ci.yml
@@ -65,6 +67,7 @@ export type Category =
   | 'frontend'
   | 'backend'
   | 'dotnet-tests'
+  | 'workflow-trial'
   | 'toolchain'
   | 'test-services'
   | 'demo-deployment'
@@ -103,6 +106,7 @@ export const RULES: Rule[] = [
       '.github/workflows/monitoring-live.yml',
       '.github/workflows/codeql.yml',
       '.github/workflows/sonar.yml',
+      '.github/workflows/workflow-trial.yml',
       'scripts/ci/**',
     ],
     jobs: JOB_IDS,
@@ -179,6 +183,12 @@ export const RULES: Rule[] = [
     patterns: ['apps/web/**', 'docker/web.Dockerfile', 'docker/web.Dockerfile.dockerignore'],
     jobs: ['architecture', 'web', 'codeql', ...IMAGES, 'sonar'],
     why: 'the Angular frontend is linted, tested, built with its bundle budget, packaged into the web image and exercised in the browser suite',
+  },
+  {
+    category: 'workflow-trial',
+    patterns: ['tests/Vietstar.WorkflowTrial/**', 'tests/Vietstar.WorkflowTrial.Checks/**'],
+    jobs: ['architecture', 'dotnet', 'codeql', 'sonar', 'workflow-trial'],
+    why: 'the workflow engine trial (vietstar-one#256) is compiled with the backend and runs its engine in its own job; no image contains it',
   },
   {
     category: 'dotnet-tests',

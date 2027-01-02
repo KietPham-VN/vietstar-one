@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Trial of a workflow engine beside the application (vietstar-one#256): synthetic data, no production code, in no image. Delete it with the trial.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

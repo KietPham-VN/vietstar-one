@@ -181,6 +181,46 @@ describe('monitoring-images.yml', () => {
   })
 })
 
+describe('workflow-trial.yml', () => {
+  const text = read('workflow-trial.yml')
+  const trial = Bun.YAML.parse(text) as {
+    on: Record<string, unknown>
+    permissions: Record<string, string>
+    jobs: { 'workflow-trial': { permissions?: unknown; steps: Step[] } }
+  }
+  const steps = trial.jobs['workflow-trial'].steps
+  const index = (part: string) => steps.findIndex((step) => (step.run ?? step.uses ?? '').includes(part))
+
+  test('the engine runs beside no credential: read-only, no secret, nothing inherited from the caller', () => {
+    expect(trial.permissions).toEqual({ contents: 'read' })
+    expect(trial.jobs['workflow-trial'].permissions).toBeUndefined()
+    expect(text).not.toMatch(/secrets[.:[]|github\.token|GITHUB_TOKEN/)
+    expect((workflow.jobs['workflow-trial'] as WorkflowJob & { secrets?: unknown }).secrets).toBeUndefined()
+    expect(steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with?.['persist-credentials']).toBe(false)
+  })
+
+  test('the image it scans is the pinned one', () => {
+    const pins = JSON.parse(readFileSync(new URL('../../infra/config/images.json', import.meta.url), 'utf8')) as Record<string, string>
+    expect(pins['flowable-rest']).toMatch(/@sha256:[0-9a-f]{64}$/)
+    expect(steps.find((step) => step.id === 'pin')?.run).toContain("jq -er '.[\"flowable-rest\"]' infra/config/images.json")
+    for (const action of ['anchore/sbom-action@', 'anchore/scan-action@']) {
+      expect(steps.find((step) => step.uses?.startsWith(action))?.with?.image).toBe('${{ steps.pin.outputs.reference }}')
+    }
+    expect(text).not.toContain('flowable/')
+  })
+
+  test('the verdict comes last, also after a failure, and nothing lets a failed step pass', () => {
+    const verdict = index('--filter-trait "Category=Verdict"')
+    expect(index('--filter-not-trait "Category=Verdict"')).toBeGreaterThan(-1)
+    expect(verdict).toBeGreaterThan(index('--filter-not-trait "Category=Verdict"'))
+    expect(steps[verdict].if).toBe('always()')
+    expect(verdict).toBeGreaterThan(index('anchore/sbom-action@'))
+    expect(verdict).toBeGreaterThan(index('anchore/scan-action@'))
+    expect(steps[index('actions/upload-artifact@')].if).toBe('always()')
+    expect(text).not.toContain('continue-on-error')
+  })
+})
+
 // GitHub lists a workflow_run run under the default branch's head, not under
 // the commit whose CI run triggered it: the verified revision is the only
 // source for what is checked out, built, labelled, tagged and recorded.

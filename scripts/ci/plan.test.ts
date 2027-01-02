@@ -40,6 +40,9 @@ describe('classification', () => {
     ['docker/backend.Dockerfile', 'backend'],
     ['Vietstar.slnx', 'backend'],
     ['tests/Vietstar.Foundation.Tests/PipelineFixture.cs', 'dotnet-tests'],
+    ['tests/Vietstar.WorkflowTrial/TrialTimings.cs', 'workflow-trial'],
+    ['tests/Vietstar.WorkflowTrial.Checks/StopOne/licences.json', 'workflow-trial'],
+    ['.github/workflows/workflow-trial.yml', 'ci'],
     ['apps/keycloak-theme/src/login/pages/login/login.component.ts', 'keycloak-theme'],
     ['docker/keycloak.Dockerfile', 'keycloak-theme'],
     ['infra/tasks/grpc.yml', 'toolchain'],
@@ -117,6 +120,15 @@ describe('pull request decisions', () => {
 
   test('.NET tests run the dotnet job only, not the browser suite', () => {
     expect(pr(modified('tests/Vietstar.Outbox.Tests/OutboxTestBase.cs'))).toEqual(['architecture', 'dotnet', 'codeql', 'sonar'])
+  })
+
+  test('the workflow engine trial runs for its own files, not for the application it stands beside', () => {
+    expect(pr(modified('tests/Vietstar.WorkflowTrial.Checks/EngineChecks.cs')).toSorted()).toEqual(['architecture', 'codeql', 'dotnet', 'sonar', 'workflow-trial'])
+    for (const path of ['src/Vietstar.Outbox/OutboxWorker.cs', 'tests/Vietstar.Outbox.Tests/LeaseTests.cs', 'infra/config/images.json', 'apps/web/src/main.ts']) {
+      expect(pr(modified(path))).not.toContain('workflow-trial')
+    }
+    expect(jobsToRun(plan({ event: 'push', ref: 'refs/heads/main', changes: modified('README.md') }))).not.toContain('workflow-trial')
+    expect(jobsToRun(plan({ event: 'push', ref: 'refs/heads/main', changes: modified('tests/Vietstar.WorkflowTrial/TrialTimings.cs') }))).toContain('workflow-trial')
   })
 
   test('shared dependencies run every affected component', () => {
@@ -246,10 +258,10 @@ describe('full runs', () => {
     expect(jobsToRun(plan({ event: 'schedule', ref: 'refs/heads/main', changes: [] }))).toEqual([...JOB_IDS])
   })
 
-  test('a push to main runs everything except the Windows job, which follows its inputs', () => {
+  test('a push to main runs everything except the Windows job and the workflow engine trial, which follow their inputs', () => {
     const docs = plan({ event: 'push', ref: 'refs/heads/main', changes: modified('README.md') })
     expect(docs.mode).toBe('full')
-    expect(jobsToRun(docs)).toEqual(JOB_IDS.filter((job) => job !== 'windows-scripts'))
+    expect(jobsToRun(docs)).toEqual(JOB_IDS.filter((job) => job !== 'windows-scripts' && job !== 'workflow-trial'))
     const scripts = plan({ event: 'push', ref: 'refs/heads/main', changes: modified('infra/scripts/demo.ps1') })
     expect(jobsToRun(scripts)).toContain('windows-scripts')
   })

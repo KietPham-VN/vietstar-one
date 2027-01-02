@@ -1,0 +1,91 @@
+# Trial of a workflow engine beside the application (vietstar-one#256), with
+# synthetic data: nothing of it is in an image or reaches the DEMO. Starts the
+# pinned engine on a network of its own, checks its limits and its isolation,
+# lists its components and known vulnerabilities, and fails unless every
+# criterion of the trial's first stop passed: a criterion without evidence has
+# not passed. It holds no credential besides the run's read-only token, which
+# the engine never gets. Called by ci.yml when the trial's own files change; it
+# goes away with them.
+name: workflow-trial
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  workflow-trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    services:
+      postgres:
+        image: postgres:18.7-alpine3.24@sha256:ac1095d3d8f13389d89c7e136adc59e9052b550bb5be1cd5f32348e81502a35a
+        env:
+          POSTGRES_PASSWORD: trial-ci-${{ github.run_id }}
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: dotnet
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - name: Restore NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/packages.lock.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Read the engine's pin
+        id: pin
+        run: echo "reference=$(jq -er '.["flowable-rest"]' infra/config/images.json)" >> "$GITHUB_OUTPUT"
+      - run: dotnet build tests/Vietstar.WorkflowTrial.Checks -c Release
+      - name: Checks on the running engine
+        env:
+          VIETSTAR_TEST_DATABASE_URL: postgres://postgres:trial-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+          VIETSTAR_TRIAL_DATABASE_CONTAINER: ${{ job.services.postgres.id }}
+        run: >-
+          dotnet test --project tests/Vietstar.WorkflowTrial.Checks -c Release --no-build --output Detailed
+          --filter-not-trait "Category=Verdict" --filter-not-trait "Category=Measure"
+      # The evidence is collected after a failed check too: the verdict reports all of it.
+      - name: Software bill of materials (SPDX)
+        if: always()
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.pin.outputs.reference }}
+          format: spdx-json
+          output-file: artifacts/workflow-trial/sbom.spdx.json
+          upload-artifact: false
+      # Every finding, fixable or not: the verdict decides, so the scan itself does not fail the job.
+      - name: Scan for known vulnerabilities
+        if: always()
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ steps.pin.outputs.reference }}
+          fail-build: false
+          only-fixed: false
+          output-format: json
+          output-file: artifacts/workflow-trial/scan.json
+      - name: Verdict of the first stop
+        if: always()
+        run: dotnet test --project tests/Vietstar.WorkflowTrial.Checks -c Release --no-build --filter-trait "Category=Verdict"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: workflow-trial
+          path: artifacts/workflow-trial/
+          retention-days: 90
+          if-no-files-found: error
