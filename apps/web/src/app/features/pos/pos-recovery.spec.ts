@@ -270,6 +270,26 @@ describe('an answer that comes after the counter was left', () => {
     })
   })
 
+  it('shows the line on the ticket reopened while it was on its way', async () => {
+    const adding = held(order(2n, [line]))
+    let lines: object[] = []
+    const { app, sent } = await counter({ add: adding.answer, read: () => order(lines.length > 0 ? 2n : 1n, lines) }, '/pos/Q1?order=o-1')
+    await addCoffee(app)
+    await findBy(app, () => {
+      expect(sent.line).toHaveLength(1)
+    })
+    await app.harness.navigateByUrl('/pos')
+    await app.harness.navigateByUrl('/pos/Q1?order=o-1')
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Tổng cộng · 0 món')).toBe(true)
+    })
+    lines = [line]
+    adding.release()
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Tổng cộng · 1 món')).toBe(true)
+    })
+  })
+
   it('records a resent line without bringing the cashier back', async () => {
     store()
     const adding = held(order(2n, [line]))

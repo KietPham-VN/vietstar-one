@@ -152,8 +152,9 @@ export class PosSubmission {
       })
       if (!order) throw new Error('AddOrderLine returned no order')
       this.forget()
-      // A replayed answer is the order as it was then: read it again.
-      if (resend) this.queries.invalidate(OrderService)
+      // Read again: a replayed answer is the order as it was then, and the screen that asked may be gone, its
+      // successor showing the order from before the line.
+      this.queries.invalidate(OrderService)
       return order
     } catch (error) {
       const outcome = outcomeOf(error, resend)
