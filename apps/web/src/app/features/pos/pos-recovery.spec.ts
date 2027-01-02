@@ -5,7 +5,7 @@ import { MenuService } from '@vietstar/api-client/operations/menu'
 import { OrderService } from '@vietstar/api-client/operations/orders'
 import { ShiftService } from '@vietstar/api-client/operations/shifts'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { dialogNamed, held, recorder, refused, renderStaff } from '../../../testing/operations-menu'
+import { dialogNamed, held, part, recorder, refused, renderStaff } from '../../../testing/operations-menu'
 import { allByText, byText, click, findBy, hasText, PRELOAD_TIMEOUT_MS, preloadApp, type RenderedApp } from '../../../testing/render-app'
 import { P } from '../../core/identity/permissions'
 import type { PendingSubmission } from './pending-submission'
@@ -77,6 +77,7 @@ async function counter(server: Server = {}, url = '/pos/Q1') {
 const tile = (app: RenderedApp) => byText(app.root, 'button', /^Cà phê đen · M/)
 const newOrder = (app: RenderedApp) => byText(app.root, 'button', 'Đơn mới') as HTMLButtonElement
 const notice = (app: RenderedApp) => app.root.querySelector<HTMLElement>('[data-testid="pending-notice"]')
+const noticeShown = (app: RenderedApp) => part(app.root, '[data-testid="pending-notice"]')
 const dialogs = () => document.querySelectorAll('[role="dialog"]')
 
 async function addCoffee(app: RenderedApp) {
@@ -105,13 +106,11 @@ describe('a submission whose answer never came', () => {
     const firstLineKey = first.sent.line?.[0]?.idempotencyKey
 
     TestBed.resetTestingModule()
-    document.body.querySelectorAll('.cdk-overlay-container').forEach((overlay) => overlay.remove())
+    for (const overlay of document.body.querySelectorAll('.cdk-overlay-container')) {
+      overlay.remove()
+    }
     const again = await counter()
-    const banner = await findBy(again.app, () => {
-      const found = notice(again.app)
-      expect(found).not.toBeNull()
-      return found as HTMLElement
-    })
+    const banner = await findBy(again.app, () => noticeShown(again.app))
     expect(again.sent.line).toBeUndefined()
     await click(again.app, byText(banner, 'button', 'Gửi lại'))
     await findBy(again.app, () => {
@@ -129,7 +128,7 @@ describe('a submission whose answer never came', () => {
   it('is recorded before each request, while it is still in flight', async () => {
     const creating = held(order(1n))
     const adding = held(order(2n, [line]))
-    const { app, sent } = await counter({ create: creating.answer as () => object, add: adding.answer as () => object })
+    const { app, sent } = await counter({ create: creating.answer, add: adding.answer })
     await addCoffee(app)
     await findBy(app, () => {
       expect(sent.order).toHaveLength(1)
@@ -223,10 +222,10 @@ describe('a submission that cannot be sent again', () => {
     const { app, sent } = await counter()
     const banner = await findBy(app, () => {
       expect(hasText(notice(app) ?? app.root, reason)).toBe(true)
-      return notice(app) as HTMLElement
+      return noticeShown(app)
     })
     expect(allByText(banner, 'button', 'Gửi lại')).toHaveLength(0)
-    expect(hasText(banner, 'Cà phê đen')).toBe(change.hasOwnProperty('userId') === false)
+    expect(hasText(banner, 'Cà phê đen')).toBe(!('userId' in change))
     await click(app, byText(banner, 'button', 'Bỏ lần thêm này'))
     const confirm = await findBy(app, () => dialogNamed(app, 'Bỏ lần thêm chưa xác nhận?', 'alertdialog'))
     await click(app, byText(confirm, 'button', 'Đã kiểm tra, bỏ'))
@@ -239,7 +238,7 @@ describe('a submission that cannot be sent again', () => {
   it('stays, and offers no resend, when the server says the key was used for something else', async () => {
     store()
     const { app } = await counter({ add: refused(Code.AlreadyExists) }, '/pos/Q1?order=o-1')
-    await click(app, byText(await findBy(app, () => notice(app) ?? byText(app.root, 'p', 'none')), 'button', 'Gửi lại'))
+    await click(app, byText(await findBy(app, () => noticeShown(app)), 'button', 'Gửi lại'))
     await findBy(app, () => {
       expect(hasText(notice(app) ?? app.root, 'với nội dung khác')).toBe(true)
     })
@@ -265,7 +264,7 @@ describe('a tab storage that cannot be used', () => {
   it('says an unreadable record has to be checked, without locking anything', async () => {
     sessionStorage.setItem('vs.pos.pending', '{')
     const { app } = await counter()
-    const banner = await findBy(app, () => notice(app) ?? byText(app.root, 'p', 'none'))
+    const banner = await findBy(app, () => noticeShown(app))
     expect(hasText(banner, 'Không đọc được lần gửi dở')).toBe(true)
     await click(app, byText(banner, 'button', 'Đã hiểu'))
     expect(notice(app)).toBeNull()

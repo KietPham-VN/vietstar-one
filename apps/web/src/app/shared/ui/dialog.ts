@@ -1,4 +1,5 @@
 import { Dialog as CdkDialog, type DialogRef } from '@angular/cdk/dialog'
+import { Overlay } from '@angular/cdk/overlay'
 import {
   ChangeDetectionStrategy,
   Component,
@@ -28,8 +29,10 @@ let nextId = 0
   template: `
     <ng-template #panel>
       <div
-        class="flex max-h-[calc(100svh-2rem)] flex-col overflow-hidden rounded-md border border-border bg-surface shadow-overlay"
-        [class]="width()"
+        class="flex flex-col overflow-hidden bg-surface shadow-overlay"
+        [class]="
+          sheet() ? 'h-(--vs-visual-height,100dvh) w-screen' : 'max-h-[calc(100svh-2rem)] rounded-md border border-border ' + width()
+        "
       >
         <div class="border-b border-border px-dialog py-4">
           <h2 [id]="titleId" class="text-headline-sm text-foreground">{{ title() }}</h2>
@@ -47,6 +50,7 @@ let nextId = 0
 })
 export class Dialog {
   private readonly dialog = inject(CdkDialog)
+  private readonly overlay = inject(Overlay)
   private readonly panel = viewChild.required<TemplateRef<unknown>>('panel')
   private ref: DialogRef | undefined
 
@@ -57,6 +61,8 @@ export class Dialog {
   readonly width = input('w-[min(32rem,calc(100vw-2rem))]')
   readonly scope = input<string>()
   readonly busy = input(false)
+  /** Fills the screen from the top, following the height the virtual keyboard leaves. */
+  readonly sheet = input(false)
   /** What gets focus on opening: the first focusable element, or a CSS selector (an action the user most likely takes). */
   readonly autoFocus = input('first-tabbable')
   /** The user closed the dialog (Escape, the backdrop, or the caller's own close button through `close`). */
@@ -96,6 +102,7 @@ export class Dialog {
       disableClose: true,
       panelClass: this.scope() ?? [],
       backdropClass: 'vs-dialog-backdrop',
+      positionStrategy: this.sheet() ? this.overlay.position().global().top('0').left('0') : undefined,
     })
     ref.keydownEvents.subscribe((event) => {
       if (event.key === 'Escape') {
@@ -105,6 +112,12 @@ export class Dialog {
     })
     ref.backdropClick.subscribe(() => {
       this.close()
+    })
+    // Back closes every CDK dialog without asking the component, which would then hold on to a dialog that is gone.
+    ref.closed.subscribe(() => {
+      if (this.ref !== ref) return
+      this.ref = undefined
+      this.closed.emit()
     })
     this.ref = ref
   }

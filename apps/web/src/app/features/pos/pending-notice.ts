@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
 import { Router, RouterLink } from '@angular/router'
-import { LucideTriangleAlert } from '@lucide/angular'
+import { LucideTriangleExclamationPoint } from '@lucide/angular'
 import { Code } from '@connectrpc/connect'
 import { ErrorAlert } from '../../shared/ui/alerts'
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog'
@@ -13,7 +13,7 @@ import { PosSubmission } from './pos-submission'
 @Component({
   selector: 'vs-pending-notice',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LucideTriangleAlert, ConfirmDialog, ErrorAlert],
+  imports: [RouterLink, LucideTriangleExclamationPoint, ConfirmDialog, ErrorAlert],
   template: `
     @if (submission.pending() && !submission.sending()) {
       @let pending = submission.pending()!;
@@ -22,7 +22,7 @@ import { PosSubmission } from './pos-submission'
         data-testid="pending-notice"
         class="flex flex-wrap items-center gap-pos-gap border-b border-warning bg-warning-container px-4 py-2 text-on-warning-container"
       >
-        <svg lucideTriangleAlert class="size-reading-icon shrink-0" aria-hidden="true"></svg>
+        <svg lucideTriangleExclamationPoint class="size-reading-icon shrink-0" aria-hidden="true"></svg>
         <div class="min-w-0 flex-1 basis-60">
           <p class="m-0 text-label-lg">Lần thêm chưa được xác nhận{{ submission.blocked() === 'user' ? '' : ': ' + pending.label }}</p>
           <p class="m-0 text-body-sm">{{ reason() }}</p>

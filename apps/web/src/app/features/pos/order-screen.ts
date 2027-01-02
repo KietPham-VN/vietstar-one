@@ -34,6 +34,7 @@ import { OrderPanel } from './order-panel'
 import { PosSession } from './pos-session'
 import { PosSubmission } from './pos-submission'
 import { PosTag } from './pos-tags'
+import { injectPhone, injectPhoneView } from './phone-view'
 
 /** Items whose name contains every word typed, ignoring case and Vietnamese diacritics. */
 export function matches(name: string, search: string): boolean {
@@ -69,11 +70,16 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
   selector: 'vs-order-screen',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, LucideSearch, QueryState, EmptyState, AddItemDialog, CashDialog, OrderPanel, PosTag],
-  host: { class: 'flex min-h-0 flex-1', '(document:keydown)': 'shortcut($event)' },
+  host: { class: 'relative flex min-h-0 flex-1 max-md:flex-col', '(document:keydown)': 'shortcut($event)' },
   template: `
-    <section class="flex min-h-0 min-w-0 flex-1 flex-col gap-pos-gap p-4" [class.pb-44]="!wide()" aria-label="Thực đơn">
+    <section
+      class="flex min-h-0 min-w-0 flex-1 flex-col gap-pos-gap p-4 max-md:p-2"
+      [class.pb-44]="!wide() && !phone()"
+      [attr.inert]="orderOpen() ? '' : null"
+      aria-label="Thực đơn"
+    >
       <div class="flex flex-wrap items-center gap-pos-gap">
-        <div class="flex min-w-0 flex-1 gap-pos-gap overflow-x-auto" role="group" aria-label="Danh mục">
+        <div class="flex min-w-0 flex-1 gap-pos-gap overflow-x-auto max-md:basis-full" role="group" aria-label="Danh mục">
           <button
             type="button"
             class="vs-button border"
@@ -95,7 +101,7 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
             </button>
           }
         </div>
-        <div class="relative w-56 max-w-full">
+        <div class="relative w-56 max-w-full max-md:order-first max-md:w-full">
           <svg lucideSearch class="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" aria-hidden="true"></svg>
           <label for="pos-search" class="sr-only">Tìm món (phím /)</label>
           <input
@@ -204,11 +210,16 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
         [busy]="adding()"
         [held]="!!submission.pending()"
         [wide]="wide()"
+        [phone]="phone()"
+        [expanded]="orderOpen()"
+        (toggled)="toggleOrder()"
+        [added]="added()"
         (startNew)="startNew()"
         (pay)="paying.set(true)"
       />
     }
     <vs-add-item-dialog
+      [sheet]="phone()"
       [open]="!!target()"
       [item]="target()?.item"
       [tapped]="target()?.variantId"
@@ -238,6 +249,8 @@ export class OrderScreen {
   readonly branch = input.required<Branch>()
   /** The order in the address, if any. */
   readonly orderId = input<string>()
+  /** The layer a phone shows over the menu, from the address. */
+  readonly view = input<string>()
 
   protected readonly vnd = formatVnd
   protected readonly wide = toSignal(
@@ -246,15 +259,24 @@ export class OrderScreen {
       .pipe(map((state) => state.matches)),
     { initialValue: true },
   )
+  protected readonly phone = injectPhone()
+  private readonly phoneView = injectPhoneView(this.view, this.orderId)
+  /** The lines are open on a portrait tablet; a phone keeps that in its address. */
+  private readonly unfolded = signal(false)
+  protected readonly orderOpen = computed(() => (this.phone() ? this.view() === 'order' : this.unfolded()))
+  /** On a phone, what the last confirmation added and to which ticket. */
+  protected readonly added = signal('')
   protected readonly canCollect = computed(() => this.currentUser.canAt(P.paymentsCollect, this.branch().id))
   /** A payment of the shown order has no answer yet (the POS session keeps it). */
   protected readonly recoverable = computed(() => {
     const order = this.order()
     return !!order && this.session.pendingCash()?.orderId === order.id
   })
-  protected readonly panelClass = computed(() =>
-    this.wide() ? 'w-[25rem] shrink-0 border-l border-border' : 'fixed inset-x-0 bottom-0 z-10 max-h-[70svh] border-t border-border',
-  )
+  protected readonly panelClass = computed(() => {
+    if (this.wide()) return 'w-[25rem] shrink-0 border-l border-border'
+    if (!this.phone()) return 'fixed inset-x-0 bottom-0 z-10 max-h-[70svh] border-t border-border'
+    return this.orderOpen() ? 'absolute inset-0 z-20' : 'shrink-0 border-t border-border'
+  })
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('search')
 
   protected readonly menu = injectQuery(() => ({ method: MenuService.method.getBranchMenu, input: { branchId: this.branch().id } }))
@@ -294,6 +316,18 @@ export class OrderScreen {
   /** For the order it was opened for only: another one in the address closes it. */
   protected readonly paying = linkedSignal({ source: () => this.orderId(), computation: () => false })
   constructor() {
+    // Back took the sheet's history entry away: the sheet goes with it. The other way round, a sheet that closed
+    // takes its entry along.
+    let sheet = false
+    effect(() => {
+      const shown = this.view() === 'item'
+      const target = this.target()
+      untracked(() => {
+        if (sheet && !shown) this.target.set(undefined)
+        else if (shown && !target) this.phoneView.close()
+        sheet = shown
+      })
+    })
     effect(() => {
       const order = this.loaded.data()?.order
       if (order) {
@@ -328,7 +362,15 @@ export class OrderScreen {
     if (this.order()?.paymentStatus === PaymentStatus.PAID) this.startNew()
     else if (this.orderId() && !this.order()) return
     this.addError.set(undefined)
+    this.added.set('')
     this.target.set({ item, variantId })
+    if (this.phone()) this.phoneView.open('item')
+  }
+
+  protected toggleOrder(): void {
+    if (!this.phone()) this.unfolded.update((open) => !open)
+    else if (this.orderOpen()) this.phoneView.close()
+    else this.phoneView.open('order')
   }
 
   protected async add(item: AddItem): Promise<void> {
@@ -349,6 +391,7 @@ export class OrderScreen {
         this.remember(order)
         this.session.report(undefined)
         if (this.outdated()) this.loaded.refetch()
+        this.added.set(`Đã thêm ${label} vào vé ${order.ticket}`)
       }
       this.target.set(undefined)
     } catch (error) {
@@ -364,7 +407,7 @@ export class OrderScreen {
     this.remember(order)
     // The user may have left meanwhile: the address of another branch or page takes no order of this one.
     if (this.destroyed.destroyed || this.branch().id !== branchId) return
-    await this.router.navigate([], { queryParams: { order: order.id }, replaceUrl: true })
+    await this.router.navigate([], { queryParams: { order: order.id }, queryParamsHandling: 'merge', replaceUrl: true })
   }
 
   /** Keeps `order` unless an answer already shown for the same order is newer. */
@@ -374,6 +417,8 @@ export class OrderScreen {
 
   protected startNew(): void {
     if (this.submission.pending()) return
+    this.phoneView.forget()
+    this.added.set('')
     this.latest.set(undefined)
     void this.router.navigate([], { queryParams: {}, replaceUrl: true })
   }

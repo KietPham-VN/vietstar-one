@@ -1,5 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
-import { type IsActiveMatchOptions, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
+import { DOCUMENT } from '@angular/common'
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject } from '@angular/core'
+import { toSignal } from '@angular/core/rxjs-interop'
+import { type IsActiveMatchOptions, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
+import { filter, map } from 'rxjs'
 import { LucideLogOut, LucideWifiOff } from '@lucide/angular'
 import { branchClock, DEFAULT_TIME_ZONE, shiftStart } from '../../core/operations/shift-time'
 import { CurrentUser } from '../../core/session/current-user'
@@ -10,18 +13,35 @@ import { ErrorState } from '../../shared/ui/states'
 import { PosSession } from './pos-session'
 import { PosSubmission } from './pos-submission'
 
+/** Keeps `--vs-visual-height` at the height the virtual keyboard leaves, which `svh` does not follow everywhere. */
+function followVisualViewport(document: Document, destroyed: DestroyRef): void {
+  const viewport = document.defaultView?.visualViewport
+  if (!viewport) return
+  const style = document.documentElement.style
+  const follow = () => {
+    // A pinch zoom shrinks the visual viewport too; the layout does not follow that.
+    if (viewport.scale === 1) style.setProperty('--vs-visual-height', `${viewport.height}px`)
+  }
+  follow()
+  viewport.addEventListener('resize', follow)
+  destroyed.onDestroy(() => {
+    viewport.removeEventListener('resize', follow)
+    style.removeProperty('--vs-visual-height')
+  })
+}
+
 /**
  * The POS frame (DESIGN.md "POS screens", W8 §3): no sidebar, a 48 px bar with the branch, the signed-in employee, the
  * open shift with the day it started, and the way back, in the POS scale. Below 1024 px the branch, employee and shift
  * take a line of their own above the bar. Long names wrap and the bar grows: a hint on them would need a mouse. Below
- * 768 px it says the screen is too small.
+ * 768 px selling has a phone layout; preparation and the order history say the screen is too small.
  */
 @Component({
   selector: 'vs-pos-frame',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, RouterLink, RouterLinkActive, LucideLogOut, LucideWifiOff, SkipLink, PendingLink, RouteReveal, ErrorState],
   providers: [PosSession, PosSubmission],
-  host: { class: 'vs-pos flex h-svh flex-col overflow-hidden bg-background text-foreground' },
+  host: { class: 'vs-pos flex h-(--vs-visual-height,100svh) flex-col overflow-hidden bg-background text-foreground' },
   template: `
     <a
       href="#main"
@@ -52,7 +72,7 @@ import { PosSubmission } from './pos-submission'
       </div>
       @if (session.branch(); as branch) {
         @if (modes() > 1) {
-          <nav class="flex gap-2" aria-label="Chế độ quầy">
+          <nav class="flex flex-wrap gap-2" aria-label="Chế độ quầy">
             @if (canSell()) {
               <a
                 class="vs-button vs-button-ghost vs-button-sm"
@@ -89,7 +109,7 @@ import { PosSubmission } from './pos-submission'
         }
       }
       <span class="flex-1 lg:hidden"></span>
-      <span class="text-body-sm text-muted tabular-nums" aria-label="Giờ hiện tại">{{ clockNow() }}</span>
+      <span class="text-body-sm text-muted tabular-nums max-md:hidden" aria-label="Giờ hiện tại">{{ clockNow() }}</span>
       <a class="vs-button vs-button-ghost vs-button-sm my-0.5 lg:my-0" routerLink="/dashboard" vsPendingLink
         ><svg lucideLogOut aria-hidden="true"></svg>Thoát POS</a
       >
@@ -101,10 +121,17 @@ import { PosSubmission } from './pos-submission'
         <button type="button" class="vs-button vs-button-secondary vs-button-sm" (click)="retry()">Thử lại</button>
       </div>
     }
-    <p class="m-6 text-body-md text-muted md:hidden">
-      Màn hình quá nhỏ cho quầy POS. Hãy dùng máy tính bảng hoặc máy tính có chiều rộng từ 768 px.
-    </p>
-    <main id="main" tabindex="-1" class="hidden min-h-0 flex-1 flex-col overflow-y-auto focus:outline-none md:flex">
+    @if (wideOnly()) {
+      <p class="m-6 text-body-md text-muted md:hidden">
+        Màn hình quá nhỏ cho trang này. Hãy dùng máy tính bảng hoặc máy tính có chiều rộng từ 768 px.
+      </p>
+    }
+    <main
+      id="main"
+      tabindex="-1"
+      class="min-h-0 flex-1 flex-col overflow-y-auto focus:outline-none"
+      [class]="wideOnly() ? 'hidden md:flex' : 'flex'"
+    >
       @if (currentUser.error(); as error) {
         <div class="mx-auto max-w-lg p-8"><vs-error-state [error]="error" (retry)="reloadUser()" /></div>
       } @else {
@@ -116,6 +143,16 @@ import { PosSubmission } from './pos-submission'
 export class PosFrame {
   protected readonly session = inject(PosSession)
   protected readonly currentUser = inject(CurrentUser)
+  private readonly router = inject(Router)
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+    ),
+    { initialValue: this.router.url },
+  )
+  /** Preparation and the order history are not laid out for a phone; choosing a branch and selling are. */
+  protected readonly wideOnly = computed(() => /^\/pos\/[^/?]+\/(preparation|orders)(\?|$)/.test(this.url()))
   /** The modes offered at the branch shown (ADR 0014); before a branch is known, those held anywhere. */
   protected readonly canSell = computed(() => this.session.mayOpen('sell', this.branchId()))
   protected readonly canPrepare = computed(() => this.session.mayOpen('prepare', this.branchId()))
@@ -145,6 +182,7 @@ export class PosFrame {
     // A successful retry of the user (or an access change) runs the page's guard again: a page refused while the user
     // could not be loaded opens once they can.
     rematchOnPermissionChange()
+    followVisualViewport(inject(DOCUMENT), inject(DestroyRef))
   }
 
   protected retry(): void {

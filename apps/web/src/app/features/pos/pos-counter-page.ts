@@ -39,7 +39,7 @@ import { PosSession } from './pos-session'
               />
             </div>
           } @else {
-            <vs-order-screen [branch]="current" [orderId]="order()" />
+            <vs-order-screen [branch]="current" [orderId]="order()" [view]="view()" />
           }
         } @else {
           <div class="mx-auto max-w-lg space-y-4 p-8">
@@ -61,6 +61,8 @@ export class PosCounterPage {
   readonly branch = input.required<string>()
   /** The `order` query parameter: the order being taken. */
   readonly order = input<string>()
+  /** The `view` query parameter: the layer a phone shows over the menu. */
+  readonly view = input<string>()
   protected readonly canOpen = computed(() => {
     const branch = this.session.branch()
     return !!branch && this.currentUser.canAt(P.shiftsOpen, branch.id)
