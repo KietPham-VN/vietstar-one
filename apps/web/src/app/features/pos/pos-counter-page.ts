@@ -6,6 +6,7 @@ import { QueryState } from '../../shared/ui/query-state'
 import { EmptyState } from '../../shared/ui/states'
 import { OpenShift } from './open-shift'
 import { OrderScreen } from './order-screen'
+import { PendingNotice } from './pending-notice'
 import { PosSession } from './pos-session'
 
 /**
@@ -15,11 +16,12 @@ import { PosSession } from './pos-session'
 @Component({
   selector: 'vs-pos-counter-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, QueryState, EmptyState, OpenShift, OrderScreen],
+  imports: [RouterLink, QueryState, EmptyState, OpenShift, OrderScreen, PendingNotice],
   host: { class: 'flex min-h-0 flex-1 flex-col' },
   template: `
     <vs-query-state class="flex min-h-0 flex-1 flex-col" [query]="session.counter">
       <ng-template>
+        <vs-pending-notice [branchCode]="branch()" />
         @if (session.branch(); as current) {
           @if (!session.shift()) {
             @if (canOpen()) {
@@ -37,7 +39,7 @@ import { PosSession } from './pos-session'
               />
             </div>
           } @else {
-            <vs-order-screen [branch]="current" [orderId]="order()" />
+            <vs-order-screen [branch]="current" [orderId]="order()" [view]="view()" />
           }
         } @else {
           <div class="mx-auto max-w-lg space-y-4 p-8">
@@ -59,6 +61,8 @@ export class PosCounterPage {
   readonly branch = input.required<string>()
   /** The `order` query parameter: the order being taken. */
   readonly order = input<string>()
+  /** The `view` query parameter: the layer a phone shows over the menu. */
+  readonly view = input<string>()
   protected readonly canOpen = computed(() => {
     const branch = this.session.branch()
     return !!branch && this.currentUser.canAt(P.shiftsOpen, branch.id)

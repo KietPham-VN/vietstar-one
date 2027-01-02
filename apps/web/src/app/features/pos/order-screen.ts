@@ -21,10 +21,9 @@ import type { Branch } from '@vietstar/api-client/operations/branches'
 import { type BranchMenuItem, MenuService } from '@vietstar/api-client/operations/menu'
 import { type Order, OrderService, PaymentStatus } from '@vietstar/api-client/operations/orders'
 import { map } from 'rxjs'
-import { fingerprintOf } from '../../core/forms/idempotency'
 import { P } from '../../core/identity/permissions'
 import { formatVnd } from '../../core/operations/values'
-import { injectMutation, injectQuery, withdraws } from '../../core/query/query'
+import { injectQuery, withdraws } from '../../core/query/query'
 import { QueryClient } from '../../core/query/query-client'
 import { CurrentUser } from '../../core/session/current-user'
 import { QueryState } from '../../shared/ui/query-state'
@@ -33,7 +32,9 @@ import { type AddItem, AddItemDialog } from './add-item-dialog'
 import { CashDialog } from './cash-dialog'
 import { OrderPanel } from './order-panel'
 import { PosSession } from './pos-session'
+import { PosSubmission } from './pos-submission'
 import { PosTag } from './pos-tags'
+import { injectPhone, injectPhoneView } from './phone-view'
 
 /** Items whose name contains every word typed, ignoring case and Vietnamese diacritics. */
 export function matches(name: string, search: string): boolean {
@@ -69,11 +70,16 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
   selector: 'vs-order-screen',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, LucideSearch, QueryState, EmptyState, AddItemDialog, CashDialog, OrderPanel, PosTag],
-  host: { class: 'flex min-h-0 flex-1', '(document:keydown)': 'shortcut($event)' },
+  host: { class: 'relative flex min-h-0 flex-1 max-md:flex-col', '(document:keydown)': 'shortcut($event)' },
   template: `
-    <section class="flex min-h-0 min-w-0 flex-1 flex-col gap-pos-gap p-4" [class.pb-44]="!wide()" aria-label="Thực đơn">
+    <section
+      class="flex min-h-0 min-w-0 flex-1 flex-col gap-pos-gap p-4 max-md:p-2"
+      [class.pb-44]="!wide() && !phone()"
+      [attr.inert]="phone() && orderOpen() ? '' : null"
+      aria-label="Thực đơn"
+    >
       <div class="flex flex-wrap items-center gap-pos-gap">
-        <div class="flex min-w-0 flex-1 gap-pos-gap overflow-x-auto" role="group" aria-label="Danh mục">
+        <div class="flex min-w-0 flex-1 gap-pos-gap overflow-x-auto max-md:basis-full" role="group" aria-label="Danh mục">
           <button
             type="button"
             class="vs-button border"
@@ -95,7 +101,7 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
             </button>
           }
         </div>
-        <div class="relative w-56 max-w-full">
+        <div class="relative w-56 max-w-full max-md:order-first max-md:w-full">
           <svg lucideSearch class="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" aria-hidden="true"></svg>
           <label for="pos-search" class="sr-only">Tìm món (phím /)</label>
           <input
@@ -119,7 +125,7 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
             />
           }
           <ul
-            class="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] content-start gap-pos-gap overflow-y-auto"
+            class="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] content-start gap-pos-gap overflow-y-auto max-md:auto-rows-max"
             aria-label="Món"
             data-tiles
           >
@@ -190,7 +196,11 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
             <vs-empty-state title="Không tìm thấy đơn hàng" description="Đơn trong địa chỉ không còn mở tại chi nhánh này." />
           </ng-template>
         </vs-query-state>
-        <div class="p-3"><button type="button" class="vs-button vs-button-secondary w-full" (click)="startNew()">Đơn mới</button></div>
+        <div class="p-3">
+          <button type="button" class="vs-button vs-button-secondary w-full" [disabled]="!!submission.pending()" (click)="startNew()">
+            Đơn mới
+          </button>
+        </div>
       </section>
     } @else {
       <vs-order-panel
@@ -202,12 +212,18 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
         [outdated]="outdated()"
         (retry)="loaded.refetch()"
         [busy]="adding()"
+        [held]="!!submission.pending()"
         [wide]="wide()"
+        [phone]="phone()"
+        [expanded]="orderOpen()"
+        (toggled)="toggleOrder()"
+        [added]="added()"
         (startNew)="startNew()"
         (pay)="paying.set(true)"
       />
     }
     <vs-add-item-dialog
+      [sheet]="phone()"
       [open]="!!target()"
       [item]="target()?.item"
       [tapped]="target()?.variantId"
@@ -237,6 +253,8 @@ export class OrderScreen {
   readonly branch = input.required<Branch>()
   /** The order in the address, if any. */
   readonly orderId = input<string>()
+  /** The layer a phone shows over the menu, from the address. */
+  readonly view = input<string>()
 
   protected readonly vnd = formatVnd
   protected readonly wide = toSignal(
@@ -245,15 +263,24 @@ export class OrderScreen {
       .pipe(map((state) => state.matches)),
     { initialValue: true },
   )
+  protected readonly phone = injectPhone()
+  private readonly phoneView = injectPhoneView(this.view, this.orderId)
+  /** The lines are open on a portrait tablet; a phone keeps that in its address. */
+  private readonly unfolded = signal(false)
+  protected readonly orderOpen = computed(() => (this.phone() ? this.view() === 'order' : this.unfolded()))
+  /** On a phone, what the last confirmation added and to which ticket. */
+  protected readonly added = signal('')
   protected readonly canCollect = computed(() => this.currentUser.canAt(P.paymentsCollect, this.branch().id))
   /** A payment of the shown order has no answer yet (the POS session keeps it). */
   protected readonly recoverable = computed(() => {
     const order = this.order()
     return !!order && this.session.pendingCash()?.orderId === order.id
   })
-  protected readonly panelClass = computed(() =>
-    this.wide() ? 'w-[25rem] shrink-0 border-l border-border' : 'fixed inset-x-0 bottom-0 z-10 max-h-[70svh] border-t border-border',
-  )
+  protected readonly panelClass = computed(() => {
+    if (this.wide()) return 'w-[25rem] shrink-0 border-l border-border'
+    if (!this.phone()) return 'fixed inset-x-0 bottom-0 z-10 max-h-[70svh] border-t border-border'
+    return this.orderOpen() ? 'absolute inset-0 z-20' : 'shrink-0 border-t border-border'
+  })
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('search')
 
   protected readonly menu = injectQuery(() => ({ method: MenuService.method.getBranchMenu, input: { branchId: this.branch().id } }))
@@ -287,21 +314,25 @@ export class OrderScreen {
     source: () => this.branch().id,
     computation: () => undefined,
   })
-  protected readonly adding = signal(false)
+  protected readonly submission = inject(PosSubmission)
+  protected readonly adding = this.submission.sending
   protected readonly addError = signal<unknown>(undefined)
   /** For the order it was opened for only: another one in the address closes it. */
   protected readonly paying = linkedSignal({ source: () => this.orderId(), computation: () => false })
-  private readonly createOrder = injectMutation(OrderService.method.createOrder)
-  private readonly addLine = injectMutation(OrderService.method.addOrderLine)
-  /**
-   * Kept by the POS session, not the screen: a line whose answer was lost keeps its key, through a closed and reopened
-   * sheet and a replaced screen, so adding it again returns the line already added; a confirmed or refused line, or a
-   * different one, gets a new key. The same holds for the order the first line creates.
-   */
-  private readonly lineKey = this.session.key('line')
-  private readonly orderKey = this.session.key('order')
-
   constructor() {
+    // Back took the sheet's history entry away: the sheet goes with it. The other way round, a sheet that closed
+    // takes its entry along.
+    let sheet = false
+    effect(() => {
+      const shown = this.view() === 'item'
+      const target = this.target()
+      untracked(() => {
+        // A line on its way keeps its sheet, which shows how it ended.
+        if (sheet && !shown && !this.adding()) this.target.set(undefined)
+        else if (shown && !target) this.phoneView.close()
+        sheet = shown
+      })
+    })
     effect(() => {
       const order = this.loaded.data()?.order
       if (order) {
@@ -330,52 +361,71 @@ export class OrderScreen {
 
   protected choose(item: BranchMenuItem, variantId?: string): void {
     // Sold out at the branch: shown, but the server would refuse the line.
-    if (item.soldOut) return
+    // Nor is anything added while a line is unanswered.
+    if (item.soldOut || this.submission.pending()) return
     // A paid order takes no more lines: the next item starts a new order.
-    if (this.order()?.paymentStatus === PaymentStatus.PAID) this.startNew()
-    else if (this.orderId() && !this.order()) return
+    const paid = this.order()?.paymentStatus === PaymentStatus.PAID
+    const fresh = paid ? this.startNew() : undefined
+    if (!paid && this.orderId() && !this.order()) return
     this.addError.set(undefined)
+    this.added.set('')
     this.target.set({ item, variantId })
+    if (!this.phone()) return
+    // The sheet's history entry goes on top of the counter's: pushed once the paid order has left the address.
+    if (!fresh) this.phoneView.open('item')
+    else
+      void fresh.then(() => {
+        if (this.target()) this.phoneView.open('item')
+      })
+  }
+
+  protected toggleOrder(): void {
+    if (!this.phone()) this.unfolded.update((open) => !open)
+    else if (this.orderOpen()) this.phoneView.close()
+    else this.phoneView.open('order')
   }
 
   protected async add(item: AddItem): Promise<void> {
     // One confirmation adds one line: a second tap while it is sent, or just after the sheet closed, adds nothing.
-    if (this.adding() || !this.target()) return
-    this.adding.set(true)
+    const target = this.target()
+    if (this.adding() || !target) return
     this.addError.set(undefined)
+    const branchId = this.branch().id
+    // In one order whatever the order of the taps, so the same choice confirmed again is a retry.
+    const modifierIds = item.modifierIds.toSorted((a, b) => a.localeCompare(b))
+    const line = { variantId: item.variantId, quantity: item.quantity, note: item.note, modifierIds }
+    const variant = target.item.variants.find((v) => v.variantId === item.variantId)
+    const label = `${item.quantity} × ${target.item.name}${variant?.name ? ' · ' + variant.name : ''}`
     try {
-      const orderId = this.orderId() ?? (await this.newOrder())
-      // In one order whatever the order of the taps, so a retry of the same choice keeps its idempotency key.
-      const modifierIds = item.modifierIds.toSorted((a, b) => a.localeCompare(b))
-      const input = { orderId, variantId: item.variantId, quantity: item.quantity, note: item.note, modifierIds }
-      const response = await this.lineKey.run(fingerprintOf(input), (idempotencyKey) => this.addLine.mutate({ ...input, idempotencyKey }))
-      this.remember(response.order)
-      this.session.report(undefined)
-      if (this.outdated()) this.loaded.refetch()
+      const order = await this.submission.submit(this.orderId(), line, label, (created) => this.show(created, branchId))
+      // Nothing sent: another line is unanswered, which the notice above says.
+      if (order) {
+        this.remember(order)
+        this.session.report(undefined)
+        if (this.outdated()) this.loaded.refetch()
+        this.added.set(`Đã thêm ${label} vào vé ${order.ticket}`)
+      }
       this.target.set(undefined)
     } catch (error) {
       this.addError.set(error)
       this.session.report(error)
+      // The open sheet says why; only a sheet that is gone leaves that to the notice.
+      if (this.target() && !this.destroyed.destroyed) {
+        this.submission.refused.set(undefined)
+        // Back during the send took the sheet's history entry: give it one, or the next Back leaves the counter.
+        if (this.phone() && this.view() !== 'item') this.phoneView.open('item')
+      }
       // Whether the line was added is unknown or refused: show the order as the server has it.
       if (this.orderId()) this.loaded.refetch()
-    } finally {
-      this.adding.set(false)
     }
   }
 
-  /** Creates the order the first line goes into, and puts it in the address. */
-  private async newOrder(): Promise<string> {
-    const input = { branchId: this.branch().id, label: '', attempt: this.session.orderAttempt }
-    const response = await this.orderKey.run(fingerprintOf(input), (idempotencyKey) =>
-      this.createOrder.mutate({ branchId: input.branchId, label: input.label, idempotencyKey }),
-    )
-    const order = response.order
-    if (!order) throw new Error('CreateOrder returned no order')
+  /** Puts the order the first line created in the address. */
+  private async show(order: Order, branchId: string): Promise<void> {
     this.remember(order)
     // The user may have left meanwhile: the address of another branch or page takes no order of this one.
-    if (this.destroyed.destroyed || this.branch().id !== input.branchId) return order.id
-    await this.router.navigate([], { queryParams: { order: order.id }, replaceUrl: true })
-    return order.id
+    if (this.destroyed.destroyed || this.branch().id !== branchId) return
+    await this.router.navigate([], { queryParams: { order: order.id }, queryParamsHandling: 'merge', replaceUrl: true })
   }
 
   /** Keeps `order` unless an answer already shown for the same order is newer. */
@@ -383,11 +433,12 @@ export class OrderScreen {
     if (order) this.latest.update((shown) => newerOrder(shown, order, order.id))
   }
 
-  protected startNew(): void {
-    if (this.adding()) return
-    this.session.orderAttempt = crypto.randomUUID()
+  protected startNew(): Promise<boolean> | undefined {
+    if (this.submission.pending()) return undefined
+    this.phoneView.forget()
+    this.added.set('')
     this.latest.set(undefined)
-    void this.router.navigate([], { queryParams: {}, replaceUrl: true })
+    return this.router.navigate([], { queryParams: {}, replaceUrl: true })
   }
 
   protected paid(): void {
@@ -396,7 +447,7 @@ export class OrderScreen {
 
   protected paymentClosed(paid: boolean): void {
     this.paying.set(false)
-    if (paid) this.startNew()
+    if (paid) void this.startNew()
     // A payment without an answer: show the order as the server has it (paid, if the payment was taken).
     else if (this.recoverable()) this.loaded.refetch()
   }

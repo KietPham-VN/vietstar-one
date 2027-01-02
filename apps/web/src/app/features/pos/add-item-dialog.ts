@@ -44,6 +44,7 @@ export function initialSize(item: BranchMenuItem, tapped: string | undefined): s
       [open]="open()"
       [title]="item()?.name ?? ''"
       scope="vs-pos"
+      [sheet]="sheet()"
       [busy]="pending()"
       [autoFocus]="sizeKnown() ? '#add-item-form [aria-pressed=true]' : 'first-heading'"
       width="w-[min(36rem,calc(100vw-2rem))]"
@@ -161,7 +162,7 @@ export function initialSize(item: BranchMenuItem, tapped: string | undefined): s
           @if (pending()) {
             <span class="vs-spinner" aria-hidden="true"></span>
           }
-          <span class="truncate">{{ submitLabel() }}</span>
+          <span class="truncate max-md:whitespace-normal">{{ submitLabel() }}</span>
         </button>
       </ng-container>
     </vs-dialog>
@@ -172,6 +173,8 @@ export class AddItemDialog {
   /** The size tapped on the tile, if any. */
   readonly tapped = input<string>()
   readonly open = input.required<boolean>()
+  /** A phone: the dialog fills the screen. */
+  readonly sheet = input(false)
   readonly pending = input(false)
   readonly error = input<unknown>()
   readonly added = output<AddItem>()
