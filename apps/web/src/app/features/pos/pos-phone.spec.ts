@@ -100,6 +100,10 @@ describe('the counter on a phone', () => {
     const { app, sent } = await phone()
     await click(app, await findBy(app, () => byText(app.root, 'button', /^Cà phê đen/)))
     await findBy(app, () => dialogNamed(app, 'Cà phê đen'))
+    // Back once the sheet has its history entry.
+    await findBy(app, () => {
+      expect(url()).toContain('view=item')
+    })
     await back(app)
     await findBy(app, () => {
       expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0)

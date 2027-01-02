@@ -422,6 +422,89 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await expect(batchIn.getByRole('cell', { name: sourceBatch, exact: true })).toBeVisible()
 })
 
+// vietstar-one#270, in the shift and with the menu of the demonstration above.
+test('an order is taken on a phone, and a lost answer is not recorded twice', async ({ adminPage: page }) => {
+  test.setTimeout(180_000)
+  const tile = page.getByRole('button', { name: new RegExp(`^${ITEM} · M`) })
+  const sheet = page.getByRole('dialog', { name: ITEM })
+  const bar = page.getByTestId('order-bar')
+  const add = async (quantity: number, note: string) => {
+    await tile.click()
+    for (let i = 1; i < quantity; i++) await sheet.getByRole('button', { name: 'Thêm một' }).click()
+    await sheet.getByLabel('Ghi chú (không bắt buộc)').fill(note)
+    await sheet.getByRole('button', { name: `Thêm ${quantity} × ${ITEM} · M` }).click()
+  }
+  /** Nothing is wider than the screen, and every button and field shown is at least 44 px to touch. */
+  const fits = async (name: string) => {
+    const measured = await page.evaluate(() => ({
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      small: [...document.querySelectorAll<HTMLElement>('button, a.vs-button, input[type="search"]')]
+        .map((element) => ({ text: element.textContent.trim(), box: element.getBoundingClientRect() }))
+        .filter(({ box }) => box.width > 0 && box.height > 0 && (box.width < 44 || box.height < 44))
+        .map(({ text, box }) => `${text} ${Math.round(box.width)}×${Math.round(box.height)}`),
+    }))
+    expect(measured, name).toEqual({ overflow: 0, small: [] })
+    await check(page, `pos-phone-${name}`)
+  }
+
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 740 })
+    await page.goto(`/pos/${CODE}`)
+    await expect(tile).toBeVisible()
+    await fits(`menu-${width}`)
+    await page.getByRole('searchbox').fill('ca phe sua')
+    await tile.click()
+    await expect(sheet).toBeVisible()
+    await fits(`sheet-${width}`)
+    // Back closes the sheet and stays on the counter.
+    await page.goBack()
+    await expect(sheet).toHaveCount(0)
+    await expect(page).toHaveURL(new RegExp(`/pos/${CODE}$`))
+    await add(2, 'ít đá')
+    await expect(bar).toContainText(`Đã thêm 2 × ${ITEM} · M vào vé`)
+    await expect(bar).toContainText('2 món')
+    await expect(page.getByRole('searchbox')).toHaveValue('ca phe sua')
+    await add(1, '')
+    await expect(bar).toContainText('3 món')
+    await expect(bar).toContainText('87.000')
+    await bar.getByRole('button', { name: 'Xem đơn' }).click()
+    await expect(page.getByRole('list', { name: 'Các món trong đơn' }).getByRole('listitem')).toHaveCount(2)
+    await fits(`order-${width}`)
+    await page.goBack()
+    await expect(bar).toBeVisible()
+    await expect(page).toHaveURL(/\?order=[^&]+$/)
+  }
+
+  // The server records the line; its answer never arrives, and the page is reloaded.
+  let sent = 0
+  await page.route('**/AddOrderLine', async (route) => {
+    if (sent++ > 0) return route.continue()
+    await route.fetch()
+    await route.abort('connectionreset')
+  })
+  await add(1, 'mất mạng')
+  await expect(sheet.getByRole('alert')).toBeVisible()
+  await page.reload()
+  const notice = page.getByTestId('pending-notice')
+  await expect(notice).toContainText(ITEM)
+  await fits('pending-390')
+  await notice.getByRole('button', { name: 'Gửi lại' }).click()
+  await expect(notice).toHaveCount(0)
+  await expect(bar).toContainText('4 món')
+  await page.unroute('**/AddOrderLine')
+  expect(sent).toBe(2)
+
+  // The phone layout ends at 768 px.
+  await page.setViewportSize({ width: 767, height: 900 })
+  await expect(bar).toBeVisible()
+  await page.setViewportSize({ width: 768, height: 900 })
+  await expect(bar).toHaveCount(0)
+  await expect(page.getByTestId('order-total')).toHaveText('116.000')
+
+  await page.goto(`/pos/${CODE}/preparation`)
+  await expect(page.getByRole('listitem', { name: new RegExp(`2 ${ITEM}`) }).first()).toBeVisible()
+})
+
 test('operations screens follow the permissions of the signed-in user', async ({ adminPage: page, browser }) => {
   test.setTimeout(180_000)
   const roleName = uniqueUsername('e2e-pos-viewer')

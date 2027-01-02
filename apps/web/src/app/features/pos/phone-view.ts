@@ -54,7 +54,9 @@ export function injectPhoneView(view: Signal<string | undefined>, orderId: Signa
       void router.navigate([], { relativeTo: route, queryParams: { view: name }, queryParamsHandling: 'merge' })
     },
     close(): void {
-      if (!view()) return
+      // The address is asked too: Back closes a dialog before the router has read the new address, and a second step
+      // back would leave the counter.
+      if (!view() || !location.path().includes('view=')) return
       if (pushed) location.back()
       else replace({ view: null })
     },
