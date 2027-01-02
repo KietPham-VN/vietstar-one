@@ -16,6 +16,8 @@ namespace Vietstar.Catalog.Tests;
 /// <summary>Website leads: the anonymous form, resubmissions, the hourly quota, consent, staff marks and listing.</summary>
 public sealed class LeadTests
 {
+    private const string LeadEvents = "SELECT count(*) FROM outbox_events WHERE aggregate_type = 'catalog.lead'";
+
     [Fact]
     public async Task a_visitor_leaves_a_number_and_staff_see_it_with_its_consent_and_expiry()
     {
@@ -38,6 +40,46 @@ public sealed class LeadTests
         Assert.Equal(1, await h.CountAsync(
             "SELECT count(*) FROM audit_records WHERE action = 'catalog.lead.submitted' AND resource_type = 'catalog.lead' AND resource_id = $1 AND actor_id IS NULL",
             lead.Id));
+    }
+
+    [Fact]
+    public async Task each_new_lead_enqueues_one_event_that_carries_only_its_id()
+    {
+        await using var h = await CatalogHost.StartAsync();
+        await Leads.SubmitAsync(h, "An", "0901234567", "Máy xay");
+        // Absorbed, trapped and refused submissions add nothing.
+        await Leads.SubmitAsync(h, "An", "0901234567", "Máy xay");
+        await Leads.SubmitAsync(h, "Bot", "0912345678", trap: "https://spam.example");
+        await CodeAsync(() => Leads.SubmitAsync(h, "Chi", "0923456789", version: "1999-01-v0"));
+
+        var lead = Assert.Single(await Leads.ListAsync(h));
+        Assert.Equal(1, await h.CountAsync(
+            """
+            SELECT count(*) FROM outbox_events
+            WHERE event_type = 'catalog.lead.submitted' AND schema_version = 1 AND aggregate_type = 'catalog.lead'
+              AND aggregate_id = $1 AND aggregate_version = 1 AND payload = jsonb_build_object('lead_id', $1::text)
+            """, lead.Id));
+        Assert.Equal(1, await h.CountAsync(LeadEvents));
+
+        // A different need from the same number is a new lead with its own event.
+        await Leads.SubmitAsync(h, "An", "0901234567", "Máy pha");
+        Assert.Equal(2, await h.CountAsync(LeadEvents));
+    }
+
+    [Fact]
+    public async Task a_lead_whose_event_cannot_be_written_is_not_stored()
+    {
+        await using var h = await CatalogHost.StartAsync();
+        await h.ExecuteAsync("""
+            CREATE FUNCTION test_fail_event() RETURNS trigger LANGUAGE plpgsql AS
+            $$ BEGIN RAISE EXCEPTION 'injected outbox failure'; END $$
+            """);
+        await h.ExecuteAsync("CREATE TRIGGER test_fail_event BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION test_fail_event()");
+
+        Assert.Equal(ErrorCode.Infrastructure, await CodeAsync(() => Leads.SubmitAsync(h, "An", "0901234567")));
+
+        Assert.Equal(0, await h.CountAsync("SELECT count(*) FROM catalog_leads"));
+        Assert.Equal(0, await h.CountAsync("SELECT count(*) FROM audit_records WHERE resource_type = 'catalog.lead'"));
     }
 
     [Fact]
@@ -67,6 +109,7 @@ public sealed class LeadTests
         await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Leads.SubmitAsync(h, "Lê Chi", "0912345678", "Báo giá", version: version)));
         Assert.Single(await Leads.ListAsync(h));
         Assert.Equal(1, await h.CountAsync("SELECT count(*) FROM audit_records WHERE action = 'catalog.lead.submitted'"));
+        Assert.Equal(1, await h.CountAsync(LeadEvents));
     }
 
     [Fact]
@@ -89,6 +132,7 @@ public sealed class LeadTests
         Assert.Equal(5, outcomes.Count(o => o is null));
         Assert.All(outcomes.Where(o => o is not null), o => Assert.Equal(ErrorCode.ResourceExhausted, o));
         Assert.Equal(5, await h.CountAsync("SELECT count(*) FROM catalog_leads"));
+        Assert.Equal(5, await h.CountAsync(LeadEvents));
 
         // With the quota reached, a number already stored (an exact resubmission) and a new number get the same
         // refusal: the answer reveals nothing about which numbers were sent.
@@ -186,6 +230,33 @@ public sealed class LeadTests
         Assert.Null(cleared.ZaloCheckedAt);
         Assert.Null(cleared.ContactedAt);
         Assert.Equal(3, await h.CountAsync("SELECT count(*) FROM audit_records WHERE action = 'catalog.lead.updated' AND resource_id = $1", lead.Id));
+    }
+
+    [Fact]
+    public async Task an_unchanged_update_keeps_the_version_and_is_still_audited()
+    {
+        await using var h = await CatalogHost.StartAsync();
+        await Leads.SubmitAsync(h, "An", "0901234567");
+        var staff = await h.StaffAsync("lead.caller", P.LeadsRead, P.LeadsManage);
+        var reader = await h.StaffAsync("lead.reader", P.LeadsRead);
+        var lead = Assert.Single(await Leads.ListAsync(h));
+        var marked = await h.SendAsync<LeadView>(new UpdateLead(lead.Id, lead.Version, ZaloStatus.Found, Contacted: true), staff);
+        var updatedAt = await h.ScalarAsync<DateTime>("SELECT updated_at FROM catalog_leads WHERE id = $1", lead.Id);
+
+        var same = await h.SendAsync<LeadView>(new UpdateLead(lead.Id, marked.Version, ZaloStatus.Found, Contacted: true), h.Admin);
+
+        Assert.Equal(marked, same);
+        Assert.Equal(updatedAt, await h.ScalarAsync<DateTime>("SELECT updated_at FROM catalog_leads WHERE id = $1", lead.Id));
+        Assert.Equal(1L, await h.ScalarAsync<long>(
+            "SELECT count(*) FROM catalog_leads WHERE id = $1 AND zalo_checked_by = $2 AND contacted_by = $2",
+            lead.Id, staff.PrincipalIdOrNull!.Value.Value));
+        Assert.Equal(2, await h.CountAsync("SELECT count(*) FROM audit_records WHERE action = 'catalog.lead.updated' AND resource_id = $1", lead.Id));
+        // Refusals do not depend on whether anything would change.
+        Assert.Equal(ErrorCode.ConcurrencyConflict, await CodeAsync(() => h.SendAsync<LeadView>(new UpdateLead(lead.Id, lead.Version, ZaloStatus.Found, true), staff)));
+        Assert.Equal(ErrorCode.PermissionDenied, await CodeAsync(() => h.SendAsync<LeadView>(new UpdateLead(lead.Id, marked.Version, ZaloStatus.Found, true), reader)));
+        // Someone editing from the same version is not in conflict with the unchanged submission.
+        var changed = await h.SendAsync<LeadView>(new UpdateLead(lead.Id, marked.Version, ZaloStatus.NotFound, Contacted: true), staff);
+        Assert.Equal(marked.Version + 1, changed.Version);
     }
 
     [Fact]

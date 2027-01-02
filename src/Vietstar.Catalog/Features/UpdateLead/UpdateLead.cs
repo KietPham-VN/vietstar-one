@@ -13,6 +13,7 @@ namespace Vietstar.Catalog.Features.UpdateLead;
 /// <summary>
 /// Records what a staff member found: whether the number has a Zalo account, and whether someone has contacted the
 /// visitor. Each mark keeps who set it and when; setting a mark to the value it already has changes nothing of it.
+/// A command that changes neither mark leaves the lead and its version as they are, and is still audited.
 /// </summary>
 public sealed record UpdateLead(Guid Id, long ExpectedVersion, ZaloStatus Zalo, bool Contacted) : IAppCommand<LeadView>
 {
@@ -53,7 +54,7 @@ internal sealed class UpdateLeadHandler(DatabaseSession session, AuditLog audit,
                 contacted_by = CASE WHEN NOT $3 THEN NULL WHEN contacted_at IS NOT NULL THEN contacted_by ELSE $5 END,
                 version = version + 1,
                 updated_at = $4
-            WHERE id = $1
+            WHERE id = $1 AND (zalo_status <> $2 OR (contacted_at IS NOT NULL) <> $3)
             """))
         {
             update.Parameters.AddWithValue(command.Id);

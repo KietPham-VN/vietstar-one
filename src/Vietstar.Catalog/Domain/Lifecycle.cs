@@ -85,6 +85,13 @@ public static class CatalogEvents
     /// or note, because audit records are kept without limit while the lead itself is deleted.
     /// </summary>
     public const string LeadResourceType = "catalog.lead";
+
+    /// <summary>
+    /// A new website lead was stored. The payload is the lead's ID only; a subscriber reads the current lead, which
+    /// may have been erased or have expired by then.
+    /// </summary>
+    public const string LeadSubmitted = "catalog.lead.submitted";
+
     public const string AuditLeadSubmitted = "catalog.lead.submitted";
     public const string AuditLeadUpdated = "catalog.lead.updated";
     public const string AuditLeadErased = "catalog.lead.erased";

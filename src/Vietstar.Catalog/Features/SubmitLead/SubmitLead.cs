@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using FluentValidation;
 using Mediator;
 using Microsoft.Extensions.Logging;
@@ -42,7 +43,8 @@ internal sealed class SubmitLeadValidator : AbstractValidator<SubmitLead>
 internal sealed class SubmitLeadAuthorizer : AllowAnonymous<SubmitLead>;
 
 internal sealed partial class SubmitLeadHandler(
-    DatabaseSession session, AuditLog audit, IClock clock, LeadPolicy policy, ILogger<SubmitLeadHandler> logger)
+    DatabaseSession session, AuditLog audit, IRequestContext request, IClock clock, LeadPolicy policy,
+    ILogger<SubmitLeadHandler> logger)
     : ICommandHandler<SubmitLead, LeadSubmitted>
 {
     /// <summary>One transaction-level advisory lock serializes submissions: the quota and the resubmission check are atomic.</summary>
@@ -96,6 +98,10 @@ internal sealed partial class SubmitLeadHandler(
             await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         await audit.AppendAsync(CatalogEvents.AuditLeadSubmitted, CatalogEvents.LeadResourceType, id, cancellationToken).ConfigureAwait(false);
+        var aggregate = new AggregateRef(AggregateId.From(id), CatalogEvents.LeadResourceType, AggregateVersion.From(1));
+        session.Events.Record(
+            EventMetadata.Create(aggregate, CatalogEvents.LeadSubmitted, 1, request.Current, clock),
+            new JsonObject { ["lead_id"] = id.ToString() });
         return LeadSubmitted.Instance;
     }
 
