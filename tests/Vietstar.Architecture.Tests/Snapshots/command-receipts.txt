@@ -76,6 +76,8 @@ operations.shift.open
   {"id":"000000ad-0000-7000-8000-000000000001","branch_id":"000002fb-0000-7000-8000-000000000001","business_date":"2026-12-20","opened_at":"2026-12-20T08:30:15.123+00:00","opened_by":"00000316-0000-7000-8000-000000000001","opening_cash":1103,"cash_sales":1887,"expected_cash":1201,"participants":["0000010a-0000-7000-8000-000000000001"],"version":1742}
 operations.stock.receive
   {"id":"000000ad-0000-7000-8000-000000000001","branch_id":"000002fb-0000-7000-8000-000000000001","ingredient_id":"000000ce-0000-7000-8000-000000000001","type":"Type","quantity_milli":1366,"balance_after_milli":1679,"entered_quantity_milli":1077,"entered_unit":"gram","unit_cost_micro":1331,"source_type":"SourceType","source_id":"0000031e-0000-7000-8000-000000000001","source_line_id":"000000be-0000-7000-8000-000000000001","recipe_id":"00000305-0000-7000-8000-000000000001","occurred_at":"2026-12-20T08:30:15.123+00:00","recorded_at":"2026-12-20T08:30:15.123+00:00","actor_id":"000002a6-0000-7000-8000-000000000001","reference":"Reference","note":"Note","pack_unit_id":"000003cc-0000-7000-8000-000000000001","pack_factor_milli":1493}
+operations.stock.record_coffee_batch
+  "0000021d-0000-7000-8000-000000000001"
 operations.table.create
   {"id":"000000ad-0000-7000-8000-000000000001","branch_id":"000002fb-0000-7000-8000-000000000001","code":"Code","active":true,"version":1742}
 operations.table.set_active

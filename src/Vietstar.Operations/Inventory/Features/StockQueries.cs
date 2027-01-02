@@ -54,7 +54,8 @@ internal sealed class ListStockMovementsValidator : AbstractValidator<ListStockM
     public ListStockMovementsValidator()
     {
         RuleFor(x => x.PageSize).InclusiveBetween(1, 200);
-        RuleFor(x => x.Type).Must(t => t is null or StockMovementTypes.Receipt or StockMovementTypes.SaleConsumption);
+        RuleFor(x => x.Type).Must(t => t is null or StockMovementTypes.Receipt or StockMovementTypes.SaleConsumption
+            or StockMovementTypes.BatchConsumption or StockMovementTypes.BatchProduction);
     }
 }
 

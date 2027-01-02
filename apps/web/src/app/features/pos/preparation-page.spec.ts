@@ -59,7 +59,7 @@ interface Backend {
   hold: Record<string, Promise<void> | undefined>
   fail: boolean
   empty: boolean
-  start: Promise<void> | undefined
+  pending: Promise<void> | undefined
   /** The actions succeed (they are refused otherwise). */
   moves: boolean
   /** The first branch has a second order. */
@@ -75,7 +75,7 @@ async function open(initial: Partial<Backend> = {}, url = '/pos/Q1/preparation')
     hold: {},
     fail: false,
     empty: false,
-    start: undefined,
+    pending: undefined,
     moves: false,
     two: false,
     branches: undefined,
@@ -100,19 +100,19 @@ async function open(initial: Partial<Backend> = {}, url = '/pos/Q1/preparation')
         if (fail) throw new ConnectError('internal', Code.Internal)
         return { orders: state.empty ? [] : [board(branchId), ...(state.two ? [second()] : [])] }
       },
-      startLinePreparation: async (request) => {
-        answer('start', undefined)(request.lineId)
-        await state.start
-        if (!state.moves) throw new ConnectError('changed', Code.FailedPrecondition)
-        return { order: moved(request.lineId, LineStatus.PREPARING, 2n) }
-      },
-      markLinePrepared: (request) => {
+      markLinePrepared: async (request) => {
         answer('prepared', undefined)(request.lineId)
-        return { order: moved(request.lineId, LineStatus.PREPARED, 3n) }
+        await state.pending
+        if (!state.moves) throw new ConnectError('changed', Code.FailedPrecondition)
+        return { order: moved(request.lineId, LineStatus.PREPARED, 2n) }
+      },
+      markLineServed: (request) => {
+        answer('served', undefined)(request.lineId)
+        return { order: moved(request.lineId, LineStatus.SERVED, 3n) }
       },
     })
   })
-  return { app, sent, state, start: () => byText(app.root, 'button', 'Bắt đầu pha') as HTMLButtonElement }
+  return { app, sent, state, finish: () => byText(app.root, 'button', 'Pha xong') as HTMLButtonElement }
 }
 
 async function preparation(initial: Partial<Backend> = {}) {
@@ -127,18 +127,18 @@ const EMPTY = 'Không có món nào cần pha'
 
 describe('the preparation list', () => {
   it('shows nothing of a branch once another is chosen, and gives no late refusal to it', async () => {
-    const { app, state, start } = await preparation()
+    const { app, state, finish } = await preparation()
     const [refusal, second] = [gate(), gate()]
-    state.start = refusal.promise
+    state.pending = refusal.promise
     state.hold['b-2'] = second.promise
-    start().click()
+    finish().click()
     void TestBed.inject(Router).navigateByUrl('/pos/Q2/preparation')
     await whileHeld(app, () => {
       expect(app.root.querySelector('.vs-skeleton, vs-loading-state')).not.toBeNull()
     })
     expect(hasText(app.root, 'Vé 11')).toBe(false)
     // How many there are is not known yet: the filters give no number.
-    expect(texts(app.root, '[aria-label="Lọc theo trạng thái"] button')).toEqual(['Tất cả', 'Chờ pha', 'Đang pha', 'Chờ giao'])
+    expect(texts(app.root, '[aria-label="Lọc theo trạng thái"] button')).toEqual(['Tất cả', 'Chờ pha', 'Chờ giao'])
     expect(hasText(app.root, 'Cập nhật')).toBe(false)
     second.open()
     await findBy(app, () => {
@@ -146,43 +146,43 @@ describe('the preparation list', () => {
     })
     refusal.open()
     await findBy(app, () => {
-      expect(start().disabled).toBe(false)
+      expect(finish().disabled).toBe(false)
     })
     expect(app.root.querySelector('vs-error-alert')).toBeNull()
   })
 
   it('takes no action on an old list, and reads it again on request', async () => {
-    const { app, sent, state, start } = await preparation()
+    const { app, sent, state, finish } = await preparation()
     state.fail = true
     await click(app, byText(app.root, 'button', 'Làm mới'))
     const notice = await findBy(app, () => byText(app.root, 'vs-outdated-notice', /Chưa cập nhật được/))
-    expect([hasText(app.root, 'Vé 11'), start().disabled]).toEqual([true, true])
+    expect([hasText(app.root, 'Vé 11'), finish().disabled]).toEqual([true, true])
     state.fail = false
     await click(app, byText(notice, 'button', 'Thử lại'))
     await findBy(app, () => {
-      expect(start().disabled).toBe(false)
+      expect(finish().disabled).toBe(false)
     })
-    expect(sent['start']).toBeUndefined()
+    expect(sent['prepared']).toBeUndefined()
     expect(sent['list']).toHaveLength(3)
   })
 
   it('takes one step for two taps 400 ms apart, and the next step a moment later', async () => {
-    const { app, sent, start } = await preparation({ moves: true })
+    const { app, sent, finish } = await preparation({ moves: true })
     const card = () => part(app.root, 'ul[aria-label="Món cần pha"] > li')
     const button = () => part(card(), 'button') as HTMLButtonElement
-    const look = start().className
-    await click(app, start())
-    await findBy(app, () => byText(card(), 'button', 'Pha xong'))
+    const look = finish().className
+    await click(app, finish())
+    await findBy(app, () => byText(card(), 'button', 'Đã giao khách'))
     await new Promise((resolve) => setTimeout(resolve, 400))
     await click(app, button())
-    expect([sent['start']?.length, sent['prepared']]).toEqual([1, undefined])
+    expect([sent['prepared']?.length, sent['served']]).toEqual([1, undefined])
     expect(button().className, 'another step looks different').not.toBe(look)
     await findBy(app, () => {
       expect(button().disabled).toBe(false)
     })
     await click(app, button())
-    await findBy(app, () => byText(card(), 'button', 'Đã giao khách'))
-    expect(sent['prepared']).toHaveLength(1)
+    await findBy(app, () => byText(card(), 'vs-preparation-tag', 'Đã giao khách'))
+    expect(sent['served']).toHaveLength(1)
   })
 
   it('keeps a card waiting its second when another card moves meanwhile', async () => {
@@ -193,11 +193,11 @@ describe('the preparation list', () => {
     }
     await click(app, button(0))
     await findBy(app, () => {
-      expect(button(0).textContent.trim()).toBe('Pha xong')
+      expect(button(0).textContent.trim()).toBe('Đã giao khách')
     })
     await click(app, button(1))
     await findBy(app, () => {
-      expect(button(1).textContent.trim()).toBe('Pha xong')
+      expect(button(1).textContent.trim()).toBe('Đã giao khách')
     })
     expect([button(0).disabled, button(1).disabled]).toEqual([true, true])
     await findBy(app, () => {

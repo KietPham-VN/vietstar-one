@@ -82,8 +82,9 @@ message Order {
 service OrderService {
   rpc CreateOrder(CreateOrderRequest) returns (CreateOrderResponse);
   rpc AddOrderLine(AddOrderLineRequest) returns (AddOrderLineResponse);
-  // Deducts the current recipe from the branch's stock, once.
+  // Starts preparation and deducts stock for clients that use a separate start step.
   rpc StartLinePreparation(StartLinePreparationRequest) returns (StartLinePreparationResponse);
+  // Completes a waiting or preparing line and deducts stock if preparation had not started.
   rpc MarkLinePrepared(MarkLinePreparedRequest) returns (MarkLinePreparedResponse);
   rpc MarkLineServed(MarkLineServedRequest) returns (MarkLineServedResponse);
   rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);

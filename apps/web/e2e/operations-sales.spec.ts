@@ -281,7 +281,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await expect(card.getByText('Đã thanh toán')).toBeVisible()
   await checkSizes(page, 'preparation', () => expect(card).toBeVisible())
   let answered = 0
-  await page.route('**/StartLinePreparation', async (route) => {
+  await page.route('**/MarkLinePrepared', async (route) => {
     if (answered++ === 0) {
       await route.fetch()
       await route.abort('connectionreset')
@@ -289,12 +289,12 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
       await route.continue()
     }
   })
-  await card.getByRole('button', { name: 'Bắt đầu pha' }).click()
+  await card.getByRole('button', { name: 'Pha xong' }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'Mất kết nối máy chủ' })).toBeVisible()
-  await card.getByRole('button', { name: 'Bắt đầu pha' }).click()
-  await expect(card.getByText('Đang pha')).toBeVisible()
+  await card.getByRole('button', { name: 'Pha xong' }).click()
+  await expect(card.getByText('Đã pha xong')).toBeVisible()
   await expect(page.getByRole('alert').filter({ hasText: 'Mất kết nối máy chủ' })).toHaveCount(0)
-  await page.unroute('**/StartLinePreparation')
+  await page.unroute('**/MarkLinePrepared')
   expect(answered).toBe(2)
 
   await page.goto(`/operations/stock?branch=${CODE}`)
@@ -338,9 +338,8 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await page.getByLabel('Từ ngày').press('Enter')
   await expect(history.getByRole('row').filter({ hasText: 'Pha chế' })).toHaveCount(1)
 
-  // 7. Mark prepared and served: gross sales 58.000, no prepayment left, each figure opens to its transactions.
+  // 7. Serve the prepared line: gross sales 58.000, no prepayment left, each figure opens to its transactions.
   await page.goto(`/pos/${CODE}/preparation`)
-  await card.getByRole('button', { name: 'Pha xong' }).click()
   await expect(card.getByText('Đã pha xong')).toBeVisible()
   await card.getByRole('button', { name: 'Đã giao khách' }).click()
   await expect(card.getByRole('button')).toHaveCount(0)
@@ -366,7 +365,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await expect(page.getByTestId('order-total')).toHaveText('29.000')
   await page.getByRole('link', { name: 'Pha chế' }).click()
   const owed = page.getByRole('listitem', { name: new RegExp(`1 ${ITEM}`) })
-  for (const action of ['Bắt đầu pha', 'Pha xong', 'Đã giao khách']) await owed.getByRole('button', { name: action }).click()
+  for (const action of ['Pha xong', 'Đã giao khách']) await owed.getByRole('button', { name: action }).click()
   await expect(owed.getByRole('button')).toHaveCount(0)
   await page.getByRole('link', { name: 'Lịch sử đơn' }).click()
   const orders = page.getByRole('list', { name: 'Đơn hàng' }).getByRole('listitem')
@@ -388,6 +387,37 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await page.goto(`/pos/${CODE}/orders?payment=unpaid`)
   await expect(page.getByText('Không có đơn nào')).toBeVisible()
   await check(page, 'pos-order-history-empty')
+
+  // Record a batch in the stock screen and trace both movements to the same batch.
+  const brewed = `Cà phê pha ${suffix}`
+  await page.goto('/operations/ingredients')
+  await page.getByRole('button', { name: 'Thêm nguyên liệu' }).click()
+  const ingredientDialog = page.getByRole('dialog', { name: 'Thêm nguyên liệu' })
+  await ingredientDialog.getByLabel('Tên nguyên liệu').fill(brewed)
+  await ingredientDialog.getByLabel('Loại').selectOption({ label: 'Bán thành phẩm' })
+  await ingredientDialog.getByLabel('Đơn vị cơ bản').selectOption({ label: 'Mi-li-lít (ml)' })
+  await ingredientDialog.getByRole('button', { name: 'Thêm nguyên liệu' }).click()
+  await expect(ingredientDialog).toHaveCount(0)
+  await page.goto(`/operations/stock?branch=${CODE}`)
+  await page.getByRole('link', { name: 'Ghi mẻ pha' }).click()
+  await page.getByLabel('Cà phê bột', { exact: true }).selectOption({ label: BEANS })
+  await page.getByLabel('Lượng bột đã dùng (g)').fill('40')
+  await page.getByLabel('Cà phê pha', { exact: true }).selectOption({ label: brewed })
+  await page.getByLabel('Lượng cà phê thu được (ml)').fill('90')
+  await checkSizes(page, 'operations-coffee-batch', () => expect(page.getByRole('button', { name: 'Ghi mẻ pha' })).toBeEnabled())
+  await page.getByRole('button', { name: 'Ghi mẻ pha' }).click()
+  await expect(page.getByText('Đã ghi mẻ pha cà phê.')).toBeVisible()
+  await page.getByRole('link', { name: 'Hủy' }).click()
+  await expect(balance(BEANS)).toContainText('4.906 g')
+  await expect(balance(brewed)).toContainText('90 ml')
+  await page.getByRole('button', { name: `Xem lịch sử kho của ${BEANS}` }).click()
+  const batchOut = history.getByRole('row').filter({ hasText: 'Xuất bột pha mẻ' })
+  await expect(batchOut).toContainText('-40 g')
+  const sourceBatch = await batchOut.getByText(/^Mẻ /).innerText()
+  await page.getByRole('button', { name: `Xem lịch sử kho của ${brewed}` }).click()
+  const batchIn = history.getByRole('row').filter({ hasText: 'Nhập cà phê pha' })
+  await expect(batchIn).toContainText('+90 ml')
+  await expect(batchIn.getByText(sourceBatch)).toBeVisible()
 })
 
 test('operations screens follow the permissions of the signed-in user', async ({ adminPage: page, browser }) => {

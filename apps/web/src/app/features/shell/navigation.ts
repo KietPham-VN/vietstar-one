@@ -215,7 +215,7 @@ const SECTIONS: readonly Section[] = [
     },
   },
   { ...recipes, pages: { ':id': 'Công thức của cỡ món', 'modifiers/:id': 'Công thức của tùy chọn' } },
-  { ...stock, pages: { receive: 'Nhập kho' } },
+  { ...stock, pages: { receive: 'Nhập kho', 'coffee-batch': 'Ghi mẻ pha cà phê' } },
   ...[profile, sessions, leads, site, audit, operationsAudit, ingredients, figures],
 ]
 

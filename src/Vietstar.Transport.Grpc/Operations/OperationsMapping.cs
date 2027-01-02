@@ -122,6 +122,8 @@ internal static class OperationsMapping
         V1.StockMovementType.Unspecified => null,
         V1.StockMovementType.Receipt => StockMovementTypes.Receipt,
         V1.StockMovementType.SaleConsumption => StockMovementTypes.SaleConsumption,
+        V1.StockMovementType.BatchConsumption => StockMovementTypes.BatchConsumption,
+        V1.StockMovementType.BatchProduction => StockMovementTypes.BatchProduction,
         _ => throw GrpcErrors.Invalid(),
     };
 
@@ -243,7 +245,13 @@ internal static class OperationsMapping
         Id = m.Id.ToString(),
         BranchId = m.BranchId.ToString(),
         IngredientId = m.IngredientId.ToString(),
-        Type = m.Type == StockMovementTypes.Receipt ? V1.StockMovementType.Receipt : V1.StockMovementType.SaleConsumption,
+        Type = m.Type switch
+        {
+            StockMovementTypes.Receipt => V1.StockMovementType.Receipt,
+            StockMovementTypes.BatchConsumption => V1.StockMovementType.BatchConsumption,
+            StockMovementTypes.BatchProduction => V1.StockMovementType.BatchProduction,
+            _ => V1.StockMovementType.SaleConsumption,
+        },
         Quantity = Quantity(m.QuantityMilli),
         BalanceAfter = Quantity(m.BalanceAfterMilli),
         EnteredQuantity = m.EnteredQuantityMilli is { } entered ? Quantity(entered) : null,

@@ -27,7 +27,7 @@ internal static class ClientRoutes
         "/operations/menu/modifier-groups/new", "/operations/menu/modifier-groups/:groupId",
         "/operations/ingredients",
         "/operations/recipes", "/operations/recipes/modifiers/:modifierId", "/operations/recipes/:variantId",
-        "/operations/stock", "/operations/stock/receive", "/operations/figures", "/operations/audit",
+        "/operations/stock", "/operations/stock/receive", "/operations/stock/coffee-batch", "/operations/figures", "/operations/audit",
         "/pos", "/pos/:branch", "/pos/:branch/orders", "/pos/:branch/preparation", "/pos/**",
     ], StringComparer.Ordinal);
 

@@ -52,6 +52,9 @@ const PLACEHOLDER_COLUMNS: readonly PlaceholderColumn[] = [
   ],
   template: `
     <vs-page-header title="Tồn kho" description="Tồn kho theo đơn vị cơ bản và lịch sử nhập kho, pha chế của chi nhánh.">
+      @if (canReceive() && canRecordBatch()) {
+        <a vsActions nz-button routerLink="/operations/stock/coffee-batch" [queryParams]="{ branch: selectedBranch()?.code }">Ghi mẻ pha</a>
+      }
       @if (canReceive()) {
         <a vsActions nz-button nzType="primary" routerLink="/operations/stock/receive" [queryParams]="{ branch: selectedBranch()?.code }"
           ><svg lucidePackagePlus class="size-4" aria-hidden="true"></svg>Nhập kho</a
@@ -158,6 +161,7 @@ export class StockPage {
     const branch = this.selectedBranch()
     return !!branch?.active && this.currentUser.canAt(P.stockReceive, branch.id)
   })
+  protected readonly canRecordBatch = computed(() => this.currentUser.can(P.ingredientsRead))
   /** Whether "Nhập kho" may appear once the branch is known; its place is kept until then. */
   protected readonly mayReceive = computed(() => this.currentUser.can(P.stockReceive))
   protected readonly balances = injectQuery(() => {

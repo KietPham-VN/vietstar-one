@@ -724,7 +724,7 @@ export const OrderService: GenService<{
     output: typeof AddOrderLineResponseSchema;
   },
   /**
-   * Deducts the current recipe from the branch's stock, once.
+   * Starts preparation and deducts stock for clients that use a separate start step.
    *
    * @generated from rpc vietstar.operations.v1.OrderService.StartLinePreparation
    */
@@ -734,6 +734,8 @@ export const OrderService: GenService<{
     output: typeof StartLinePreparationResponseSchema;
   },
   /**
+   * Completes a waiting or preparing line and deducts stock if preparation had not started.
+   *
    * @generated from rpc vietstar.operations.v1.OrderService.MarkLinePrepared
    */
   markLinePrepared: {

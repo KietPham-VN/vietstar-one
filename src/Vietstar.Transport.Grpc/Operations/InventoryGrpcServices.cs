@@ -74,6 +74,15 @@ public sealed class InventoryGrpcService(CallerAuthenticator auth, ISender sende
         return new() { Movement = Movement(movement) };
     }
 
+    public override async Task<V1.RecordCoffeeBatchResponse> RecordCoffeeBatch(V1.RecordCoffeeBatchRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var batch = await sender.Send(new RecordCoffeeBatch(
+            Id(request.BranchId), Id(request.GroundsId), Milli(request.Grounds), Id(request.BrewedCoffeeId),
+            Milli(request.BrewedCoffee), request.IdempotencyKey), context.CancellationToken);
+        return new() { BatchId = batch.ToString("D") };
+    }
+
     public override async Task<V1.ListStockBalancesResponse> ListStockBalances(V1.ListStockBalancesRequest request, ServerCallContext context)
     {
         await auth.CallerAsync(context, Csrf.Required);

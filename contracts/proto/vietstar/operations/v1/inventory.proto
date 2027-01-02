@@ -17,6 +17,7 @@ service InventoryService {
   rpc GetIngredientUse(GetIngredientUseRequest) returns (GetIngredientUseResponse);
 
   rpc ReceiveStock(ReceiveStockRequest) returns (ReceiveStockResponse);
+  rpc RecordCoffeeBatch(RecordCoffeeBatchRequest) returns (RecordCoffeeBatchResponse);
   rpc ListStockBalances(ListStockBalancesRequest) returns (ListStockBalancesResponse);
   rpc ListStockMovements(ListStockMovementsRequest) returns (ListStockMovementsResponse);
 }
@@ -147,7 +148,7 @@ message StockMovement {
   EnteredUnit entered_unit = 8;
   // Per base unit; set on receipts only.
   UnitCost unit_cost = 9;
-  // "stock_receipt" or "order".
+  // "stock_receipt", "order" or "coffee_batch".
   string source_type = 10;
   string source_id = 11;
   string source_line_id = 12;
@@ -166,6 +167,8 @@ enum StockMovementType {
   STOCK_MOVEMENT_TYPE_UNSPECIFIED = 0;
   STOCK_MOVEMENT_TYPE_RECEIPT = 1;
   STOCK_MOVEMENT_TYPE_SALE_CONSUMPTION = 2;
+  STOCK_MOVEMENT_TYPE_BATCH_CONSUMPTION = 3;
+  STOCK_MOVEMENT_TYPE_BATCH_PRODUCTION = 4;
 }
 
 // Negative balances are reported as they are.
@@ -195,6 +198,23 @@ message ReceiveStockRequest {
 
 message ReceiveStockResponse {
   StockMovement movement = 1;
+}
+
+message RecordCoffeeBatchRequest {
+  string branch_id = 1;
+  string grounds_id = 2;
+  // Actual grounds used, in thousandths of a gram.
+  Quantity grounds = 3;
+  string brewed_coffee_id = 4;
+  // Actual yield, in thousandths of a millilitre.
+  Quantity brewed_coffee = 5;
+  // Required. Resend the same key to retry an uncertain submission.
+  string idempotency_key = 6;
+}
+
+message RecordCoffeeBatchResponse {
+  // Source ID shared by the two stock movements.
+  string batch_id = 1;
 }
 
 message ListStockBalancesRequest {

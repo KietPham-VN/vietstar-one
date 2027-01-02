@@ -83,8 +83,7 @@ export function applyOrder(current: readonly PrepCard[], order: Order): PrepCard
 export const PREP_FILTERS = [
   // A line served from this screen stays in place, done, until the next refresh.
   { id: 'all', label: 'Tất cả', statuses: [LineStatus.CREATED, LineStatus.PREPARING, LineStatus.PREPARED, LineStatus.SERVED] },
-  { id: 'created', label: 'Chờ pha', statuses: [LineStatus.CREATED] },
-  { id: 'preparing', label: 'Đang pha', statuses: [LineStatus.PREPARING] },
+  { id: 'created', label: 'Chờ pha', statuses: [LineStatus.CREATED, LineStatus.PREPARING] },
   { id: 'prepared', label: 'Chờ giao', statuses: [LineStatus.PREPARED] },
 ] as const
 

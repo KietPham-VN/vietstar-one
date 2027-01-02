@@ -30,6 +30,8 @@ const TYPES = [
   { value: StockMovementType.UNSPECIFIED, code: '', label: 'Tất cả' },
   { value: StockMovementType.RECEIPT, code: 'receipt', label: 'Nhập kho' },
   { value: StockMovementType.SALE_CONSUMPTION, code: 'consumption', label: 'Pha chế' },
+  { value: StockMovementType.BATCH_CONSUMPTION, code: 'batch-out', label: 'Xuất bột pha mẻ' },
+  { value: StockMovementType.BATCH_PRODUCTION, code: 'batch-in', label: 'Nhập cà phê pha' },
 ] as const
 const COLUMNS: readonly SortColumn[] = [{ key: 'occurred_at', label: 'Thời điểm' }]
 
@@ -54,6 +56,7 @@ export function movementDetail(movement: StockMovement, unit: BaseUnit, packName
     const cost = movement.unitCost ? `${formatUnitCost(movement.unitCost.microVnd)} ₫/${baseUnitLabel(unit)}` : ''
     return [entered, cost, movement.reference].filter(Boolean).join(' · ')
   }
+  if (movement.sourceType === 'coffee_batch') return `Mẻ ${movement.sourceId}`
   return 'Pha chế món của đơn hàng'
 }
 
@@ -174,13 +177,13 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
                     <tr>
                       <td><vs-date-time [value]="row.movement.occurredAt" /></td>
                       <td>
-                        <nz-tag [nzColor]="row.receipt ? 'success' : 'processing'">{{ row.receipt ? 'Nhập kho' : 'Pha chế' }}</nz-tag>
+                        <nz-tag [nzColor]="row.increase ? 'success' : 'processing'">{{ row.label }}</nz-tag>
                       </td>
                       <td class="text-right whitespace-nowrap tabular-nums">{{ row.quantity }}</td>
                       <td class="text-right whitespace-nowrap tabular-nums">{{ row.balance }}</td>
                       <td class="text-body-sm text-muted">
                         {{ row.detail }}
-                        @if (!row.receipt && canReadOrders() && row.movement.sourceId) {
+                        @if (row.sale && canReadOrders() && row.movement.sourceId) {
                           <button
                             nz-button
                             nzType="link"
@@ -300,7 +303,9 @@ export class StockMovements {
       return {
         movement,
         at: movement.occurredAt ? dateTime.format(timestampDate(movement.occurredAt)) : '',
-        receipt: movement.type === StockMovementType.RECEIPT,
+        label: TYPES.find((type) => type.value === movement.type)?.label ?? '',
+        sale: movement.type === StockMovementType.SALE_CONSUMPTION,
+        increase: quantity > 0n,
         quantity: `${quantity > 0n ? '+' : ''}${formatQuantity(quantity, unit)}`,
         balance: formatQuantity(movement.balanceAfter?.milli ?? 0n, unit),
         detail: movementDetail(movement, unit, this.packNames().get(movement.packUnitId)),

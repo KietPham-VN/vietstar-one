@@ -79,6 +79,7 @@ public sealed class AuthorizationTests
         (P.IngredientsRead, new GetIngredientUse(f.Demo.Beans.Id)),
         (P.AuditRead, new ListOperationalAudit()),
         (P.StockReceive, new ReceiveStock(f.Branch, f.Demo.Beans.Id, 1_000, EnteredUnit.Gram, 0, now, null, null)),
+        (P.StockReceive, new RecordCoffeeBatch(f.Branch, f.Demo.Beans.Id, 40_000, f.Demo.Milk.Id, 90_000, "batch")),
         (P.StockRead, new ListStockBalances(f.Branch)),
         (P.StockRead, new ListStockMovements(f.Branch, f.Demo.Beans.Id)),
         (P.RecipesManage, new PublishRecipe(f.Demo.Medium.Id, [new(f.Demo.Beans.Id, 1_000, EnteredUnit.Gram)])),
@@ -226,7 +227,11 @@ public sealed class AuthorizationTests
         foreach (var (_, request) in Cases(f, h.Clock.UtcNow))
         {
             Assert.Equal(ErrorCode.Unauthenticated, await h.FailureOfAsync(request, Actor.Anonymous));
-            Assert.Equal(ErrorCode.PermissionDenied, await h.FailureOfAsync(request, service));
+            // A keyed command needs a staff principal to scope its receipt before the authorizer runs.
+            var serviceError = request is IIdempotentCommand { IdempotencyKey: not null }
+                ? ErrorCode.Unauthenticated
+                : ErrorCode.PermissionDenied;
+            Assert.Equal(serviceError, await h.FailureOfAsync(request, service));
         }
     }
 

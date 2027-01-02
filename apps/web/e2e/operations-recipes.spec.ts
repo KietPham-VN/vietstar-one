@@ -393,8 +393,8 @@ test('stock is received in packs, and a takeaway sale consumes the packaging', a
   // Preparation deducts the company recipe in force (version 2), with the cup and the lid of a takeaway order.
   await page.goto(`/pos/${CODE}/preparation`)
   const card = page.getByRole('listitem', { name: new RegExp(`1 ${ITEM}`) })
-  await card.getByRole('button', { name: 'Bắt đầu pha' }).click()
-  await expect(card.getByText('Đang pha')).toBeVisible()
+  await card.getByRole('button', { name: 'Pha xong' }).click()
+  await expect(card.getByText('Đã pha xong')).toBeVisible()
 
   await page.goto(`/operations/stock?branch=${CODE}`)
   await expect(balance(BEANS)).toContainText('4.980 g')

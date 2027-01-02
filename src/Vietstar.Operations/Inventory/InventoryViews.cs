@@ -80,4 +80,6 @@ public static class StockMovementTypes
 {
     public const string Receipt = "receipt";
     public const string SaleConsumption = "sale_consumption";
+    public const string BatchConsumption = "batch_consumption";
+    public const string BatchProduction = "batch_production";
 }

@@ -46,7 +46,13 @@ const ROLES: Record<string, Role> = {
   },
   inventory: {
     codes: template('inventory'),
-    pages: ['/operations/branches', '/operations/ingredients', '/operations/stock', '/operations/stock/receive'],
+    pages: [
+      '/operations/branches',
+      '/operations/ingredients',
+      '/operations/stock',
+      '/operations/stock/receive',
+      '/operations/stock/coffee-batch',
+    ],
     actions: [],
   },
   manager: {
@@ -65,6 +71,7 @@ const ROLES: Record<string, Role> = {
       '/operations/ingredients',
       '/operations/stock',
       '/operations/stock/receive',
+      '/operations/stock/coffee-batch',
       '/operations/figures',
       '/operations/audit',
     ],
@@ -93,6 +100,7 @@ const OPERATIONS_PAGES = [
   '/operations/recipes/modifiers/m-1',
   '/operations/stock',
   '/operations/stock/receive',
+  '/operations/stock/coffee-batch',
   '/operations/figures',
   '/operations/audit',
 ]
