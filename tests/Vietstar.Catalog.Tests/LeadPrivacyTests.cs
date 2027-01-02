@@ -66,9 +66,12 @@ public sealed class LeadPrivacyTests
             Assert.Equal(0L, await h.ScalarAsync<long>(
                 "SELECT count(*) FROM audit_records a WHERE strpos(row_to_json(a)::text, $1) > 0", secret));
             Assert.DoesNotContain(logs.Lines, line => line.Contains(secret, StringComparison.Ordinal));
+            Assert.Equal(0L, await h.ScalarAsync<long>(
+                "SELECT count(*) FROM outbox_events e WHERE strpos(row_to_json(e)::text, $1) > 0", secret));
         }
         Assert.Equal(0, await h.CountAsync("SELECT count(*) FROM catalog_leads"));
-        Assert.Equal(0, await h.CountAsync("SELECT count(*) FROM outbox_events WHERE aggregate_type = 'catalog.lead'"));
+        // The one accepted lead left one event; erasing it leaves only the opaque id there.
+        Assert.Equal(1, await h.CountAsync("SELECT count(*) FROM outbox_events WHERE aggregate_type = 'catalog.lead'"));
     }
 
     [Fact]
