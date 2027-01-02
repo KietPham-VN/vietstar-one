@@ -4,6 +4,7 @@ import { LucideTriangleExclamationPoint } from '@lucide/angular'
 import { Code } from '@connectrpc/connect'
 import { ErrorAlert } from '../../shared/ui/alerts'
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog'
+import { PosSession } from './pos-session'
 import { PosSubmission } from './pos-submission'
 
 /**
@@ -85,6 +86,7 @@ export class PendingNotice {
   private readonly router = inject(Router)
   private readonly destroyed = inject(DestroyRef)
   protected readonly submission = inject(PosSubmission)
+  private readonly session = inject(PosSession)
   /** The branch code of the page. */
   readonly branchCode = input.required<string>()
   protected readonly confirming = signal(false)
@@ -114,9 +116,12 @@ export class PendingNotice {
     const pending = this.submission.pending()
     try {
       // The order a first line creates goes into the address at once, whether or not the line then goes in.
-      await this.submission.resume((order) => this.open(order.id, pending?.branchCode))
+      const order = await this.submission.resume((created) => this.open(created.id, pending?.branchCode))
+      // The server answered: the unreachable banner of the first send goes.
+      if (order) this.session.report(undefined)
       if (pending?.orderId) await this.open(pending.orderId, pending.branchCode)
-    } catch {
+    } catch (error) {
+      this.session.report(error)
       // The failure shows in the notice, which the submission keeps unless the server refused the line.
     }
   }

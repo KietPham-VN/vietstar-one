@@ -126,6 +126,28 @@ describe('a submission whose answer never came', () => {
     })
   })
 
+  it('takes the unreachable banner away once it is resent', async () => {
+    let dropped = false
+    const { app } = await counter({
+      add: () => {
+        if (dropped) return order(2n, [line])
+        dropped = true
+        return lost()
+      },
+    })
+    await addCoffee(app)
+    const dialog = await findBy(app, () => dialogNamed(app, 'Cà phê đen'))
+    await click(app, byText(dialog.parentElement ?? dialog, 'button', 'Hủy'))
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Mất kết nối máy chủ')).toBe(true)
+    })
+    await click(app, byText(await findBy(app, () => noticeShown(app)), 'button', 'Gửi lại'))
+    await findBy(app, () => {
+      expect(notice(app)).toBeNull()
+      expect(hasText(app.root, 'Mất kết nối máy chủ')).toBe(false)
+    })
+  })
+
   it('is recorded before each request, while it is still in flight', async () => {
     const creating = held(order(1n))
     const adding = held(order(2n, [line]))
