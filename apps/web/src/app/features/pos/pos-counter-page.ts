@@ -6,6 +6,7 @@ import { QueryState } from '../../shared/ui/query-state'
 import { EmptyState } from '../../shared/ui/states'
 import { OpenShift } from './open-shift'
 import { OrderScreen } from './order-screen'
+import { PendingNotice } from './pending-notice'
 import { PosSession } from './pos-session'
 
 /**
@@ -15,11 +16,12 @@ import { PosSession } from './pos-session'
 @Component({
   selector: 'vs-pos-counter-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, QueryState, EmptyState, OpenShift, OrderScreen],
+  imports: [RouterLink, QueryState, EmptyState, OpenShift, OrderScreen, PendingNotice],
   host: { class: 'flex min-h-0 flex-1 flex-col' },
   template: `
     <vs-query-state class="flex min-h-0 flex-1 flex-col" [query]="session.counter">
       <ng-template>
+        <vs-pending-notice [branchCode]="branch()" />
         @if (session.branch(); as current) {
           @if (!session.shift()) {
             @if (canOpen()) {

@@ -81,12 +81,12 @@ import { PaymentTag, PreparationTag } from './pos-tags'
         <span class="text-headline-lg tabular-nums" data-testid="order-total">{{ outdated() ? '—' : vnd(order()?.totalVnd) }}</span>
       </div>
       <div class="flex gap-pos-gap">
-        <button type="button" class="vs-button vs-button-secondary" [disabled]="busy()" (click)="startNew.emit()">Đơn mới</button>
+        <button type="button" class="vs-button vs-button-secondary" [disabled]="busy() || held()" (click)="startNew.emit()">Đơn mới</button>
         @if (canCollect()) {
           <button
             type="button"
             class="vs-button vs-button-primary flex-1"
-            [disabled]="!(payable() || (paid() && recoverable())) || (outdated() && !recoverable()) || busy()"
+            [disabled]="!(payable() || (paid() && recoverable())) || (outdated() && !recoverable()) || busy() || held()"
             (click)="pay.emit()"
           >
             <svg lucideBanknote aria-hidden="true"></svg
@@ -105,6 +105,8 @@ export class OrderPanel {
   readonly recoverable = input(false)
   /** A command is running: no new order or payment until it has an answer. */
   readonly busy = input(false)
+  /** A line is unanswered: no new order or payment until it is. */
+  readonly held = input(false)
   /** From 1024 px: the panel is a column and its lines always show. */
   readonly wide = input(true)
   /** The order could not be read again: what it shows may be old, so no total and no new payment until it is. */

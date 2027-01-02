@@ -69,11 +69,6 @@ export class PosSession {
   /** Now, to the minute: the bar's clock and the preparation cards' waiting time. */
   readonly now = signal(Date.now())
   /**
-   * The order the counter creates next: renewed for each new order, and kept with the keys below, so a retry after a
-   * lost answer finds the order already created.
-   */
-  orderAttempt = crypto.randomUUID()
-  /**
    * The POS commands' idempotency keys, by purpose, kept as long as the POS is open rather than as long as a screen: a
    * failed branch, shift or user reload replaces the screen, and a command whose answer was lost must be sent again
    * with its first key (each key renews itself for any other input).
@@ -95,7 +90,7 @@ export class PosSession {
   private readonly rechecking = signal(false)
   private recheckStarted = false
 
-  /** The key of the POS command named `purpose` (`line`, `cash`, `open-shift`, a preparation line's action). */
+  /** The key of the POS command named `purpose` (`cash`, `open-shift`, a preparation line's action). */
   key(purpose: string): IdempotencyKey {
     let key = this.keys.get(purpose)
     if (!key) {

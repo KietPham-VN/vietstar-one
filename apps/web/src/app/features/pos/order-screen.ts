@@ -21,10 +21,9 @@ import type { Branch } from '@vietstar/api-client/operations/branches'
 import { type BranchMenuItem, MenuService } from '@vietstar/api-client/operations/menu'
 import { type Order, OrderService, PaymentStatus } from '@vietstar/api-client/operations/orders'
 import { map } from 'rxjs'
-import { fingerprintOf } from '../../core/forms/idempotency'
 import { P } from '../../core/identity/permissions'
 import { formatVnd } from '../../core/operations/values'
-import { injectMutation, injectQuery, withdraws } from '../../core/query/query'
+import { injectQuery, withdraws } from '../../core/query/query'
 import { QueryClient } from '../../core/query/query-client'
 import { CurrentUser } from '../../core/session/current-user'
 import { QueryState } from '../../shared/ui/query-state'
@@ -33,6 +32,7 @@ import { type AddItem, AddItemDialog } from './add-item-dialog'
 import { CashDialog } from './cash-dialog'
 import { OrderPanel } from './order-panel'
 import { PosSession } from './pos-session'
+import { PosSubmission } from './pos-submission'
 import { PosTag } from './pos-tags'
 
 /** Items whose name contains every word typed, ignoring case and Vietnamese diacritics. */
@@ -202,6 +202,7 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
         [outdated]="outdated()"
         (retry)="loaded.refetch()"
         [busy]="adding()"
+        [held]="!!submission.pending()"
         [wide]="wide()"
         (startNew)="startNew()"
         (pay)="paying.set(true)"
@@ -287,20 +288,11 @@ export class OrderScreen {
     source: () => this.branch().id,
     computation: () => undefined,
   })
-  protected readonly adding = signal(false)
+  protected readonly submission = inject(PosSubmission)
+  protected readonly adding = this.submission.sending
   protected readonly addError = signal<unknown>(undefined)
   /** For the order it was opened for only: another one in the address closes it. */
   protected readonly paying = linkedSignal({ source: () => this.orderId(), computation: () => false })
-  private readonly createOrder = injectMutation(OrderService.method.createOrder)
-  private readonly addLine = injectMutation(OrderService.method.addOrderLine)
-  /**
-   * Kept by the POS session, not the screen: a line whose answer was lost keeps its key, through a closed and reopened
-   * sheet and a replaced screen, so adding it again returns the line already added; a confirmed or refused line, or a
-   * different one, gets a new key. The same holds for the order the first line creates.
-   */
-  private readonly lineKey = this.session.key('line')
-  private readonly orderKey = this.session.key('order')
-
   constructor() {
     effect(() => {
       const order = this.loaded.data()?.order
@@ -330,7 +322,8 @@ export class OrderScreen {
 
   protected choose(item: BranchMenuItem, variantId?: string): void {
     // Sold out at the branch: shown, but the server would refuse the line.
-    if (item.soldOut) return
+    // Nor is anything added while a line is unanswered.
+    if (item.soldOut || this.submission.pending()) return
     // A paid order takes no more lines: the next item starts a new order.
     if (this.order()?.paymentStatus === PaymentStatus.PAID) this.startNew()
     else if (this.orderId() && !this.order()) return
@@ -340,42 +333,38 @@ export class OrderScreen {
 
   protected async add(item: AddItem): Promise<void> {
     // One confirmation adds one line: a second tap while it is sent, or just after the sheet closed, adds nothing.
-    if (this.adding() || !this.target()) return
-    this.adding.set(true)
+    const target = this.target()
+    if (this.adding() || !target) return
     this.addError.set(undefined)
+    const branchId = this.branch().id
+    // In one order whatever the order of the taps, so the same choice confirmed again is a retry.
+    const modifierIds = item.modifierIds.toSorted((a, b) => a.localeCompare(b))
+    const line = { variantId: item.variantId, quantity: item.quantity, note: item.note, modifierIds }
+    const variant = target.item.variants.find((v) => v.variantId === item.variantId)
+    const label = `${item.quantity} × ${target.item.name}${variant?.name ? ' · ' + variant.name : ''}`
     try {
-      const orderId = this.orderId() ?? (await this.newOrder())
-      // In one order whatever the order of the taps, so a retry of the same choice keeps its idempotency key.
-      const modifierIds = item.modifierIds.toSorted((a, b) => a.localeCompare(b))
-      const input = { orderId, variantId: item.variantId, quantity: item.quantity, note: item.note, modifierIds }
-      const response = await this.lineKey.run(fingerprintOf(input), (idempotencyKey) => this.addLine.mutate({ ...input, idempotencyKey }))
-      this.remember(response.order)
-      this.session.report(undefined)
-      if (this.outdated()) this.loaded.refetch()
+      const order = await this.submission.submit(this.orderId(), line, label, (created) => this.show(created, branchId))
+      // Nothing sent: another line is unanswered, which the notice above says.
+      if (order) {
+        this.remember(order)
+        this.session.report(undefined)
+        if (this.outdated()) this.loaded.refetch()
+      }
       this.target.set(undefined)
     } catch (error) {
       this.addError.set(error)
       this.session.report(error)
       // Whether the line was added is unknown or refused: show the order as the server has it.
       if (this.orderId()) this.loaded.refetch()
-    } finally {
-      this.adding.set(false)
     }
   }
 
-  /** Creates the order the first line goes into, and puts it in the address. */
-  private async newOrder(): Promise<string> {
-    const input = { branchId: this.branch().id, label: '', attempt: this.session.orderAttempt }
-    const response = await this.orderKey.run(fingerprintOf(input), (idempotencyKey) =>
-      this.createOrder.mutate({ branchId: input.branchId, label: input.label, idempotencyKey }),
-    )
-    const order = response.order
-    if (!order) throw new Error('CreateOrder returned no order')
+  /** Puts the order the first line created in the address. */
+  private async show(order: Order, branchId: string): Promise<void> {
     this.remember(order)
     // The user may have left meanwhile: the address of another branch or page takes no order of this one.
-    if (this.destroyed.destroyed || this.branch().id !== input.branchId) return order.id
+    if (this.destroyed.destroyed || this.branch().id !== branchId) return
     await this.router.navigate([], { queryParams: { order: order.id }, replaceUrl: true })
-    return order.id
   }
 
   /** Keeps `order` unless an answer already shown for the same order is newer. */
@@ -384,8 +373,7 @@ export class OrderScreen {
   }
 
   protected startNew(): void {
-    if (this.adding()) return
-    this.session.orderAttempt = crypto.randomUUID()
+    if (this.submission.pending()) return
     this.latest.set(undefined)
     void this.router.navigate([], { queryParams: {}, replaceUrl: true })
   }

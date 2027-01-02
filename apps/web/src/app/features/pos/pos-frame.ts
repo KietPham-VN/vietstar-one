@@ -8,6 +8,7 @@ import { PendingLink, RouteReveal } from '../../shared/ui/route-feedback'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { ErrorState } from '../../shared/ui/states'
 import { PosSession } from './pos-session'
+import { PosSubmission } from './pos-submission'
 
 /**
  * The POS frame (DESIGN.md "POS screens", W8 §3): no sidebar, a 48 px bar with the branch, the signed-in employee, the
@@ -19,7 +20,7 @@ import { PosSession } from './pos-session'
   selector: 'vs-pos-frame',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, RouterLink, RouterLinkActive, LucideLogOut, LucideWifiOff, SkipLink, PendingLink, RouteReveal, ErrorState],
-  providers: [PosSession],
+  providers: [PosSession, PosSubmission],
   host: { class: 'vs-pos flex h-svh flex-col overflow-hidden bg-background text-foreground' },
   template: `
     <a
