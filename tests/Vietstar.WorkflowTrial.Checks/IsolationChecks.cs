@@ -56,10 +56,16 @@ public sealed class IsolationChecks(EngineFixture engine)
         Assert.True(await OrdinaryContainerOpensAsync(OrdinaryNetwork, InternetAddress, 443), "An ordinary container cannot reach the internet: the probe proves nothing here.");
         Assert.True(await SucceedsAsync([.. Ordinary(OrdinaryNetwork, "nslookup"), "example.com"]), "An ordinary container cannot resolve a name: the probe proves nothing here.");
         Assert.True(await EngineOpensAsync(FlowableServer.DatabaseAlias, PostgreSql), "The engine cannot reach its own database.");
+        var others = await OtherNetworksAsync();
+        Assert.NotEmpty(others);
+        foreach (var (name, address) in others)
+        {
+            Assert.True(await OrdinaryContainerOpensAsync(name, address, PostgreSql), $"A container on {name} cannot reach PostgreSQL there: the probe proves nothing here.");
+        }
 
         var reached = new List<string>();
         foreach (var (name, address, port) in (IEnumerable<(string, string, int)>)
-            [("internet", InternetAddress, 443), ("cloud metadata", CloudMetadata, 80), .. (await OtherNetworksAsync()).Select(other => ("PostgreSQL on the job's network", other.Address, PostgreSql))])
+            [("internet", InternetAddress, 443), ("cloud metadata", CloudMetadata, 80), .. others.Select(other => ("PostgreSQL on the job's network", other.Address, PostgreSql))])
         {
             if (await EngineOpensAsync(address, port))
             {
@@ -82,6 +88,8 @@ public sealed class IsolationChecks(EngineFixture engine)
     [Fact]
     public async Task a_container_outside_the_network_cannot_reach_the_engine()
     {
+        Assert.True(await OrdinaryContainerOpensAsync(Server.Name, Server.Url.Host, Server.Url.Port), "A container on the engine's own network cannot reach it: the probe proves nothing here.");
+
         var reachedFrom = new List<string>();
         var networks = (string[])[OrdinaryNetwork, .. (await OtherNetworksAsync()).Select(other => other.Name)];
         foreach (var network in networks)
@@ -141,10 +149,12 @@ public sealed class IsolationChecks(EngineFixture engine)
 
     private static string[] Probe(string host, int port) => ["-z", "-w", "3", host, port.ToString(CultureInfo.InvariantCulture)];
 
-    // 1 is the probe's own "no". Anything else (no such command, no such container) is not an answer.
+    // 1 is the probe's own "no". No such command is not an answer, and neither is a stopped container, for which the
+    // container engine exits with 1 too.
     private static async Task<bool> SucceedsAsync(IReadOnlyList<string> command)
     {
         var result = await Containers.TryAsync(command, Ct);
-        return result.ExitCode is 0 or 1 ? result.ExitCode == 0 : throw new InvalidOperationException($"The probe did not run ({result.ExitCode}): {result.Error.Trim()}");
+        var answered = result.ExitCode is 0 or 1 && !result.Error.Contains("daemon", StringComparison.OrdinalIgnoreCase);
+        return answered ? result.ExitCode == 0 : throw new InvalidOperationException($"The probe did not run ({result.ExitCode}): {result.Error.Trim()}");
     }
 }
