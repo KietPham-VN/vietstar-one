@@ -447,7 +447,7 @@ export class OrderScreen {
 
   protected paymentClosed(paid: boolean): void {
     this.paying.set(false)
-    if (paid) this.startNew()
+    if (paid) void this.startNew()
     // A payment without an answer: show the order as the server has it (paid, if the payment was taken).
     else if (this.recoverable()) this.loaded.refetch()
   }
