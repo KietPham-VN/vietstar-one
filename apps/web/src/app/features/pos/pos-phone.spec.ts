@@ -8,7 +8,7 @@ import { OrderService } from '@vietstar/api-client/operations/orders'
 import { ShiftService } from '@vietstar/api-client/operations/shifts'
 import { map, of } from 'rxjs'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { dialogNamed, recorder, renderStaff } from '../../../testing/operations-menu'
+import { dialogNamed, held, recorder, renderStaff } from '../../../testing/operations-menu'
 import { byText, click, findBy, hasText, PRELOAD_TIMEOUT_MS, preloadApp, type RenderedApp } from '../../../testing/render-app'
 import { P } from '../../core/identity/permissions'
 
@@ -27,7 +27,7 @@ const order = (version: bigint, lines: object[]) => ({
   order: { id: 'o-1', branchId: 'b-1', ticket: 12, version, totalVnd: 25_000n * BigInt(lines.length), lines },
 })
 
-async function phone(url = '/pos/Q1') {
+async function phone(url = '/pos/Q1', server: { add?: () => Promise<object>; read?: object } = {}) {
   const { sent, answer } = recorder()
   const codes = [P.branchesRead, P.menuRead, P.shiftsRead, P.ordersRead, P.ordersCreate, P.paymentsCollect, P.ordersPrepare]
   const app = await renderStaff(url, { global: codes }, (router) => {
@@ -50,8 +50,8 @@ async function phone(url = '/pos/Q1') {
     })
     router.service(OrderService, {
       createOrder: answer('order', order(1n, [])),
-      addOrderLine: answer('line', order(2n, [line])),
-      getOrder: answer('read', order(2n, [line])),
+      addOrderLine: server.add ?? answer('line', order(2n, [line])),
+      getOrder: answer('read', server.read ?? order(2n, [line])),
       listActiveOrders: () => ({ orders: [] }),
     })
   })
@@ -67,6 +67,15 @@ const back = async (app: RenderedApp) => {
   await app.stable()
 }
 const tooSmall = (app: RenderedApp) => hasText(app.root, 'Màn hình quá nhỏ')
+
+describe('the counter on a tablet', () => {
+  it('leaves the menu usable while the lines are open', async () => {
+    vi.spyOn(BreakpointObserver.prototype, 'observe').mockReturnValue(of({ matches: false, breakpoints: {} }))
+    const { app } = await phone('/pos/Q1?order=o-1')
+    await click(app, await findBy(app, () => byText(app.root, 'button', 'Xem đơn')))
+    expect(app.root.querySelector('section[aria-label="Thực đơn"]')?.hasAttribute('inert')).toBe(false)
+  })
+})
 
 describe('the counter on a phone', () => {
   it('is offered for selling, not for preparation', async () => {
@@ -110,6 +119,37 @@ describe('the counter on a phone', () => {
       expect(url()).toBe('/pos/Q1')
     })
     expect(sent['line']).toBeUndefined()
+  })
+
+  it('keeps the sheet of a line on its way when Back is pressed', async () => {
+    const adding = held(order(2n, [line]))
+    const { app } = await phone('/pos/Q1', { add: adding.answer })
+    await click(app, await findBy(app, () => byText(app.root, 'button', /^Cà phê đen/)))
+    const dialog = await findBy(app, () => dialogNamed(app, 'Cà phê đen'))
+    await click(app, byText(dialog.parentElement ?? dialog, 'button', 'Thêm 1 × Cà phê đen · M'))
+    await back(app)
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    adding.release()
+    await findBy(app, () => {
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0)
+    })
+  })
+
+  it('starts a new order from a paid one with a single step', async () => {
+    const paid = order(3n, [line])
+    const { app, sent } = await phone('/pos/Q1?order=o-1', { read: { order: { ...paid.order, paymentStatus: 2 } } })
+    await findBy(app, () => {
+      expect(hasText(bar(app) ?? app.root, 'Vé 12')).toBe(true)
+    })
+    await click(app, byText(app.root, 'button', /^Cà phê đen/))
+    const dialog = await findBy(app, () => dialogNamed(app, 'Cà phê đen'))
+    await findBy(app, () => {
+      expect(url()).toBe('/pos/Q1?view=item')
+    })
+    await click(app, byText(dialog.parentElement ?? dialog, 'button', 'Thêm 1 × Cà phê đen · M'))
+    await findBy(app, () => {
+      expect(sent['order']).toHaveLength(1)
+    })
   })
 
   it('opens the order over the menu, and Back returns to the menu', async () => {

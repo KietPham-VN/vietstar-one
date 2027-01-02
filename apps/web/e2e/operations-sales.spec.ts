@@ -434,11 +434,12 @@ test('an order is taken on a phone, and a lost answer is not recorded twice', as
     await sheet.getByLabel('Ghi chú (không bắt buộc)').fill(note)
     await sheet.getByRole('button', { name: `Thêm ${quantity} × ${ITEM} · M` }).click()
   }
-  /** Nothing is wider than the screen, and every button and field shown is at least 44 px to touch. */
+  /** Nothing is wider than the screen, and every button and field shown is at least 44 px to touch (the name of an
+   * item in several sizes answers over its whole tile). */
   const fits = async (name: string) => {
     const measured = await page.evaluate(() => ({
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      small: [...document.querySelectorAll<HTMLElement>('button, a.vs-button, input[type="search"]')]
+      small: [...document.querySelectorAll<HTMLElement>('button:not([data-item]), a.vs-button, input[type="search"]')]
         .map((element) => ({ text: element.textContent.trim(), box: element.getBoundingClientRect() }))
         .filter(({ box }) => box.width > 0 && box.height > 0 && (box.width < 44 || box.height < 44))
         .map(({ text, box }) => `${text} ${Math.round(box.width)}×${Math.round(box.height)}`),

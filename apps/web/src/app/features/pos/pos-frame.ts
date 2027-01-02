@@ -19,8 +19,10 @@ function followVisualViewport(document: Document, destroyed: DestroyRef): void {
   if (!viewport) return
   const style = document.documentElement.style
   const follow = () => {
-    // A pinch zoom shrinks the visual viewport too; the layout does not follow that.
-    if (viewport.scale === 1) style.setProperty('--vs-visual-height', `${viewport.height}px`)
+    // A pinch zoom shrinks the visual viewport too, and wider screens keep their layout: neither is followed.
+    if (viewport.scale !== 1) return
+    if (viewport.width < 768) style.setProperty('--vs-visual-height', `${viewport.height}px`)
+    else style.removeProperty('--vs-visual-height')
   }
   follow()
   viewport.addEventListener('resize', follow)
@@ -111,7 +113,7 @@ function followVisualViewport(document: Document, destroyed: DestroyRef): void {
       <span class="flex-1 lg:hidden"></span>
       <span class="text-body-sm text-muted tabular-nums max-md:hidden" aria-label="Giờ hiện tại">{{ clockNow() }}</span>
       <a class="vs-button vs-button-ghost vs-button-sm my-0.5 lg:my-0" routerLink="/dashboard" vsPendingLink
-        ><svg lucideLogOut aria-hidden="true"></svg>Thoát POS</a
+        ><svg lucideLogOut aria-hidden="true"></svg><span class="max-md:sr-only">Thoát POS</span></a
       >
     </header>
     @if (session.unreachable()) {

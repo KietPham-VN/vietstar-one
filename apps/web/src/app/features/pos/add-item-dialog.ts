@@ -162,7 +162,7 @@ export function initialSize(item: BranchMenuItem, tapped: string | undefined): s
           @if (pending()) {
             <span class="vs-spinner" aria-hidden="true"></span>
           }
-          <span class="truncate">{{ submitLabel() }}</span>
+          <span class="truncate max-md:whitespace-normal">{{ submitLabel() }}</span>
         </button>
       </ng-container>
     </vs-dialog>

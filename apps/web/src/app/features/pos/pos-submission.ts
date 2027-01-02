@@ -11,6 +11,20 @@ import { PosSession } from './pos-session'
 type OnOrder = (order: Order) => unknown
 
 /**
+ * The record and whether it is on its way, one per tab: leaving the POS during a send and coming back finds the same
+ * request still running, not a second one to resend or discard.
+ */
+@Injectable({ providedIn: 'root' })
+export class PendingState {
+  readonly store = new PendingStore()
+  private readonly stored = this.store.read()
+  readonly record = signal(this.stored.pending)
+  readonly corrupt = signal(this.stored.corrupt)
+  readonly sending = signal(false)
+  readonly unsaved = signal(false)
+}
+
+/**
  * Sends a line, creating its order first when there is none, one at a time. Until the server has answered, the line and
  * both keys stay recorded, and the counter sends nothing else: sent again, here or after a reload, it is written once.
  */
@@ -21,16 +35,17 @@ export class PosSubmission {
   private readonly queries = inject(QueryClient)
   private readonly createOrder = injectMutation(OrderService.method.createOrder)
   private readonly addLine = injectMutation(OrderService.method.addOrderLine)
-  private readonly store = new PendingStore()
-  private readonly stored = this.store.read()
-
-  private readonly record = signal(this.stored.pending)
-  readonly pending = this.record.asReadonly()
+  private readonly state = inject(PendingState)
+  readonly pending = this.state.record.asReadonly()
   /** The storage held a record that could not be read: a line may have been sent that nothing remembers. */
-  readonly corrupt = signal(this.stored.corrupt)
-  readonly sending = signal(false)
+  readonly corrupt = this.state.corrupt
+  readonly sending = this.state.sending.asReadonly()
   /** The record could not be stored: a reload would forget it. */
-  readonly unsaved = signal(false)
+  readonly unsaved = this.state.unsaved.asReadonly()
+  /** The record is being sent again from the notice. */
+  readonly resending = signal(false)
+  /** A line the server refused, until the cashier has seen why. */
+  readonly refused = signal<{ label: string; error: unknown } | undefined>(undefined)
   /** The last resend's failure, shown beside the record. */
   readonly failure = signal<unknown>(undefined)
   private readonly conflicted = signal(false)
@@ -74,6 +89,7 @@ export class PosSubmission {
       label,
     }
     this.conflicted.set(false)
+    this.refused.set(undefined)
     this.keep(next)
     return this.run(next, false, onOrder)
   }
@@ -82,7 +98,12 @@ export class PosSubmission {
   async resume(onOrder: OnOrder): Promise<Order | undefined> {
     const pending = this.pending()
     if (!pending || this.sending() || this.conflicted() || this.blockerAt(pending, Date.now())) return undefined
-    return this.run(pending, true, onOrder)
+    this.resending.set(true)
+    try {
+      return await this.run(pending, true, onOrder)
+    } finally {
+      this.resending.set(false)
+    }
   }
 
   /** The cashier has checked the order: forget the record. */
@@ -105,7 +126,7 @@ export class PosSubmission {
 
   private async run(start: PendingSubmission, resend: boolean, onOrder: OnOrder): Promise<Order> {
     let pending = start
-    this.sending.set(true)
+    this.state.sending.set(true)
     this.failure.set(undefined)
     try {
       let orderId = pending.orderId
@@ -135,24 +156,29 @@ export class PosSubmission {
       return order
     } catch (error) {
       const outcome = outcomeOf(error, resend)
-      if (outcome === 'rejected') this.forget()
+      if (outcome === 'rejected') {
+        this.forget()
+        this.refused.set({ label: pending.label, error })
+        // The order may exist without the line, or have changed: read it again.
+        this.queries.invalidate(OrderService)
+      }
       if (outcome === 'conflict') this.conflicted.set(true)
       this.failure.set(error)
       throw error
     } finally {
-      this.sending.set(false)
+      this.state.sending.set(false)
     }
   }
 
   private keep(pending: PendingSubmission): void {
-    this.record.set(pending)
-    this.unsaved.set(!this.store.save(pending))
+    this.state.record.set(pending)
+    this.state.unsaved.set(!this.state.store.save(pending))
   }
 
   private forget(): void {
-    this.store.clear()
-    this.record.set(undefined)
-    this.unsaved.set(false)
+    this.state.store.clear()
+    this.state.record.set(undefined)
+    this.state.unsaved.set(false)
     this.conflicted.set(false)
   }
 }

@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, output, viewChild } from '@angular/core'
+import {
+  afterRenderEffect,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  output,
+  untracked,
+  viewChild,
+} from '@angular/core'
 import { LucideBanknote, LucideChevronDown, LucideChevronUp } from '@lucide/angular'
 import { type Order, PaymentStatus } from '@vietstar/api-client/operations/orders'
 import { orderNumber } from '../../core/operations/status'
@@ -28,14 +39,14 @@ import { PaymentTag, PreparationTag } from './pos-tags'
             <p class="m-0 text-label-lg">{{ order() ? 'Vé ' + order()?.ticket : 'Đơn mới' }} · {{ count() }} món</p>
             <p class="m-0 text-headline-sm tabular-nums">{{ outdated() ? '—' : vnd(total()) }}</p>
           </div>
-          <button type="button" class="vs-button vs-button-primary" (click)="toggled.emit()">Xem đơn</button>
+          <button type="button" data-toggle class="vs-button vs-button-primary" (click)="toggled.emit()">Xem đơn</button>
         </div>
       </div>
     } @else {
       <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
         <div class="min-w-0 space-y-2">
           <div class="flex items-baseline gap-3">
-            <h2 class="text-headline-md">{{ order() ? 'Vé ' + order()?.ticket : 'Đơn mới' }}</h2>
+            <h2 class="text-headline-md whitespace-nowrap">{{ order() ? 'Vé ' + order()?.ticket : 'Đơn mới' }}</h2>
             @if (order(); as o) {
               <code class="font-mono text-label-sm text-muted">{{ code(o.number) }}</code>
               <span class="text-body-sm text-muted">Mang đi</span>
@@ -52,6 +63,7 @@ import { PaymentTag, PreparationTag } from './pos-tags'
           <button
             type="button"
             class="vs-button vs-button-ghost vs-button-sm"
+            data-toggle
             [attr.aria-expanded]="expanded()"
             aria-controls="order-lines"
             (click)="toggled.emit()"
@@ -151,6 +163,15 @@ export class OrderPanel {
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef)
     keepFocusOf(this.notice, this.outdated, () => host.nativeElement)
+    // A phone swaps the bar for the panel and back, button and all: the focus follows to the other one.
+    let shown: boolean | undefined
+    afterRenderEffect(() => {
+      const expanded = this.expanded()
+      if (shown !== undefined && shown !== expanded && untracked(this.phone)) {
+        host.nativeElement.querySelector<HTMLElement>('[data-toggle]')?.focus()
+      }
+      shown = expanded
+    })
   }
 
   protected code(number: bigint): string {

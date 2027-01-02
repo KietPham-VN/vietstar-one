@@ -211,6 +211,41 @@ describe('a submission whose answer never came', () => {
   })
 })
 
+describe('a line the server refuses when sent again', () => {
+  it('is said to be not added, until seen', async () => {
+    store()
+    const { app } = await counter({ add: refused(Code.FailedPrecondition) }, '/pos/Q1?order=o-1')
+    await click(app, byText(await findBy(app, () => noticeShown(app)), 'button', 'Gửi lại'))
+    await findBy(app, () => {
+      expect(hasText(noticeShown(app), 'Chưa thêm được: 1 × Cà phê đen · M')).toBe(true)
+    })
+    expect(newOrder(app).disabled).toBe(false)
+    await click(app, byText(noticeShown(app), 'button', 'Đã hiểu'))
+    expect(notice(app)).toBeNull()
+  })
+})
+
+describe('leaving the counter while a line is on its way', () => {
+  it('finds the same request still running, with nothing to resend or discard', async () => {
+    const adding = held(order(2n, [line]))
+    const { app, sent } = await counter({ add: adding.answer })
+    await addCoffee(app)
+    await findBy(app, () => {
+      expect(sent.line).toHaveLength(1)
+    })
+    await app.harness.navigateByUrl('/pos')
+    await app.harness.navigateByUrl('/pos/Q1?order=o-1')
+    await findBy(app, () => tile(app))
+    expect(notice(app)).toBeNull()
+    expect(newOrder(app).disabled).toBe(true)
+    adding.release()
+    await findBy(app, () => {
+      expect(newOrder(app).disabled).toBe(false)
+    })
+    expect(sent.line).toHaveLength(1)
+  })
+})
+
 describe('a submission that cannot be sent again', () => {
   it.each([
     ['expired', { createdAt: Date.now() - 13 * 3_600_000 }, 'Đã quá 12 giờ'],

@@ -15,7 +15,20 @@ import { PosSubmission } from './pos-submission'
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, LucideTriangleExclamationPoint, ConfirmDialog, ErrorAlert],
   template: `
-    @if (submission.pending() && !submission.sending()) {
+    @if (submission.refused(); as refused) {
+      <div
+        role="alert"
+        data-testid="pending-notice"
+        class="flex flex-wrap items-center gap-pos-gap border-b border-warning bg-warning-container px-4 py-2 text-on-warning-container"
+      >
+        <div class="min-w-0 flex-1 basis-60">
+          <p class="m-0 text-label-lg">Chưa thêm được: {{ refused.label }}</p>
+          <vs-error-alert [error]="refused.error" [overrides]="overrides" />
+        </div>
+        <button type="button" class="vs-button vs-button-secondary" (click)="submission.refused.set(undefined)">Đã hiểu</button>
+      </div>
+    }
+    @if (submission.pending() && (!submission.sending() || submission.resending() || submission.unsaved())) {
       @let pending = submission.pending()!;
       <div
         role="alert"
@@ -34,14 +47,18 @@ import { PosSubmission } from './pos-submission'
           }
         </div>
         @if (!submission.blocked()) {
-          <button type="button" class="vs-button vs-button-primary" (click)="resume()">Gửi lại</button>
+          <button type="button" class="vs-button vs-button-primary" [disabled]="submission.sending()" (click)="resume()">
+            {{ submission.resending() ? 'Đang gửi…' : 'Gửi lại' }}
+          </button>
         }
         @if (pending.orderId && submission.blocked() !== 'user') {
           <a class="vs-button vs-button-secondary" [routerLink]="['/pos', pending.branchCode]" [queryParams]="{ order: pending.orderId }"
             >Xem đơn</a
           >
         }
-        <button type="button" class="vs-button vs-button-secondary" (click)="confirming.set(true)">Bỏ lần thêm này</button>
+        <button type="button" class="vs-button vs-button-secondary" [disabled]="submission.sending()" (click)="confirming.set(true)">
+          Bỏ lần thêm này
+        </button>
       </div>
     } @else if (submission.corrupt()) {
       <div
@@ -95,13 +112,17 @@ export class PendingNotice {
   protected async resume(): Promise<void> {
     const pending = this.submission.pending()
     try {
-      const order = await this.submission.resume(() => undefined)
-      if (order && pending?.branchCode === this.branchCode()) {
-        await this.router.navigate(['/pos', this.branchCode()], { queryParams: { order: order.id }, replaceUrl: true })
-      }
+      // The order a first line creates goes into the address at once, whether or not the line then goes in.
+      await this.submission.resume((order) => this.open(order.id, pending?.branchCode))
+      if (pending?.orderId) await this.open(pending.orderId, pending.branchCode)
     } catch {
       // The failure shows in the notice, which the submission keeps unless the server refused the line.
     }
+  }
+
+  private async open(order: string, branchCode: string | undefined): Promise<void> {
+    if (branchCode !== this.branchCode()) return
+    await this.router.navigate(['/pos', branchCode], { queryParams: { order }, replaceUrl: true })
   }
 
   protected discard(): void {

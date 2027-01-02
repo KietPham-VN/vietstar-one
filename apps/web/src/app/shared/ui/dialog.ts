@@ -1,5 +1,6 @@
 import { Dialog as CdkDialog, type DialogRef } from '@angular/cdk/dialog'
 import { Overlay } from '@angular/cdk/overlay'
+import { Location } from '@angular/common'
 import {
   ChangeDetectionStrategy,
   Component,
@@ -51,6 +52,7 @@ let nextId = 0
 export class Dialog {
   private readonly dialog = inject(CdkDialog)
   private readonly overlay = inject(Overlay)
+  private readonly location = inject(Location)
   private readonly panel = viewChild.required<TemplateRef<unknown>>('panel')
   private ref: DialogRef | undefined
 
@@ -100,6 +102,7 @@ export class Dialog {
       autoFocus: this.autoFocus(),
       restoreFocus: true,
       disableClose: true,
+      closeOnNavigation: false,
       panelClass: this.scope() ?? [],
       backdropClass: 'vs-dialog-backdrop',
       positionStrategy: this.sheet() ? this.overlay.position().global().top('0').left('0') : undefined,
@@ -113,11 +116,12 @@ export class Dialog {
     ref.backdropClick.subscribe(() => {
       this.close()
     })
-    // Back closes every CDK dialog without asking the component, which would then hold on to a dialog that is gone.
+    // Back closes the dialog the way Escape does: not while a command is running, which CDK itself would not ask.
+    const back = this.location.subscribe(() => {
+      this.close()
+    })
     ref.closed.subscribe(() => {
-      if (this.ref !== ref) return
-      this.ref = undefined
-      this.closed.emit()
+      back.unsubscribe()
     })
     this.ref = ref
   }

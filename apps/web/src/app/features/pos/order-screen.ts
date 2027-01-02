@@ -75,7 +75,7 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
     <section
       class="flex min-h-0 min-w-0 flex-1 flex-col gap-pos-gap p-4 max-md:p-2"
       [class.pb-44]="!wide() && !phone()"
-      [attr.inert]="orderOpen() ? '' : null"
+      [attr.inert]="phone() && orderOpen() ? '' : null"
       aria-label="Thực đơn"
     >
       <div class="flex flex-wrap items-center gap-pos-gap">
@@ -125,7 +125,7 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
             />
           }
           <ul
-            class="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] content-start gap-pos-gap overflow-y-auto"
+            class="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] content-start gap-pos-gap overflow-y-auto max-md:auto-rows-max"
             aria-label="Món"
             data-tiles
           >
@@ -196,7 +196,11 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
             <vs-empty-state title="Không tìm thấy đơn hàng" description="Đơn trong địa chỉ không còn mở tại chi nhánh này." />
           </ng-template>
         </vs-query-state>
-        <div class="p-3"><button type="button" class="vs-button vs-button-secondary w-full" (click)="startNew()">Đơn mới</button></div>
+        <div class="p-3">
+          <button type="button" class="vs-button vs-button-secondary w-full" [disabled]="!!submission.pending()" (click)="startNew()">
+            Đơn mới
+          </button>
+        </div>
       </section>
     } @else {
       <vs-order-panel
@@ -323,7 +327,8 @@ export class OrderScreen {
       const shown = this.view() === 'item'
       const target = this.target()
       untracked(() => {
-        if (sheet && !shown) this.target.set(undefined)
+        // A line on its way keeps its sheet, which shows how it ended.
+        if (sheet && !shown && !this.adding()) this.target.set(undefined)
         else if (shown && !target) this.phoneView.close()
         sheet = shown
       })
@@ -359,12 +364,14 @@ export class OrderScreen {
     // Nor is anything added while a line is unanswered.
     if (item.soldOut || this.submission.pending()) return
     // A paid order takes no more lines: the next item starts a new order.
-    if (this.order()?.paymentStatus === PaymentStatus.PAID) this.startNew()
+    const paid = this.order()?.paymentStatus === PaymentStatus.PAID
+    // One navigation: a second one would start from the address that still names the paid order.
+    if (paid) this.startNew(this.phone() ? 'item' : undefined)
     else if (this.orderId() && !this.order()) return
     this.addError.set(undefined)
     this.added.set('')
     this.target.set({ item, variantId })
-    if (this.phone()) this.phoneView.open('item')
+    if (this.phone() && !paid) this.phoneView.open('item')
   }
 
   protected toggleOrder(): void {
@@ -397,6 +404,8 @@ export class OrderScreen {
     } catch (error) {
       this.addError.set(error)
       this.session.report(error)
+      // The open sheet says why; only a sheet that is gone leaves that to the notice.
+      if (this.target()) this.submission.refused.set(undefined)
       // Whether the line was added is unknown or refused: show the order as the server has it.
       if (this.orderId()) this.loaded.refetch()
     }
@@ -415,12 +424,12 @@ export class OrderScreen {
     if (order) this.latest.update((shown) => newerOrder(shown, order, order.id))
   }
 
-  protected startNew(): void {
+  protected startNew(view?: 'item'): void {
     if (this.submission.pending()) return
     this.phoneView.forget()
     this.added.set('')
     this.latest.set(undefined)
-    void this.router.navigate([], { queryParams: {}, replaceUrl: true })
+    void this.router.navigate([], { queryParams: view ? { view } : {}, replaceUrl: true })
   }
 
   protected paid(): void {
