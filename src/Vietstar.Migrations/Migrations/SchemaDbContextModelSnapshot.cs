@@ -17,7 +17,7 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231124540_CatalogWebpRenditions";
+    public override string LastMigrationId => "20270102034037_OperationsCoffeeBatches";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1608,6 +1608,8 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("operations_stock_movements", t =>
                     {
+                        t.HasCheckConstraint("operations_stock_movements_batch_check", "movement_type NOT IN ('batch_consumption', 'batch_production') OR\n(source_type = 'coffee_batch' AND\n ((movement_type = 'batch_consumption' AND quantity < 0) OR (movement_type = 'batch_production' AND quantity > 0)))");
+
                         t.HasCheckConstraint("operations_stock_movements_pack_check", "(pack_unit_id IS NULL AND pack_factor IS NULL) OR (pack_unit_id IS NOT NULL AND pack_factor > 0)");
 
                         t.HasCheckConstraint("operations_stock_movements_quantity_check", "quantity <> 0 AND abs(quantity) <= 1000000000000");
@@ -1616,7 +1618,7 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("operations_stock_movements_text_check", "(reference IS NULL OR char_length(reference) <= 60) AND (note IS NULL OR char_length(note) <= 200)");
 
-                        t.HasCheckConstraint("operations_stock_movements_type_check", "movement_type IN ('receipt', 'sale_consumption')");
+                        t.HasCheckConstraint("operations_stock_movements_type_check", "movement_type IN ('receipt', 'sale_consumption', 'batch_consumption', 'batch_production')");
 
                         t.HasCheckConstraint("operations_stock_movements_unit_cost_check", "unit_cost IS NULL OR unit_cost BETWEEN 0 AND 1000000000");
                     });

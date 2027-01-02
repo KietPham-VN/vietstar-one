@@ -263,8 +263,8 @@ test('the 06.3 demonstration runs through the menu, the branch menu and the POS'
 
   await page.goto(`/pos/${CODE}/preparation`)
   const card = page.getByRole('listitem', { name: new RegExp(`1 ${ITEM}`) })
-  await card.getByRole('button', { name: 'Bắt đầu pha' }).click()
-  await expect(card.getByText('Đang pha')).toBeVisible()
+  await card.getByRole('button', { name: 'Pha xong' }).click()
+  await expect(card.getByText('Đã pha xong')).toBeVisible()
 
   await page.goto(`/operations/stock?branch=${CODE}`)
   const balance = (name: string) => page.getByRole('table').first().getByRole('row').filter({ hasText: name })

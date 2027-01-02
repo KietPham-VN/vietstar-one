@@ -32,9 +32,9 @@ const POLL_MS = 10_000
 /** How long a card takes no tap after its step changed: the button of the next step is in the same place. */
 const SETTLE_MS = 1_000
 /** The step each status waits for. Its button has the look of the status it ends, so a card that moved on is seen to have. */
-const ACTIONS: Partial<Record<LineStatus, { label: string; method: 'start' | 'prepared' | 'served'; look: string }>> = {
-  [LineStatus.CREATED]: { label: 'Bắt đầu pha', method: 'start', look: 'vs-button-primary' },
-  [LineStatus.PREPARING]: { label: 'Pha xong', method: 'prepared', look: 'border border-info bg-info-container text-on-info-container' },
+const ACTIONS: Partial<Record<LineStatus, { label: string; method: 'prepared' | 'served'; look: string }>> = {
+  [LineStatus.CREATED]: { label: 'Pha xong', method: 'prepared', look: 'vs-button-primary' },
+  [LineStatus.PREPARING]: { label: 'Pha xong', method: 'prepared', look: 'vs-button-primary' },
   [LineStatus.PREPARED]: {
     label: 'Đã giao khách',
     method: 'served',
@@ -45,8 +45,8 @@ const ACTIONS: Partial<Record<LineStatus, { label: string; method: 'start' | 'pr
 const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
 
 /**
- * The preparation list (W8 §3.4): a card per line not yet served, oldest order first, one action per card. Starting
- * preparation deducts the recipe from stock once; each action carries its own idempotency key, so a double tap or a
+ * The preparation list (W8 §3.4): a card per line not yet served, oldest order first, one action per card. Completing
+ * a waiting line deducts the recipe from stock once; each action carries its own idempotency key, so a double tap or a
  * resend never deducts twice. The list polls and never moves a card under the user's finger.
  */
 @Component({
@@ -187,7 +187,6 @@ export class PreparationPage {
   /** The line whose step just changed. */
   protected readonly settling = signal<ReadonlySet<string>>(new Set())
   protected readonly actionError = linkedSignal<string, unknown>({ source: this.board, computation: () => undefined })
-  private readonly start = injectMutation(OrderService.method.startLinePreparation)
   private readonly prepared = injectMutation(OrderService.method.markLinePrepared)
   private readonly served = injectMutation(OrderService.method.markLineServed)
   /** Line versions this screen's own actions produced (the keys, one per line and action, are the POS session's). */
@@ -249,8 +248,8 @@ export class PreparationPage {
     this.active.refetch()
   }
 
-  protected async act(card: PrepCard, method: 'start' | 'prepared' | 'served'): Promise<void> {
-    // An old card may show a status the line no longer has, and starting one takes stock: the list is read again first.
+  protected async act(card: PrepCard, method: 'prepared' | 'served'): Promise<void> {
+    // An old card may show a status the line no longer has, and completing one can take stock: the list is read again first.
     if (this.busy() !== null || this.active.isOutdated()) return
     const board = this.board()
     this.busy.set(card.lineId)
@@ -259,7 +258,6 @@ export class PreparationPage {
     const input = { lineId: card.lineId }
     const send = (idempotencyKey: string): Promise<{ order?: Order }> => {
       const request = { ...input, idempotencyKey }
-      if (method === 'start') return this.start.mutate(request)
       return method === 'prepared' ? this.prepared.mutate(request) : this.served.mutate(request)
     }
     try {

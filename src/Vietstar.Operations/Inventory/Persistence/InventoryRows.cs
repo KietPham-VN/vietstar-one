@@ -93,7 +93,13 @@ internal sealed class StockMovementConfiguration : IEntityTypeConfiguration<Stoc
     {
         builder.ToTable("operations_stock_movements", t =>
         {
-            t.HasCheckConstraint("operations_stock_movements_type_check", "movement_type IN ('receipt', 'sale_consumption')");
+            t.HasCheckConstraint("operations_stock_movements_type_check", "movement_type IN ('receipt', 'sale_consumption', 'batch_consumption', 'batch_production')");
+            t.HasCheckConstraint("operations_stock_movements_batch_check",
+                """
+                movement_type NOT IN ('batch_consumption', 'batch_production') OR
+                (source_type = 'coffee_batch' AND
+                 ((movement_type = 'batch_consumption' AND quantity < 0) OR (movement_type = 'batch_production' AND quantity > 0)))
+                """);
             t.HasCheckConstraint("operations_stock_movements_quantity_check", "quantity <> 0 AND abs(quantity) <= 1000000000000");
             // A receipt names either a standard unit or a pack unit with its factor in force (BR-POS-025).
             t.HasCheckConstraint("operations_stock_movements_receipt_entry_check",

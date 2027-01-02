@@ -48,6 +48,7 @@ export const STAFF_ROUTES: readonly StaffRoute[] = [
   { path: 'operations/recipes/modifiers/:modifierId', permission: P.recipesRead, needs: [P.menuRead] },
   { path: 'operations/recipes/:variantId', permission: P.recipesRead, needs: [P.menuRead] },
   { path: 'operations/stock', permission: P.stockRead, needs: [P.branchesRead] },
+  { path: 'operations/stock/coffee-batch', permission: P.stockReceive, needs: [P.branchesRead, P.ingredientsRead, P.stockRead] },
   { path: 'operations/stock/receive', permission: P.stockReceive, needs: [P.branchesRead, P.ingredientsRead] },
   { path: 'operations/figures', permission: P.reportsSales, needs: [P.branchesRead] },
   { path: 'operations/audit', permission: P.operationsAuditRead, needs: [P.branchesRead] },

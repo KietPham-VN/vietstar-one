@@ -104,8 +104,8 @@ public sealed class SchemaCompatibilityTests
         Assert.Equal("Managed", root.GetProperty("state").GetString());
         Assert.True(root.GetProperty("compatible").GetBoolean());
         // The Operations and catalog lead migrations are pending too, and as expansions they are not in pendingContract.
-        Assert.Equal(["20261215174039_RetireRustCompatibility", "20261218142955_OperationsSlice", "20261219041404_OperationsBranchAccess", "20261219075940_OperationsMenuAndTables", "20261219083724_OperationsIngredientsAndRecipes", "20261220055635_CatalogLeads", "20261222015934_OperationsActiveOrderIndexes", "20261224150000_OperationsStockHistoryOrder", "20261229151258_CatalogBusinessSchedule", "20261231124540_CatalogWebpRenditions"], root.GetProperty("pending").EnumerateArray().Select(id => id.GetString()));
-        Assert.Equal(["20261215174039_RetireRustCompatibility"], root.GetProperty("pendingContract").EnumerateArray().Select(id => id.GetString()));
+        Assert.Equal(["20261215174039_RetireRustCompatibility", "20261218142955_OperationsSlice", "20261219041404_OperationsBranchAccess", "20261219075940_OperationsMenuAndTables", "20261219083724_OperationsIngredientsAndRecipes", "20261220055635_CatalogLeads", "20261222015934_OperationsActiveOrderIndexes", "20261224150000_OperationsStockHistoryOrder", "20261229151258_CatalogBusinessSchedule", "20261231124540_CatalogWebpRenditions", "20270102034037_OperationsCoffeeBatches"], root.GetProperty("pending").EnumerateArray().Select(id => id.GetString()));
+        Assert.Equal(["20261215174039_RetireRustCompatibility", "20270102034037_OperationsCoffeeBatches"], root.GetProperty("pendingContract").EnumerateArray().Select(id => id.GetString()));
         var external = root.GetProperty("migrations").EnumerateArray().Single(entry => entry.GetProperty("id").GetString() == "20261213180643_ExternalIdentity");
         Assert.Equal(("expand", true), (external.GetProperty("phase").GetString(), external.GetProperty("applied").GetBoolean()));
     }

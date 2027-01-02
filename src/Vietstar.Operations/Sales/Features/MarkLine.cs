@@ -6,7 +6,7 @@ using Vietstar.SharedKernel;
 
 namespace Vietstar.Operations.Sales.Features;
 
-/// <summary>Marks a line in preparation as prepared (AC-US-POS-031-01). Stock does not change after preparation started.</summary>
+/// <summary>Completes a waiting or preparing line. A waiting line consumes its recipe in the same transaction.</summary>
 public sealed record MarkLinePrepared(Guid LineId, string? IdempotencyKey = null)
     : IAppCommand<OrderView>, IIdempotentCommand, IBranchResourceRequest
 {
@@ -32,12 +32,17 @@ internal sealed class MarkLinePreparedHandler(DatabaseSession session, AuditLog 
 {
     public async ValueTask<OrderView> Handle(MarkLinePrepared command, CancellationToken cancellationToken)
     {
-        var moved = await LineTransitions.MoveAsync(session, command.LineId, "prepared", "preparing", "prepared_at = $3, prepared_by = $4",
-            clock.UtcNow, OperationsAccess.Staff(request.Current), cancellationToken).ConfigureAwait(false);
+        var now = clock.UtcNow;
+        var barista = OperationsAccess.Staff(request.Current);
+        var moved = await LineTransitions.MoveAsync(session, command.LineId, "prepared", "created", "prepared_at = $3, prepared_by = $4",
+            now, barista, cancellationToken, alternativeFrom: "preparing").ConfigureAwait(false);
+        // Starting preparation stamps the recipe and posts stock in the same transaction.
+        var movements = moved.HasRecipe ? 0
+            : await PreparationStock.ConsumeAsync(session, command.LineId, moved, now, barista, cancellationToken).ConfigureAwait(false);
         await audit.AppendAsync(new AuditEntry("operations.order_line.prepared", "operations.order_line", command.LineId)
         {
             BranchId = moved.BranchId,
-            Detail = new LineMovedDetail(moved.OrderId, 0),
+            Detail = new LineMovedDetail(moved.OrderId, movements),
         }, cancellationToken).ConfigureAwait(false);
         return await SalesBook.ViewAsync(session, moved.OrderId, cancellationToken).ConfigureAwait(false);
     }

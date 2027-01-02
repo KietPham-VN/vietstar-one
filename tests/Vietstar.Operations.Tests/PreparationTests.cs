@@ -112,10 +112,11 @@ public sealed class PreparationTests
                 FOR EACH ROW WHEN (NEW.movement_type = 'sale_consumption') EXECUTE FUNCTION test_fail_consumption();
             """);
         Assert.Equal(ErrorCode.Infrastructure, await h.FailureAsync<OrderView>(new StartLinePreparation(order.Lines[0].Id)));
+        Assert.Equal(ErrorCode.Infrastructure, await h.FailureAsync<OrderView>(new MarkLinePrepared(order.Lines[0].Id)));
 
         Assert.Equal("created", (await h.SendAsync<OrderView>(new GetOrder(order.Id))).Lines[0].Status);
         Assert.Equal(5_000m, await h.ScalarAsync<decimal>("SELECT sum(quantity) FROM operations_stock_balances"));
-        Assert.Equal(0, await h.CountAsync("SELECT count(*) FROM audit_records WHERE action = 'operations.order_line.preparation_started'"));
+        Assert.Equal(0, await h.CountAsync("SELECT count(*) FROM audit_records WHERE action IN ('operations.order_line.preparation_started', 'operations.order_line.prepared')"));
     }
 
     [Fact]
@@ -126,7 +127,6 @@ public sealed class PreparationTests
         var (_, order) = await OrderOfTwoMediumAsync(h);
         var line = order.Lines[0].Id;
 
-        Assert.Equal(ErrorCode.FailedPrecondition, await h.FailureAsync<OrderView>(new MarkLinePrepared(line)));
         Assert.Equal(ErrorCode.FailedPrecondition, await h.FailureAsync<OrderView>(new MarkLineServed(line)));
         await h.SendAsync<OrderView>(new StartLinePreparation(line));
         var prepared = await h.SendAsync<OrderView>(new MarkLinePrepared(line));
