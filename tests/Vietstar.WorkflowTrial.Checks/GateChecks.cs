@@ -11,8 +11,7 @@ public sealed class GateChecks
 
     private const string Licences = """
         {
-          "free": ["Apache-2.0", "MIT", "GPL-2.0-only", "Classpath-exception-2.0"],
-          "names": { "The Apache Software License, Version 2.0": "Apache-2.0" },
+          "free": ["Apache-2.0", "MIT", "GPL-2.0-only", "Classpath-exception-2.0", "LicenseRef-Public-Domain"],
           "components": [
             { "name": "resolved", "version": "1.0", "licence": "MIT", "source": "https://example.org/resolved/1.0" },
             { "name": "unsourced", "version": "1.0", "licence": "MIT", "source": "" }
@@ -112,6 +111,7 @@ public sealed class GateChecks
     [InlineData("Apache-2.0", Outcome.Passed)]
     [InlineData("MIT AND Apache-2.0", Outcome.Passed)]
     [InlineData("(GPL-2.0-only WITH Classpath-exception-2.0)", Outcome.Passed)]
+    [InlineData("LicenseRef-Public-Domain", Outcome.Passed)]
     [InlineData("NOASSERTION", Outcome.Unknown)]
     [InlineData("NONE", Outcome.Unknown)]
     [InlineData("", Outcome.Unknown)]
@@ -122,19 +122,6 @@ public sealed class GateChecks
     [InlineData("Apache-2.0 AND BUSL-1.1", Outcome.Failed)]
     public void a_component_needs_a_known_licence_that_is_free_to_use(string? licence, Outcome expected) =>
         Assert.Equal(expected, Licence(Component("library", "1.0", licence)).Outcome);
-
-    [Fact]
-    public void a_licence_named_in_words_is_read_from_its_text()
-    {
-        var sbom = Sbom(Component("library", "1.0", "LicenseRef-words"));
-        sbom["hasExtractedLicensingInfos"] = new JsonArray(new JsonObject
-        {
-            ["licenseId"] = "LicenseRef-words",
-            ["extractedText"] = "The Apache Software License, Version 2.0",
-        });
-
-        Assert.Equal(Outcome.Passed, Evaluate(sbom: sbom.ToJsonString()).Single(v => v.Criterion == "licences").Outcome);
-    }
 
     [Theory]
     [InlineData("resolved", "1.0", Outcome.Passed)]
@@ -177,6 +164,26 @@ public sealed class GateChecks
 
         Assert.Equal(expected, verdict.Outcome);
         Assert.Contains("CVE-1", verdict.Measured, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void one_vulnerability_under_two_names_counts_once_with_its_worst_severity()
+    {
+        var advisory = Finding("GHSA-1", "Critical", "fixed");
+        advisory["relatedVulnerabilities"] = new JsonArray(new JsonObject { ["id"] = "CVE-1" });
+        var verdict = Evaluate(scan: Scan(Image, Finding("CVE-1", "High", "not-fixed"), advisory, Finding("CVE-2", "Low", "fixed")).ToJsonString()).Single(v => v.Criterion == "vulnerabilities");
+
+        Assert.Equal(Outcome.Failed, verdict.Outcome);
+        Assert.StartsWith("Critical 1 (1 with a fix), Low 1 (1 with a fix); Critical: CVE-1 library 1.0", verdict.Measured, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void a_finding_known_to_be_exploited_is_marked()
+    {
+        var finding = Finding("CVE-1", "Critical", "unknown");
+        finding["vulnerability"]!["knownExploited"] = new JsonArray(new JsonObject { ["cve"] = "CVE-1" });
+
+        Assert.Contains("CVE-1 library 1.0 (known to be exploited)", Evaluate(scan: Scan(Image, finding).ToJsonString()).Single(v => v.Criterion == "vulnerabilities").Measured, StringComparison.Ordinal);
     }
 
     private static Verdict Licence(params JsonObject[] components) =>

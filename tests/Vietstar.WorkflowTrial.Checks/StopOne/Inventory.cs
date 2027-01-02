@@ -6,8 +6,8 @@ namespace Vietstar.WorkflowTrial.Checks.StopOne;
 public sealed record Component(string Name, string Version, string Licence, string? Source, Outcome Outcome);
 
 /// <summary>
-/// The image's components from its SPDX bill of materials, with the licences <c>licences.json</c> adds: which licences are
-/// free to use, the SPDX name of a licence given in words, and components whose licence the bill does not give, each
+/// The image's components from its SPDX bill of materials, with what <c>licences.json</c> adds: which licences are free
+/// to use, and the licence of each component for which the bill names none, or only a reference that explains nothing,
 /// with its exact version and the page that states the licence.
 /// </summary>
 public static class Inventory
@@ -18,12 +18,9 @@ public static class Inventory
     {
         var known = JsonNode.Parse(licences)!;
         var free = known["free"]!.AsArray().Select(name => (string)name!).ToHashSet(StringComparer.Ordinal);
-        var names = known["names"]!.AsObject().ToDictionary(pair => pair.Key, pair => (string)pair.Value!, StringComparer.Ordinal);
         var resolved = known["components"]!.AsArray()
             .Where(entry => Uri.TryCreate((string?)entry!["source"], UriKind.Absolute, out _))
             .ToDictionary(entry => ((string)entry!["name"]!, (string)entry["version"]!), entry => ((string)entry!["licence"]!, (string)entry["source"]!));
-        var texts = (sbom?["hasExtractedLicensingInfos"] as JsonArray ?? []).OfType<JsonObject>()
-            .ToLookup(info => (string?)info["licenseId"] ?? "", info => (string?)info["extractedText"] ?? "");
 
         return [.. (sbom?["packages"] as JsonArray ?? []).OfType<JsonObject>()
             .Where(package => (string?)package["primaryPackagePurpose"] != "CONTAINER")
@@ -47,18 +44,17 @@ public static class Inventory
         // Every licence an expression names must be free to use: stricter than "OR" allows, so such a component is resolved by hand.
         Outcome Judge(IReadOnlyList<string> ids)
         {
-            if (ids.Count == 0 || ids.Any(id => id.StartsWith("LicenseRef-", StringComparison.Ordinal)))
+            var others = ids.Where(id => !free.Contains(id)).ToList();
+            if (ids.Count == 0 || others.Exists(id => id.StartsWith("LicenseRef-", StringComparison.Ordinal)))
             {
                 return Outcome.Unknown;
             }
-            return ids.All(free.Contains) ? Outcome.Passed : Outcome.Failed;
+            return others.Count == 0 ? Outcome.Passed : Outcome.Failed;
         }
-
-        List<string> Identifiers(string expression) => [.. expression
-            .Split([' ', '(', ')'], StringSplitOptions.RemoveEmptyEntries)
-            .Where(word => !Operators.Contains(word))
-            .Select(id => texts[id].Select(text => names.GetValueOrDefault(text.Trim())).FirstOrDefault(name => name is not null) ?? id)];
     }
+
+    private static List<string> Identifiers(string expression) =>
+        [.. expression.Split([' ', '(', ')'], StringSplitOptions.RemoveEmptyEntries).Where(word => !Operators.Contains(word))];
 
     private static string Stated(JsonObject package) =>
         new[] { (string?)package["licenseConcluded"], (string?)package["licenseDeclared"] }

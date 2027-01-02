@@ -91,21 +91,39 @@ public static class Gate
         {
             return new("vulnerabilities", Outcome.Unknown, "no scan of the pinned image", Threshold);
         }
-        var findings = matches.OfType<JsonObject>().Select(match => (
-            Id: (string?)match["vulnerability"]?["id"],
-            Severity: (string?)match["vulnerability"]?["severity"],
-            Fixed: (string?)match["vulnerability"]?["fix"]?["state"] == "fixed",
-            Component: $"{match["artifact"]?["name"]} {match["artifact"]?["version"]}")).Distinct().ToList();
-        var counts = string.Join(", ", findings.GroupBy(f => f.Severity).OrderBy(g => g.Key, StringComparer.Ordinal)
+        // One vulnerability can be listed under its CVE and under an advisory: it counts once, with the worst of both.
+        var findings = matches.OfType<JsonObject>().Select(Read).GroupBy(f => (f.Id, f.Component)).Select(same => (
+            same.Key.Id,
+            same.Key.Component,
+            Severity: same.MinBy(f => Rank(f.Severity)).Severity,
+            Fixed: same.Any(f => f.Fixed),
+            Exploited: same.Any(f => f.Exploited))).ToList();
+        var counts = string.Join(", ", findings.GroupBy(f => f.Severity).OrderBy(g => Rank(g.Key))
             .Select(g => $"{g.Key} {g.Count()} ({g.Count(f => f.Fixed)} with a fix)"));
-        var named = string.Concat(findings.Where(f => f.Severity is "Critical" or "High").OrderBy(f => f.Severity, StringComparer.Ordinal)
-            .Select(f => $"; {f.Severity}: {f.Id} {f.Component}{(f.Fixed ? " (has a fix)" : "")}"));
+        var named = string.Concat(findings.Where(f => f.Severity is "Critical" or "High" || f.Exploited).OrderBy(f => Rank(f.Severity))
+            .Select(f => $"; {f.Severity}: {f.Id} {f.Component}{(f.Exploited ? " (known to be exploited)" : "")}{(f.Fixed ? " (has a fix)" : "")}"));
         return new(
             "vulnerabilities",
             findings.Exists(f => f is { Severity: "Critical", Fixed: true }) ? Outcome.Failed : Outcome.Passed,
             (counts.Length == 0 ? "none" : counts) + named,
             Threshold);
     }
+
+    private static (string Id, string Component, string Severity, bool Fixed, bool Exploited) Read(JsonObject match)
+    {
+        var found = match["vulnerability"];
+        var id = (string?)found?["id"] ?? "";
+        var cve = id.StartsWith("CVE-", StringComparison.Ordinal) ? id : (match["relatedVulnerabilities"] as JsonArray ?? [])
+            .Select(related => (string?)related?["id"]).FirstOrDefault(related => related?.StartsWith("CVE-", StringComparison.Ordinal) == true);
+        return (
+            cve ?? id,
+            $"{match["artifact"]?["name"]} {match["artifact"]?["version"]}",
+            (string?)found?["severity"] ?? "Unknown",
+            (string?)found?["fix"]?["state"] == "fixed",
+            found?["knownExploited"] is JsonArray { Count: > 0 });
+    }
+
+    private static int Rank(string severity) => severity switch { "Critical" => 0, "High" => 1, "Medium" => 2, "Low" => 3, _ => 4 };
 
     private static JsonNode? Parse(string? text)
     {
