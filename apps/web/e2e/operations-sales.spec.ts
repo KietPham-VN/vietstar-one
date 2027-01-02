@@ -413,11 +413,13 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await page.getByRole('button', { name: `Xem lịch sử kho của ${BEANS}` }).click()
   const batchOut = history.getByRole('row').filter({ hasText: 'Xuất bột pha mẻ' })
   await expect(batchOut).toContainText('-40 g')
-  const sourceBatch = await batchOut.getByText(/^Mẻ /).innerText()
+  const sourceCell = batchOut.getByRole('cell', { name: /^Mẻ [0-9a-f-]{36}$/ })
+  await expect(sourceCell).toBeVisible()
+  const sourceBatch = (await sourceCell.innerText()).trim()
   await page.getByRole('button', { name: `Xem lịch sử kho của ${brewed}` }).click()
   const batchIn = history.getByRole('row').filter({ hasText: 'Nhập cà phê pha' })
   await expect(batchIn).toContainText('+90 ml')
-  await expect(batchIn.getByText(sourceBatch)).toBeVisible()
+  await expect(batchIn.getByRole('cell', { name: sourceBatch, exact: true })).toBeVisible()
 })
 
 test('operations screens follow the permissions of the signed-in user', async ({ adminPage: page, browser }) => {
