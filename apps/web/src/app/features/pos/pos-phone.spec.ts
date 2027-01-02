@@ -171,7 +171,7 @@ describe('the counter on a phone', () => {
   })
 
   it('gives the sheet its history entry back when a send fails after Back', async () => {
-    let fail = (): void => undefined
+    let fail: (() => void) | undefined
     const add = () =>
       new Promise<object>((_, reject) => {
         fail = () => {
@@ -182,8 +182,16 @@ describe('the counter on a phone', () => {
     await click(app, await findBy(app, () => byText(app.root, 'button', /^Cà phê đen/)))
     const dialog = await findBy(app, () => dialogNamed(app, 'Cà phê đen'))
     await click(app, byText(dialog.parentElement ?? dialog, 'button', 'Thêm 1 × Cà phê đen · M'))
+    // The line is on its way once the server has it.
+    await findBy(app, () => {
+      expect(fail).toBeDefined()
+    })
     await back(app)
-    fail()
+    // The router reads the address a tick later; the order the line created is then back in it.
+    await findBy(app, () => {
+      expect(url()).toBe('/pos/Q1?order=o-1')
+    })
+    fail?.()
     await findBy(app, () => {
       expect(url()).toContain('view=item')
     })
