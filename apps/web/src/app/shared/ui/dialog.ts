@@ -80,6 +80,11 @@ export class Dialog {
         else this.hide()
       })
     })
+    // A window resized or turned past the phone width moves an open dialog, form and all.
+    effect(() => {
+      const position = this.position(this.sheet())
+      untracked(() => this.ref?.overlayRef.updatePositionStrategy(position))
+    })
     // The overlay lives outside the page: take it down with its owner (a page left or reloaded), busy or not.
     inject(DestroyRef).onDestroy(() => {
       this.hide()
@@ -105,7 +110,7 @@ export class Dialog {
       closeOnNavigation: false,
       panelClass: this.scope() ?? [],
       backdropClass: 'vs-dialog-backdrop',
-      positionStrategy: this.sheet() ? this.overlay.position().global().top('0').left('0') : undefined,
+      positionStrategy: this.position(this.sheet()),
     })
     ref.keydownEvents.subscribe((event) => {
       if (event.key === 'Escape') {
@@ -124,6 +129,11 @@ export class Dialog {
       back.unsubscribe()
     })
     this.ref = ref
+  }
+
+  private position(sheet: boolean) {
+    const global = this.overlay.position().global()
+    return sheet ? global.top('0').left('0') : global.centerHorizontally().centerVertically()
   }
 
   private hide(): void {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal } from '@angular/core'
 import { Router, RouterLink } from '@angular/router'
 import { LucideTriangleExclamationPoint } from '@lucide/angular'
 import { Code } from '@connectrpc/connect'
@@ -83,6 +83,7 @@ import { PosSubmission } from './pos-submission'
 })
 export class PendingNotice {
   private readonly router = inject(Router)
+  private readonly destroyed = inject(DestroyRef)
   protected readonly submission = inject(PosSubmission)
   /** The branch code of the page. */
   readonly branchCode = input.required<string>()
@@ -121,7 +122,8 @@ export class PendingNotice {
   }
 
   private async open(order: string, branchCode: string | undefined): Promise<void> {
-    if (branchCode !== this.branchCode()) return
+    // Left during the resend: the page the cashier chose stays.
+    if (this.destroyed.destroyed || branchCode !== this.branchCode()) return
     await this.router.navigate(['/pos', branchCode], { queryParams: { order }, replaceUrl: true })
   }
 

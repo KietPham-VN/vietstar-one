@@ -22,6 +22,8 @@ export class PendingState {
   readonly corrupt = signal(this.stored.corrupt)
   readonly sending = signal(false)
   readonly unsaved = signal(false)
+  /** A line the server refused, until the cashier has seen why, also after leaving the POS during its send. */
+  readonly refused = signal<{ label: string; error: unknown } | undefined>(undefined)
 }
 
 /**
@@ -44,8 +46,7 @@ export class PosSubmission {
   readonly unsaved = this.state.unsaved.asReadonly()
   /** The record is being sent again from the notice. */
   readonly resending = signal(false)
-  /** A line the server refused, until the cashier has seen why. */
-  readonly refused = signal<{ label: string; error: unknown } | undefined>(undefined)
+  readonly refused = this.state.refused
   /** The last resend's failure, shown beside the record. */
   readonly failure = signal<unknown>(undefined)
   private readonly conflicted = signal(false)

@@ -365,13 +365,18 @@ export class OrderScreen {
     if (item.soldOut || this.submission.pending()) return
     // A paid order takes no more lines: the next item starts a new order.
     const paid = this.order()?.paymentStatus === PaymentStatus.PAID
-    // One navigation: a second one would start from the address that still names the paid order.
-    if (paid) this.startNew(this.phone() ? 'item' : undefined)
-    else if (this.orderId() && !this.order()) return
+    const fresh = paid ? this.startNew() : undefined
+    if (!paid && this.orderId() && !this.order()) return
     this.addError.set(undefined)
     this.added.set('')
     this.target.set({ item, variantId })
-    if (this.phone() && !paid) this.phoneView.open('item')
+    if (!this.phone()) return
+    // The sheet's history entry goes on top of the counter's: pushed once the paid order has left the address.
+    if (!fresh) this.phoneView.open('item')
+    else
+      void fresh.then(() => {
+        if (this.target()) this.phoneView.open('item')
+      })
   }
 
   protected toggleOrder(): void {
@@ -405,7 +410,11 @@ export class OrderScreen {
       this.addError.set(error)
       this.session.report(error)
       // The open sheet says why; only a sheet that is gone leaves that to the notice.
-      if (this.target()) this.submission.refused.set(undefined)
+      if (this.target() && !this.destroyed.destroyed) {
+        this.submission.refused.set(undefined)
+        // Back during the send took the sheet's history entry: give it one, or the next Back leaves the counter.
+        if (this.phone() && this.view() !== 'item') this.phoneView.open('item')
+      }
       // Whether the line was added is unknown or refused: show the order as the server has it.
       if (this.orderId()) this.loaded.refetch()
     }
@@ -424,12 +433,12 @@ export class OrderScreen {
     if (order) this.latest.update((shown) => newerOrder(shown, order, order.id))
   }
 
-  protected startNew(view?: 'item'): void {
-    if (this.submission.pending()) return
+  protected startNew(): Promise<boolean> | undefined {
+    if (this.submission.pending()) return undefined
     this.phoneView.forget()
     this.added.set('')
     this.latest.set(undefined)
-    void this.router.navigate([], { queryParams: view ? { view } : {}, replaceUrl: true })
+    return this.router.navigate([], { queryParams: {}, replaceUrl: true })
   }
 
   protected paid(): void {

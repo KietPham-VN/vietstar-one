@@ -1,6 +1,7 @@
 // The line being sent survives a reload, is recorded once, and never locks the counter (vietstar-one#270).
+import { Location } from '@angular/common'
 import { TestBed } from '@angular/core/testing'
-import { Code } from '@connectrpc/connect'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { OrderService } from '@vietstar/api-client/operations/orders'
 import { ShiftService } from '@vietstar/api-client/operations/shifts'
@@ -243,6 +244,46 @@ describe('leaving the counter while a line is on its way', () => {
       expect(newOrder(app).disabled).toBe(false)
     })
     expect(sent.line).toHaveLength(1)
+  })
+})
+
+describe('an answer that comes after the counter was left', () => {
+  it('still says that the line was refused', async () => {
+    let fail = (): void => undefined
+    const add = () =>
+      new Promise<object>((_, reject) => {
+        fail = () => {
+          reject(new ConnectError('refused', Code.FailedPrecondition))
+        }
+      })
+    const { app, sent } = await counter({ add })
+    await addCoffee(app)
+    await findBy(app, () => {
+      expect(sent.line).toHaveLength(1)
+    })
+    await app.harness.navigateByUrl('/pos')
+    fail()
+    await app.stable()
+    await app.harness.navigateByUrl('/pos/Q1?order=o-1')
+    await findBy(app, () => {
+      expect(hasText(noticeShown(app), 'Chưa thêm được: 1 × Cà phê đen · M')).toBe(true)
+    })
+  })
+
+  it('records a resent line without bringing the cashier back', async () => {
+    store()
+    const adding = held(order(2n, [line]))
+    const { app, sent } = await counter({ add: adding.answer }, '/pos/Q1?order=o-1')
+    await click(app, byText(await findBy(app, () => noticeShown(app)), 'button', 'Gửi lại'))
+    await findBy(app, () => {
+      expect(sent.line).toHaveLength(1)
+    })
+    await app.harness.navigateByUrl('/pos')
+    adding.release()
+    await findBy(app, () => {
+      expect(stored()).toBeUndefined()
+    })
+    expect(TestBed.inject(Location).path()).not.toContain('order=')
   })
 })
 

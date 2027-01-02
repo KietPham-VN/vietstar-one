@@ -3,6 +3,7 @@ import { BreakpointObserver } from '@angular/cdk/layout'
 import { Location } from '@angular/common'
 import { TestBed } from '@angular/core/testing'
 import { Router } from '@angular/router'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { OrderService } from '@vietstar/api-client/operations/orders'
 import { ShiftService } from '@vietstar/api-client/operations/shifts'
@@ -149,6 +150,47 @@ describe('the counter on a phone', () => {
     await click(app, byText(dialog.parentElement ?? dialog, 'button', 'Thêm 1 × Cà phê đen · M'))
     await findBy(app, () => {
       expect(sent['order']).toHaveLength(1)
+    })
+  })
+
+  it('keeps the counter when Back closes the sheet opened from a paid order', async () => {
+    const paid = order(3n, [line])
+    const { app } = await phone('/pos/Q1?order=o-1', { read: { order: { ...paid.order, paymentStatus: 2 } } })
+    await findBy(app, () => {
+      expect(hasText(bar(app) ?? app.root, 'Vé 12')).toBe(true)
+    })
+    await click(app, byText(app.root, 'button', /^Cà phê đen/))
+    await findBy(app, () => {
+      expect(url()).toBe('/pos/Q1?view=item')
+    })
+    await back(app)
+    await findBy(app, () => {
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0)
+      expect(url()).toBe('/pos/Q1')
+    })
+  })
+
+  it('gives the sheet its history entry back when a send fails after Back', async () => {
+    let fail = (): void => undefined
+    const add = () =>
+      new Promise<object>((_, reject) => {
+        fail = () => {
+          reject(new ConnectError('refused', Code.FailedPrecondition))
+        }
+      })
+    const { app } = await phone('/pos/Q1', { add })
+    await click(app, await findBy(app, () => byText(app.root, 'button', /^Cà phê đen/)))
+    const dialog = await findBy(app, () => dialogNamed(app, 'Cà phê đen'))
+    await click(app, byText(dialog.parentElement ?? dialog, 'button', 'Thêm 1 × Cà phê đen · M'))
+    await back(app)
+    fail()
+    await findBy(app, () => {
+      expect(url()).toContain('view=item')
+    })
+    await back(app)
+    await findBy(app, () => {
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0)
+      expect(url()).toContain('/pos/Q1')
     })
   })
 
